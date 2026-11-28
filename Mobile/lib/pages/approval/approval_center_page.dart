@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/api.dart';
+import '../../services/preference.dart';
 
 class ApprovalCenterPage extends StatefulWidget {
   const ApprovalCenterPage({super.key});
@@ -53,8 +54,8 @@ class _ApprovalCenterPageState extends State<ApprovalCenterPage>
   }
 
   Future<void> _loadAllData() async {
-    await _loadStatus();
     await Future.wait([
+      _loadStatus(),
       _loadPending(),
       _loadSubmissions(),
     ]);
@@ -233,29 +234,12 @@ class _ApprovalCenterPageState extends State<ApprovalCenterPage>
   }
 
   Widget _buildUserProfileHeader() {
-    if (_isLoadingStatus) {
-      return Container(
-        margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: const Center(
-          child: SizedBox(
-            height: 20,
-            width: 20,
-            child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF1D4ED8)),
-          ),
-        ),
-      );
-    }
-
-    final fullname = _userBima?['fullname'] as String? ?? 'Pengguna Bima';
-    final roleName = _userBima?['roleName'] as String? ?? 'Approver';
-    final dept = _userBima?['department'] as String? ?? '-';
-    final company = _userBima?['companyName'] as String? ?? 'PT INDEXIM COALINDO';
+    final localProfile = PreferenceService.getProfile();
+    final fullname = _userBima?['fullname'] as String? ?? localProfile?.namaLengkap ?? 'Pengguna Bima';
+    final isApprover = _userBima?['isApprover'] == true;
+    final roleName = _userBima?['roleName'] as String? ?? (isApprover ? 'Approver' : 'Approver Bima');
+    final dept = _userBima?['department'] as String? ?? localProfile?.depart ?? '-';
+    final company = _userBima?['companyName'] as String? ?? localProfile?.company ?? 'PT INDEXIM COALINDO';
     final pendingCount = _userBima?['pendingCount'] as int? ?? _pendingList.length;
 
     return Container(
@@ -294,15 +278,27 @@ class _ApprovalCenterPageState extends State<ApprovalCenterPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  fullname,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFF0F172A),
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        fullname,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF0F172A),
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (_isLoadingStatus)
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF1D4ED8)),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 3),
                 Row(

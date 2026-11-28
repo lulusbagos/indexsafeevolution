@@ -168,13 +168,11 @@ class ApiService {
 
   static String _activeBaseUrl = _safeInitialBaseUrl();
 
-
-
   static List<String> get _candidateUrls => [
-        if (_allowInsecureDevelopment)
-          ..._developmentUrls,
         _activeBaseUrl,
         ..._productionUrls.where((url) => url != _activeBaseUrl),
+        if (kDebugMode && _allowInsecureDevelopment)
+          ..._developmentUrls,
       ];
 
 
@@ -19930,18 +19928,11 @@ class ApiService {
 
 
 
-          final res = await dio.get(url, options: fastOptions);
-
-
+          final res = await dio.get(url, options: fastOptions).timeout(const Duration(seconds: 4));
 
           if (res.statusCode == 200 && res.data is Map) {
-
-
-
+            _updateActiveBaseUrlFromTarget(url);
             return Right(Map<String, dynamic>.from(res.data as Map));
-
-
-
           }
 
 
@@ -20122,18 +20113,11 @@ class ApiService {
 
 
 
-          final res = await dio.get(url, options: fastOptions);
-
-
+          final res = await dio.get(url, options: fastOptions).timeout(const Duration(seconds: 4));
 
           if (res.statusCode == 200 && res.data is Map) {
-
-
-
+            _updateActiveBaseUrlFromTarget(url);
             return Right(Map<String, dynamic>.from(res.data as Map));
-
-
-
           }
 
 
@@ -20310,18 +20294,11 @@ class ApiService {
 
 
 
-          final res = await dio.get(url, options: fastOptions);
-
-
+          final res = await dio.get(url, options: fastOptions).timeout(const Duration(seconds: 4));
 
           if (res.statusCode == 200 && res.data is Map) {
-
-
-
+            _updateActiveBaseUrlFromTarget(url);
             return Right(Map<String, dynamic>.from(res.data as Map));
-
-
-
           }
 
 
@@ -20474,18 +20451,11 @@ class ApiService {
 
 
 
-          final res = await dio.get(url, options: fastOptions);
-
-
+          final res = await dio.get(url, options: fastOptions).timeout(const Duration(seconds: 4));
 
           if (res.statusCode == 200 && res.data is Map) {
-
-
-
+            _updateActiveBaseUrlFromTarget(url);
             return Right(Map<String, dynamic>.from(res.data as Map));
-
-
-
           }
 
 
@@ -21134,18 +21104,11 @@ class ApiService {
 
 
 
-          final res = await dio.get(url, options: fastOptions);
-
-
+          final res = await dio.get(url, options: fastOptions).timeout(const Duration(seconds: 4));
 
           if (res.statusCode == 200 && res.data is Map) {
-
-
-
+            _updateActiveBaseUrlFromTarget(url);
             return Right(Map<String, dynamic>.from(res.data as Map));
-
-
-
           }
 
 
@@ -21270,18 +21233,11 @@ class ApiService {
 
 
 
-          final res = await dio.get(url, options: fastOptions);
-
-
+          final res = await dio.get(url, options: fastOptions).timeout(const Duration(seconds: 4));
 
           if (res.statusCode == 200 && res.data is Map) {
-
-
-
+            _updateActiveBaseUrlFromTarget(url);
             return Right(Map<String, dynamic>.from(res.data as Map));
-
-
-
           }
 
 
@@ -21650,18 +21606,11 @@ class ApiService {
 
 
 
-          final res = await dio.get(url, options: fastOptions);
-
-
+          final res = await dio.get(url, options: fastOptions).timeout(const Duration(seconds: 4));
 
           if (res.statusCode == 200 && res.data is Map) {
-
-
-
+            _updateActiveBaseUrlFromTarget(url);
             return Right(Map<String, dynamic>.from(res.data as Map));
-
-
-
           }
 
 
