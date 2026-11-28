@@ -12,14 +12,15 @@ class _MiningHubPageState extends State<MiningHubPage> {
   String _myName = 'LULUS BAGOS HERMAWAN';
   String _myDept = 'SYSTEM INTEGRATIONS';
 
-  // Active Category Filter Tab
+  // Active Category Filter Tab (Pit to Port)
   int _selectedTabIndex = 0;
   final List<String> _tabs = [
-    'Semua',
-    'Pit & Geotek',
-    'Water & Sump',
-    'CPP & Plant',
-    'Hauling & Barging',
+    'Semua Rantai',
+    'Mining',
+    'CPP',
+    'Hauling',
+    'Barge',
+    'Enviro',
   ];
 
   String _searchQuery = '';
@@ -361,7 +362,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
             ),
             const SizedBox(height: 2),
             const Text(
-              'End-to-End Hulu ke Hilir Tambang • PT Indexim Coalindo',
+              'End-to-End Pit to Port • PT Indexim Coalindo',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -383,22 +384,27 @@ class _MiningHubPageState extends State<MiningHubPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. Clean Modern Hero Banner
+            // 1. Clean Modern Hero Banner with transparent 3D logo
             _buildCleanHeroBanner(),
+
+            const SizedBox(height: 16),
+
+            // 2. Interactive Pit to Port Supply Chain Stepper
+            _buildPitToPortStepper(),
 
             const SizedBox(height: 14),
 
-            // 2. Clean Search Bar
+            // 3. Clean Search Bar
             _buildCleanSearchBar(),
 
             const SizedBox(height: 14),
 
-            // 3. Segmented Filter Tabs
+            // 4. Segmented Filter Tabs (Mining • CPP • Hauling • Barge • Enviro)
             _buildCategoryFilterTabs(),
 
             const SizedBox(height: 16),
 
-            // 4. Categorized Sections (GoPay Style Cards)
+            // 5. Categorized Sections (5 Exact Stages of Pit to Port)
             ..._buildCategorizedSections(),
 
             const SizedBox(height: 40),
@@ -408,6 +414,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
     );
   }
 
+  // 1. Clean Modern Hero Banner
   Widget _buildCleanHeroBanner() {
     return Container(
       width: double.infinity,
@@ -430,32 +437,29 @@ class _MiningHubPageState extends State<MiningHubPage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Logo Container
+              // 3D Logo Container with subtle glow
               Container(
-                width: 58,
-                height: 58,
+                width: 62,
+                height: 62,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFFDE68A)),
+                  color: const Color(0xFF0F172A),
+                  borderRadius: BorderRadius.circular(18),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
+                      color: const Color(0xFF0F172A).withValues(alpha: 0.25),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
                     ),
                   ],
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Image.asset(
-                    'assets/images/home-mining-ops.png',
-                    fit: BoxFit.contain,
-                    errorBuilder: (ctx, _, __) => const Icon(
-                      Icons.terrain_rounded,
-                      color: Color(0xFFD97706),
-                      size: 32,
-                    ),
+                padding: const EdgeInsets.all(6),
+                child: Image.asset(
+                  'assets/images/home-mining-ops.png',
+                  fit: BoxFit.contain,
+                  errorBuilder: (ctx, _, __) => const Icon(
+                    Icons.terrain_rounded,
+                    color: Color(0xFFD97706),
+                    size: 32,
                   ),
                 ),
               ),
@@ -471,7 +475,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: const Text(
-                        'FASE 4.0 • COMING SOON',
+                        'FASE 4.0 • PIT TO PORT ECOSYSTEM',
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
@@ -492,11 +496,11 @@ class _MiningHubPageState extends State<MiningHubPage> {
                     ),
                     const SizedBox(height: 2),
                     const Text(
-                      'Arsitektur Telemetri Hulu ke Hilir Tambang',
+                      'Mining • CPP • Hauling • Barge • Enviro',
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF64748B),
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFD97706),
                       ),
                     ),
                   ],
@@ -506,10 +510,10 @@ class _MiningHubPageState extends State<MiningHubPage> {
           ),
           const SizedBox(height: 12),
           const Text(
-            'Seluruh rangkaian operasional terpadu: dari Pit Tambang, Geoteknik Lereng, Sump & Settling Pond, CPP Crushing, hingga Jalur Hauling dan Pengapalan Tongkang (Barging).',
+            'Ekosistem telemetri tambang terpadu end-to-end: dari Pit Tambang, Coal Processing Plant (CPP), Koridor Hauling, Dermaga Pengapalan Tongkang (Barge), hingga Pengelolaan Lingkungan (Enviro).',
             style: TextStyle(
               fontSize: 11.5,
-              height: 1.4,
+              height: 1.45,
               color: Color(0xFF475569),
               fontWeight: FontWeight.w500,
             ),
@@ -525,7 +529,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildStatPill('18 Modul', 'Hulu ke Hilir', const Color(0xFF0284C7)),
+                _buildStatPill('30 Modul', 'Pit to Port', const Color(0xFF0284C7)),
                 _buildStatDivider(),
                 _buildStatPill('5 Tahapan', 'Rantai Nilai', const Color(0xFFD97706)),
                 _buildStatDivider(),
@@ -537,6 +541,192 @@ class _MiningHubPageState extends State<MiningHubPage> {
           ),
         ],
       ),
+    );
+  }
+
+  // 2. Interactive Pit-to-Port Supply Chain Stepper
+  Widget _buildPitToPortStepper() {
+    final List<Map<String, dynamic>> stages = [
+      {
+        'index': 1,
+        'tag': '01 PIT',
+        'title': 'Mining',
+        'sub': 'Pit & Geotek',
+        'image': 'assets/images/xmine-mining.png',
+        'color': const Color(0xFFD97706),
+      },
+      {
+        'index': 2,
+        'tag': '02 PLANT',
+        'title': 'CPP',
+        'sub': 'Crushing & ROM',
+        'image': 'assets/images/xmine-cpp.png',
+        'color': const Color(0xFF7C3AED),
+      },
+      {
+        'index': 3,
+        'tag': '03 ROAD',
+        'title': 'Hauling',
+        'sub': 'KM 0-48 & DT',
+        'image': 'assets/images/xmine-hauling.png',
+        'color': const Color(0xFFEA580C),
+      },
+      {
+        'index': 4,
+        'tag': '04 JETTY',
+        'title': 'Barge',
+        'sub': 'Port & Tongkang',
+        'image': 'assets/images/xmine-barge.png',
+        'color': const Color(0xFF0284C7),
+      },
+      {
+        'index': 5,
+        'tag': '05 ECO',
+        'title': 'Enviro',
+        'sub': 'Air & Reklamasi',
+        'image': 'assets/images/xmine-enviro.png',
+        'color': const Color(0xFF059669),
+      },
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.route_rounded, size: 16, color: Color(0xFFD97706)),
+            const SizedBox(width: 6),
+            const Text(
+              'RANTAI NILAI OPERASIONAL (PIT TO PORT)',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF475569),
+                letterSpacing: 0.5,
+              ),
+            ),
+            const Spacer(),
+            if (_selectedTabIndex != 0)
+              GestureDetector(
+                onTap: () => setState(() => _selectedTabIndex = 0),
+                child: const Text(
+                  'Lihat Semua Rantai',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0284C7),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 122,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: stages.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (ctx, i) {
+              final st = stages[i];
+              final int stIndex = st['index'];
+              final bool isSelected = _selectedTabIndex == stIndex;
+              final Color accent = st['color'];
+
+              return GestureDetector(
+                onTap: () {
+                  setState(() {
+                    if (_selectedTabIndex == stIndex) {
+                      _selectedTabIndex = 0; // Toggle to view all
+                    } else {
+                      _selectedTabIndex = stIndex;
+                    }
+                  });
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 102,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isSelected ? accent.withValues(alpha: 0.08) : Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isSelected ? accent : const Color(0xFFE2E8F0),
+                      width: isSelected ? 2 : 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: isSelected
+                            ? accent.withValues(alpha: 0.22)
+                            : const Color(0x06000000),
+                        blurRadius: isSelected ? 10 : 6,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // Tag
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: isSelected ? accent : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          st['tag'],
+                          style: TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w900,
+                            color: isSelected ? Colors.white : const Color(0xFF64748B),
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+
+                      // 3D Isometric Image
+                      SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Image.asset(
+                          st['image'],
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => Icon(Icons.circle, color: accent, size: 28),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+
+                      // Title
+                      Text(
+                        st['title'],
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: isSelected ? accent : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      // Sub
+                      Text(
+                        st['sub'],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: isSelected ? accent : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -667,12 +857,14 @@ class _MiningHubPageState extends State<MiningHubPage> {
   List<Widget> _buildCategorizedSections() {
     final List<Widget> sections = [];
 
-    // SECTION 1: PIT TAMBANG & EKSTRAKSI (HULU)
+    // ==========================================
+    // STAGE 1: MINING (Pit Tambang & Geoteknik)
+    // ==========================================
     if (_matchesTab(1)) {
       final items = [
         MiningMenuItem(
           title: 'Pit Geometry & 3D',
-          categoryLabel: 'HULU • PIT TAMBANG',
+          categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.architecture_rounded,
           gradientStart: const Color(0xFFD97706),
           gradientEnd: const Color(0xFFF59E0B),
@@ -683,7 +875,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
         ),
         MiningMenuItem(
           title: 'Drilling & Blasting',
-          categoryLabel: 'HULU • PIT TAMBANG',
+          categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.flash_on_rounded,
           gradientStart: const Color(0xFFDC2626),
           gradientEnd: const Color(0xFFEF4444),
@@ -694,7 +886,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
         ),
         MiningMenuItem(
           title: 'Overburden Stripping',
-          categoryLabel: 'HULU • PIT TAMBANG',
+          categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.landscape_rounded,
           gradientStart: const Color(0xFF0284C7),
           gradientEnd: const Color(0xFF38BDF8),
@@ -705,7 +897,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
         ),
         MiningMenuItem(
           title: 'Clean Coal (CCM)',
-          categoryLabel: 'HULU • PIT TAMBANG',
+          categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.cleaning_services_rounded,
           gradientStart: const Color(0xFF059669),
           gradientEnd: const Color(0xFF34D399),
@@ -716,7 +908,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
         ),
         MiningMenuItem(
           title: 'Fleet Dispatch Telemetry',
-          categoryLabel: 'HULU • PIT TAMBANG',
+          categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.hub_rounded,
           gradientStart: const Color(0xFF7C3AED),
           gradientEnd: const Color(0xFFA78BFA),
@@ -725,26 +917,9 @@ class _MiningHubPageState extends State<MiningHubPage> {
               'Sistem dispatch otomatis armada alat berat, optimasi rute ritase, antrean loader, dan waktu tunggu (queuing time) di pit.',
           iotFeatures: ['GPS Fleet Telematics 1Hz', 'Excavator Queue Optimizer', 'Fuel Level Telemetry'],
         ),
-      ];
-      final filtered = _filterItems(items);
-      if (filtered.isNotEmpty) {
-        sections.add(_buildGoPaySectionCard(
-          title: 'Pit Tambang & Ekstraksi',
-          subtitle: 'Perencanaan jenjang, pemboran, peledakan & pemuatan batubara',
-          icon: Icons.terrain_rounded,
-          accentColor: const Color(0xFFD97706),
-          items: filtered,
-        ));
-        sections.add(const SizedBox(height: 16));
-      }
-    }
-
-    // SECTION 2: GEOTEKNIK & KESTABILAN LERENG
-    if (_matchesTab(1)) {
-      final items = [
         MiningMenuItem(
           title: 'Slope Stability Radar',
-          categoryLabel: 'HULU • GEOTEKNIK LERENG',
+          categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.radar_rounded,
           gradientStart: const Color(0xFFEA580C),
           gradientEnd: const Color(0xFFF97316),
@@ -755,7 +930,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
         ),
         MiningMenuItem(
           title: 'Prisma Deformasi',
-          categoryLabel: 'HULU • GEOTEKNIK LERENG',
+          categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.filter_center_focus_rounded,
           gradientStart: const Color(0xFF0284C7),
           gradientEnd: const Color(0xFF38BDF8),
@@ -765,34 +940,185 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Automated Motorized Total Station', 'Inclinometer Multi-depth', 'GNSS RTK Base Station'],
         ),
         MiningMenuItem(
-          title: 'Analisis FoS Lereng',
-          categoryLabel: 'HULU • GEOTEKNIK LERENG',
-          icon: Icons.analytics_rounded,
-          gradientStart: const Color(0xFF7C3AED),
-          gradientEnd: const Color(0xFFA78BFA),
-          badge: 'SOON',
-          description:
-              'Perhitungan Faktor Keamanan (FoS) lereng tunggal dan lereng keseluruhan berbasis parameter kekuatan batuan dan air pori.',
-          iotFeatures: ['VWP Piezometer Pori', 'Limit Equilibrium Solver', 'Borehole Extensometer'],
-        ),
-        MiningMenuItem(
           title: 'Early Warning (EWS)',
-          categoryLabel: 'HULU • GEOTEKNIK LERENG',
+          categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.warning_amber_rounded,
           gradientStart: const Color(0xFFDC2626),
           gradientEnd: const Color(0xFFEF4444),
           badge: 'SOON',
           description:
-              'Alarm peringatan dini otomatis pergerakan tanah kritis, penentuan zona bahaya, dan sirene evakuasi pit darurat.',
+              'Alarm peringatan dini otomatis pergerakan tanah kritis, penentuan zona bahaya geoteknik, dan sirene evakuasi pit darurat.',
           iotFeatures: ['Automated Siren Broadcast', 'Push Alert Geoteknik', 'Geofence Evacuation Map'],
         ),
       ];
       final filtered = _filterItems(items);
       if (filtered.isNotEmpty) {
         sections.add(_buildGoPaySectionCard(
-          title: 'Geoteknik & Kestabilan Lereng',
-          subtitle: 'Radar kestabilan lereng, prisma deformasi, dan alarm peringatan dini',
-          icon: Icons.shield_rounded,
+          title: '1. Mining (Pit Tambang & Geoteknik)',
+          subtitle: 'Perencanaan jenjang, pemboran, peledakan, pemuatan batubara & radar lereng',
+          imageAsset: 'assets/images/xmine-mining.png',
+          icon: Icons.terrain_rounded,
+          accentColor: const Color(0xFFD97706),
+          items: filtered,
+        ));
+        sections.add(const SizedBox(height: 16));
+      }
+    }
+
+    // ==========================================
+    // STAGE 2: CPP (Coal Processing Plant)
+    // ==========================================
+    if (_matchesTab(2)) {
+      final items = [
+        MiningMenuItem(
+          title: 'ROM Stockpile',
+          categoryLabel: 'PIT TO PORT • 2. CPP',
+          icon: Icons.layers_rounded,
+          gradientStart: const Color(0xFFD97706),
+          gradientEnd: const Color(0xFFF59E0B),
+          badge: 'SOON',
+          description:
+              'Kapasitas timbunan batubara mentah ROM pit, pemetaan nomor seam/kualitas kalori, dan pengaturan sistem First-In First-Out (FIFO).',
+          iotFeatures: ['Laser Scanner Volume Timbunan', 'Seam Allocation Tracker', 'FIFO Age Monitoring'],
+        ),
+        MiningMenuItem(
+          title: 'Crushing Plant',
+          categoryLabel: 'PIT TO PORT • 2. CPP',
+          icon: Icons.precision_manufacturing_rounded,
+          gradientStart: const Color(0xFFEA580C),
+          gradientEnd: const Color(0xFFF97316),
+          badge: 'SOON',
+          description:
+              'Laju pengumpanan batubara (TPH), efisiensi pemecahan batubara pada primary crusher, dan beban ampere motor listrik.',
+          iotFeatures: ['Feeder Speed Inverter', 'Motor Current Telemetry', 'Choke Feeder Sensor'],
+        ),
+        MiningMenuItem(
+          title: 'Sizing Screen',
+          categoryLabel: 'PIT TO PORT • 2. CPP',
+          icon: Icons.filter_alt_rounded,
+          gradientStart: const Color(0xFF059669),
+          gradientEnd: const Color(0xFF10B981),
+          badge: 'SOON',
+          description:
+              'Pemisahan fraksi ukuran batubara produk crushed coal (0–50 mm) dan pemantauan getaran screen deck pencegah blinding.',
+          iotFeatures: ['Screen Vibration Accelerometer', 'Product Size AI Cam', 'Oversize Return Loop'],
+        ),
+        MiningMenuItem(
+          title: 'Conveyor Scale',
+          categoryLabel: 'PIT TO PORT • 2. CPP',
+          icon: Icons.linear_scale_rounded,
+          gradientStart: const Color(0xFF0284C7),
+          gradientEnd: const Color(0xFF38BDF8),
+          badge: 'SOON',
+          description:
+              'Timbangan digital weightometer konveyor batubara terkalibrasi, tonase per jam live, dan sensor metal detector proteksi belt.',
+          iotFeatures: ['Belt Scale Weightometer', 'Metal Detector Trip Sensor', 'Belt Misalignment Switch'],
+        ),
+        MiningMenuItem(
+          title: 'Hotspot Thermal',
+          categoryLabel: 'PIT TO PORT • 2. CPP',
+          icon: Icons.local_fire_department_rounded,
+          gradientStart: const Color(0xFFDC2626),
+          gradientEnd: const Color(0xFFEF4444),
+          badge: 'SOON',
+          description:
+              'Kamera thermal inframerah 360° untuk mendeteksi titik panas (hotspot) batubara di stockpile dan mencegah swa-bakar dini.',
+          iotFeatures: ['Thermal IR Panoramic Cam', 'Gas CO Sensor Array', 'Water Mist Sprinkler Trigger'],
+        ),
+        MiningMenuItem(
+          title: 'Coal Blending CPP',
+          categoryLabel: 'PIT TO PORT • 2. CPP',
+          icon: Icons.tune_rounded,
+          gradientStart: const Color(0xFF7C3AED),
+          gradientEnd: const Color(0xFFA78BFA),
+          badge: 'SOON',
+          description:
+              'Formulasi pencampuran batubara antar hopper pengumpan CPP untuk mencapai target Total Moisture (TM) dan Gross Calorific Value (GCV).',
+          iotFeatures: ['Hopper Ratio Actuator', 'Moisture Analyzer Live', 'Ash Blending Solver'],
+        ),
+      ];
+      final filtered = _filterItems(items);
+      if (filtered.isNotEmpty) {
+        sections.add(_buildGoPaySectionCard(
+          title: '2. CPP (Coal Processing Plant & Crushing)',
+          subtitle: 'Stockpile ROM, primary crusher, sizing screen, conveyor scale & kontrol thermal',
+          imageAsset: 'assets/images/xmine-cpp.png',
+          icon: Icons.settings_suggest_rounded,
+          accentColor: const Color(0xFF7C3AED),
+          items: filtered,
+        ));
+        sections.add(const SizedBox(height: 16));
+      }
+    }
+
+    // ==========================================
+    // STAGE 3: HAULING (Jalur Angkut & Timbang)
+    // ==========================================
+    if (_matchesTab(3)) {
+      final items = [
+        MiningMenuItem(
+          title: 'Hauling KM 0-48',
+          categoryLabel: 'PIT TO PORT • 3. HAULING',
+          icon: Icons.alt_route_rounded,
+          gradientStart: const Color(0xFFD97706),
+          gradientEnd: const Color(0xFFF59E0B),
+          badge: 'SOON',
+          description:
+              'Monitoring kondisi jalan angkut tambang sepanjang 48 KM, deteksi lubang (potholes), superelevasi tikungan, dan gradien jalan.',
+          iotFeatures: ['AI Dashcam Road Profiler', 'Corridor Speed Sensor', 'Bridge Load Cell Sensor'],
+        ),
+        MiningMenuItem(
+          title: 'Dust Suppression',
+          categoryLabel: 'PIT TO PORT • 3. HAULING',
+          icon: Icons.opacity_rounded,
+          gradientStart: const Color(0xFF0284C7),
+          gradientEnd: const Color(0xFF38BDF8),
+          badge: 'SOON',
+          description:
+              'Penjadwalan otomatis armada Water Truck penyiram jalan debu, sensor kelembaban jalan, dan efisiensi chemical dust suppressant.',
+          iotFeatures: ['Road Dust PM10 Particle Sensor', 'Water Truck Telematics Flow', 'Smart Sprayer GPS Trigger'],
+        ),
+        MiningMenuItem(
+          title: 'Speed & Fatigue AI',
+          categoryLabel: 'PIT TO PORT • 3. HAULING',
+          icon: Icons.speed_rounded,
+          gradientStart: const Color(0xFFDC2626),
+          gradientEnd: const Color(0xFFEF4444),
+          badge: 'SOON',
+          description:
+              'Speed radar kecepatan truk hauling di koridor rawan dan kamera kabin AI pendeteksi kelelahan/kantuk pengemudi (Driver Fatigue).',
+          iotFeatures: ['Doppler Speed Radar Camera', 'In-Cabin AI Fatigue Cam', 'Automated Over-speed Warning'],
+        ),
+        MiningMenuItem(
+          title: 'Jembatan Timbang',
+          categoryLabel: 'PIT TO PORT • 3. HAULING',
+          icon: Icons.scale_rounded,
+          gradientStart: const Color(0xFF059669),
+          gradientEnd: const Color(0xFF10B981),
+          badge: 'SOON',
+          description:
+              'Jembatan timbang (weighbridge) otomatis keluar pit menuju port, pembacaan RFID truk, dan audit kelebihan muatan (overload).',
+          iotFeatures: ['Digital Load Cell 100T', 'RFID Truck Scanner Auto', 'ANPR License Plate Cam'],
+        ),
+        MiningMenuItem(
+          title: 'Traffic Dispatch',
+          categoryLabel: 'PIT TO PORT • 3. HAULING',
+          icon: Icons.traffic_rounded,
+          gradientStart: const Color(0xFF7C3AED),
+          gradientEnd: const Color(0xFFA78BFA),
+          badge: 'SOON',
+          description:
+              'Pengaturan traffic light persimpangan hauling tambang, waktu tempuh ritase (travel time), dan monitoring bottleneck antrean armada.',
+          iotFeatures: ['Intersection Smart Beacon', 'Hauling Cycle Telematics', 'Overtaking Safe Geofence'],
+        ),
+      ];
+      final filtered = _filterItems(items);
+      if (filtered.isNotEmpty) {
+        sections.add(_buildGoPaySectionCard(
+          title: '3. Hauling (Jalur Angkut & Jembatan Timbang)',
+          subtitle: 'Koridor jalan 48 KM, armada dump truck, timbangan otomatis & AI fatigue',
+          imageAsset: 'assets/images/xmine-hauling.png',
+          icon: Icons.local_shipping_rounded,
           accentColor: const Color(0xFFEA580C),
           items: filtered,
         ));
@@ -800,56 +1126,122 @@ class _MiningHubPageState extends State<MiningHubPage> {
       }
     }
 
-    // SECTION 3: WATER & ENVIRONMENT • SUMP & SETTLING POND
-    if (_matchesTab(2)) {
+    // ==========================================
+    // STAGE 4: BARGE (Jetty Terminal & Pengapalan)
+    // ==========================================
+    if (_matchesTab(4)) {
       final items = [
         MiningMenuItem(
-          title: 'Central Sump Level',
-          categoryLabel: 'WATER MANAGEMENT & SUMP',
-          icon: Icons.water_drop_rounded,
+          title: 'Barge Loading (BLC)',
+          categoryLabel: 'PIT TO PORT • 4. BARGE',
+          icon: Icons.directions_boat_filled_rounded,
           gradientStart: const Color(0xFF0284C7),
           gradientEnd: const Color(0xFF38BDF8),
           badge: 'SOON',
           description:
-              'Pemantauan ketinggian muka air sump pit (RL air), estimasi volume genangan (m³), dan kapasitas tampung sebelum overflow.',
-          iotFeatures: ['Ultrasonic Level Sensor', 'Radar Level Transmitter', 'Sump Bathymetry 3D'],
+              'Telemetri laju pemuatan batubara jet conveyor ke palka tongkang (1.200 Ton/Jam), boom angle, dan pasang surut dermaga.',
+          iotFeatures: ['Conveyor Speed SCADA Live', 'Tide Gauge Water Sensor', 'Chute Trimming Controller'],
         ),
         MiningMenuItem(
-          title: 'Dewatering Pump',
-          categoryLabel: 'WATER MANAGEMENT & SUMP',
-          icon: Icons.speed_rounded,
-          gradientStart: const Color(0xFF0891B2),
-          gradientEnd: const Color(0xFF06B6D4),
+          title: 'Jetty Stockpile',
+          categoryLabel: 'PIT TO PORT • 4. BARGE',
+          icon: Icons.warehouse_rounded,
+          gradientStart: const Color(0xFF0D9488),
+          gradientEnd: const Color(0xFF14B8A6),
           badge: 'SOON',
           description:
-              'Monitoring status pompa tambang (Sulzer, Multiflo, Sykes), debit aliran (liter/detik), RPM mesin, tekanan pipa, dan bahan bakar.',
-          iotFeatures: ['Magnetic Flowmeter Live', 'Pump Engine RPM CAN-Bus', 'Pressure Discharge Gauge'],
+              'Kapasitas timbunan batubara pelabuhan siap muat tongkang, penataan dome stockpile, dan sistem drainage terminal laut.',
+          iotFeatures: ['Port Stockpile 3D Sonar', 'High-capacity Stacker Telemetry', 'Marine Weather Station'],
         ),
         MiningMenuItem(
+          title: 'AIS Radar Tongkang',
+          categoryLabel: 'PIT TO PORT • 4. BARGE',
+          icon: Icons.sailing_rounded,
+          gradientStart: const Color(0xFF0284C7),
+          gradientEnd: const Color(0xFF0EA5E9),
+          badge: 'SOON',
+          description:
+              'Pelacakan satelit AIS posisi tongkang 300 feet, estimasi waktu sandar (ETA), antrean tambat dermaga, dan alokasi tugboat.',
+          iotFeatures: ['Live Marine AIS Satellite', 'Berthing Queue Optimizer', 'Barge Cargo Manifest API'],
+        ),
+        MiningMenuItem(
+          title: 'Draught Survey Cert',
+          categoryLabel: 'PIT TO PORT • 4. BARGE',
+          icon: Icons.verified_rounded,
+          gradientStart: const Color(0xFF059669),
+          gradientEnd: const Color(0xFF34D399),
+          badge: 'SOON',
+          description:
+              'Pencatatan sarat kapal draught survey surveyor independen, perhitungan tonase final pengapalan, dan sertifikat kualitas COA.',
+          iotFeatures: ['Draft Mark Optical Sensor', 'Density Water Hydrometer', 'Digital COA Exporter'],
+        ),
+        MiningMenuItem(
+          title: 'Port Blending Solver',
+          categoryLabel: 'PIT TO PORT • 4. BARGE',
+          icon: Icons.calculate_rounded,
+          gradientStart: const Color(0xFF7C3AED),
+          gradientEnd: const Color(0xFFA78BFA),
+          badge: 'SOON',
+          description:
+              'Kalkulator otomatis pencampuran batubara dermaga sesuai kontrak spesifikasi pembeli (GVC, Total Sulfur, Ash).',
+          iotFeatures: ['Quality Coal Matrix DB', 'Automated Blending Solver', 'Stockpile Age Expiry Alert'],
+        ),
+      ];
+      final filtered = _filterItems(items);
+      if (filtered.isNotEmpty) {
+        sections.add(_buildGoPaySectionCard(
+          title: '4. Barge (Jetty Terminal & Pengapalan)',
+          subtitle: 'Jetty conveyor BLC, pengapalan tongkang 300ft, tracking AIS & survey sarat',
+          imageAsset: 'assets/images/xmine-barge.png',
+          icon: Icons.directions_boat_rounded,
+          accentColor: const Color(0xFF0284C7),
+          items: filtered,
+        ));
+        sections.add(const SizedBox(height: 16));
+      }
+    }
+
+    // ==========================================
+    // STAGE 5: ENVIRO (Lingkungan, Air & Reklamasi)
+    // ==========================================
+    if (_matchesTab(5)) {
+      final items = [
+        MiningMenuItem(
           title: 'Settling Pond',
-          categoryLabel: 'WATER MANAGEMENT & SUMP',
+          categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.waves_rounded,
           gradientStart: const Color(0xFF0D9488),
           gradientEnd: const Color(0xFF14B8A6),
           badge: 'SOON',
           description:
-              'Pengelolaan kompartemen kolam pengendap sedimen tambang, waktu retensi air limpasan, dan jadwal pengerukan lumpur.',
+              'Pengelolaan kompartemen kolam pengendap sedimen tambang, waktu retensi air limpasan, dan jadwal pengerukan lumpur desilting.',
           iotFeatures: ['Sediment Depth Sonar', 'Pond Inflow-Outflow Ratio', 'Desilting Fleet Tracking'],
         ),
         MiningMenuItem(
-          title: 'Kualitas Air Live',
-          categoryLabel: 'WATER MANAGEMENT & SUMP',
+          title: 'Central Sump & Pump',
+          categoryLabel: 'PIT TO PORT • 5. ENVIRO',
+          icon: Icons.water_drop_rounded,
+          gradientStart: const Color(0xFF0284C7),
+          gradientEnd: const Color(0xFF38BDF8),
+          badge: 'SOON',
+          description:
+              'Pemantauan ketinggian muka air sump pit (RL air), estimasi volume genangan (m³), dan status pompa dewatering (Sulzer, Multiflo).',
+          iotFeatures: ['Ultrasonic Level Sensor', 'Magnetic Flowmeter Live', 'Pump Engine RPM CAN-Bus'],
+        ),
+        MiningMenuItem(
+          title: 'Kualitas Air (SPARING)',
+          categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.biotech_rounded,
           gradientStart: const Color(0xFF059669),
           gradientEnd: const Color(0xFF10B981),
           badge: 'SOON',
           description:
-              'Sensor online parameter baku mutu lingkungan hidup di titik penaatan outflow: pH air (6–9), TSS (< 300 mg/L), Fe, dan Mn.',
+              'Sensor online parameter baku mutu lingkungan hidup di titik penaatan outflow: pH air (6–9), TSS (< 300 mg/L), Fe, dan Mn integrasi KLHK.',
           iotFeatures: ['Digital pH Probe Live', 'Turbidity / TSS Optical Sensor', 'Telemetri KLHK Resmi'],
         ),
         MiningMenuItem(
-          title: 'Chemical Dosing',
-          categoryLabel: 'WATER MANAGEMENT & SUMP',
+          title: 'Chemical Dosing AAT',
+          categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.science_rounded,
           gradientStart: const Color(0xFF7C3AED),
           gradientEnd: const Color(0xFF8B5CF6),
@@ -859,8 +1251,19 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Automated Lime Feeder', 'Smart Dosing Pump Controller', 'Chemical Consumption Log'],
         ),
         MiningMenuItem(
-          title: 'Rainfall & Catchment',
-          categoryLabel: 'WATER MANAGEMENT & SUMP',
+          title: 'Reklamasi & Nursery',
+          categoryLabel: 'PIT TO PORT • 5. ENVIRO',
+          icon: Icons.eco_rounded,
+          gradientStart: const Color(0xFF059669),
+          gradientEnd: const Color(0xFF34D399),
+          badge: 'SOON',
+          description:
+              'Monitoring progres penatagunaan lahan bekas tambang, penyebaran tanah pucuk (topsoil), dan persemaian bibit nursery.',
+          iotFeatures: ['Drone Multispectral NDVI', 'Topsoil Layer Profiler', 'Seedling Survival Counter'],
+        ),
+        MiningMenuItem(
+          title: 'Rainfall & AWS Weather',
+          categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.cloud_queue_rounded,
           gradientStart: const Color(0xFF475569),
           gradientEnd: const Color(0xFF64748B),
@@ -873,187 +1276,11 @@ class _MiningHubPageState extends State<MiningHubPage> {
       final filtered = _filterItems(items);
       if (filtered.isNotEmpty) {
         sections.add(_buildGoPaySectionCard(
-          title: 'Sump, Settling Pond & Water',
-          subtitle: 'Pemantauan sump, pompa dewatering, kolam sedimen & kualitas air live',
-          icon: Icons.water_rounded,
-          accentColor: const Color(0xFF0284C7),
-          items: filtered,
-        ));
-        sections.add(const SizedBox(height: 16));
-      }
-    }
-
-    // SECTION 4: PROCESSING • CPP & ROM STOCKPILE
-    if (_matchesTab(3)) {
-      final items = [
-        MiningMenuItem(
-          title: 'ROM Stockpile',
-          categoryLabel: 'CPP & COAL PROCESSING',
-          icon: Icons.layers_rounded,
-          gradientStart: const Color(0xFFD97706),
-          gradientEnd: const Color(0xFFF59E0B),
-          badge: 'SOON',
-          description:
-              'Kapasitas timbunan batubara ROM pit, pemetaan nomor seam/kualitas kalori, dan pengaturan sistem First-In First-Out (FIFO).',
-          iotFeatures: ['Laser Scanner Volume Timbunan', 'Seam Allocation Tracker', 'FIFO Age Monitoring'],
-        ),
-        MiningMenuItem(
-          title: 'Crushing Plant',
-          categoryLabel: 'CPP & COAL PROCESSING',
-          icon: Icons.precision_manufacturing_rounded,
-          gradientStart: const Color(0xFFEA580C),
-          gradientEnd: const Color(0xFFF97316),
-          badge: 'SOON',
-          description:
-              'Laju pengumpanan batubara (TPH), efisiensi pemecahan batubara pada primary crusher, dan beban ampere motor listrik.',
-          iotFeatures: ['Feeder Speed Inverter', 'Motor Current Telemetry', 'Choke Feeder Sensor'],
-        ),
-        MiningMenuItem(
-          title: 'Sizing Screen',
-          categoryLabel: 'CPP & COAL PROCESSING',
-          icon: Icons.filter_alt_rounded,
-          gradientStart: const Color(0xFF059669),
-          gradientEnd: const Color(0xFF10B981),
-          badge: 'SOON',
-          description:
-              'Pemisahan fraksi ukuran batubara produk crushed coal (0–50 mm) dan pemantauan getaran screen deck pencegah blinding.',
-          iotFeatures: ['Screen Vibration Accelerometer', 'Product Size AI Cam', 'Oversize Return Loop'],
-        ),
-        MiningMenuItem(
-          title: 'Conveyor Scale',
-          categoryLabel: 'CPP & COAL PROCESSING',
-          icon: Icons.linear_scale_rounded,
-          gradientStart: const Color(0xFF0284C7),
-          gradientEnd: const Color(0xFF38BDF8),
-          badge: 'SOON',
-          description:
-              'Timbangan digital weightometer konveyor batubara terkalibrasi, tonase per jam live, dan sensor metal detector proteksi belt.',
-          iotFeatures: ['Belt Scale Weightometer', 'Metal Detector Trip Sensor', 'Belt Misalignment Switch'],
-        ),
-        MiningMenuItem(
-          title: 'Hotspot Thermal',
-          categoryLabel: 'CPP & COAL PROCESSING',
-          icon: Icons.local_fire_department_rounded,
-          gradientStart: const Color(0xFFDC2626),
-          gradientEnd: const Color(0xFFEF4444),
-          badge: 'SOON',
-          description:
-              'Kamera thermal inframerah 360° untuk mendeteksi titik panas (hotspot) batubara di stockpile dan mencegah swa-bakar dini.',
-          iotFeatures: ['Thermal IR Panoramic Cam', 'Gas CO Sensor Array', 'Water Mist Sprinkler Trigger'],
-        ),
-      ];
-      final filtered = _filterItems(items);
-      if (filtered.isNotEmpty) {
-        sections.add(_buildGoPaySectionCard(
-          title: 'CPP (Coal Processing) & Stockpile',
-          subtitle: 'Pengolahan batubara, crusher, sizing screen, conveyor & kontrol hotspot',
-          icon: Icons.settings_suggest_rounded,
-          accentColor: const Color(0xFF7C3AED),
-          items: filtered,
-        ));
-        sections.add(const SizedBox(height: 16));
-      }
-    }
-
-    // SECTION 5: HAULING ROAD, JEMBATAN TIMBANG & BARGING (HILIR)
-    if (_matchesTab(4)) {
-      final items = [
-        MiningMenuItem(
-          title: 'Hauling KM 0-48',
-          categoryLabel: 'HILIR • HAULING & PORT',
-          icon: Icons.alt_route_rounded,
-          gradientStart: const Color(0xFFD97706),
-          gradientEnd: const Color(0xFFF59E0B),
-          badge: 'SOON',
-          description:
-              'Monitoring kondisi jalan angkut tambang sepanjang 48 KM, deteksi lubang (potholes), superelevasi tikungan, dan gradien jalan.',
-          iotFeatures: ['AI Dashcam Road Profiler', 'Corridor Speed Sensor', 'Bridge Load Cell Sensor'],
-        ),
-        MiningMenuItem(
-          title: 'Dust Suppression',
-          categoryLabel: 'HILIR • HAULING & PORT',
-          icon: Icons.opacity_rounded,
-          gradientStart: const Color(0xFF0284C7),
-          gradientEnd: const Color(0xFF38BDF8),
-          badge: 'SOON',
-          description:
-              'Penjadwalan otomatis armada Water Truck penyiram jalan debu, sensor kelembaban jalan, dan efisiensi chemical dust suppressant.',
-          iotFeatures: ['Road Dust PM10 Particle Sensor', 'Water Truck Telematics Flow', 'Smart Sprayer GPS Trigger'],
-        ),
-        MiningMenuItem(
-          title: 'Speed & Fatigue AI',
-          categoryLabel: 'HILIR • HAULING & PORT',
-          icon: Icons.speed_rounded,
-          gradientStart: const Color(0xFFDC2626),
-          gradientEnd: const Color(0xFFEF4444),
-          badge: 'SOON',
-          description:
-              'Speed radar kecepatan truk hauling di koridor rawan dan kamera AI pendeteksi kelelahan/kantuk pengemudi (Driver Fatigue).',
-          iotFeatures: ['Doppler Speed Radar Camera', 'In-Cabin AI Fatigue Cam', 'Automated Over-speed Warning'],
-        ),
-        MiningMenuItem(
-          title: 'Jembatan Timbang',
-          categoryLabel: 'HILIR • HAULING & PORT',
-          icon: Icons.scale_rounded,
-          gradientStart: const Color(0xFF059669),
-          gradientEnd: const Color(0xFF10B981),
-          badge: 'SOON',
-          description:
-              'Jembatan timbang (weighbridge) otomatis keluar pit menuju port, pembacaan RFID truk, dan audit kelebihan muatan (overload).',
-          iotFeatures: ['Digital Load Cell 100T', 'RFID Truck Scanner Auto', 'ANPR License Plate Cam'],
-        ),
-        MiningMenuItem(
-          title: 'Port & Blending',
-          categoryLabel: 'HILIR • HAULING & PORT',
-          icon: Icons.calculate_rounded,
-          gradientStart: const Color(0xFF7C3AED),
-          gradientEnd: const Color(0xFFA78BFA),
-          badge: 'SOON',
-          description:
-              'Pengaturan tumpukan batubara pelabuhan dan kalkulator otomatis pencampuran (blending) kalori batubara sesuai kontrak pembeli.',
-          iotFeatures: ['Quality Coal Matrix DB', 'Automated Blending Solver', 'Stockpile Age Expiry Alert'],
-        ),
-        MiningMenuItem(
-          title: 'Barge Loading (BLC)',
-          categoryLabel: 'HILIR • HAULING & PORT',
-          icon: Icons.directions_boat_filled_rounded,
-          gradientStart: const Color(0xFF0284C7),
-          gradientEnd: const Color(0xFF38BDF8),
-          badge: 'SOON',
-          description:
-              'Telemetri laju pemuatan batubara jet conveyor ke palka tongkang (1.200 Ton/Jam), boom angle, dan pasang surut dermaga.',
-          iotFeatures: ['Conveyor Speed SCADA Live', 'Tide Gauge Water Sensor', 'Chute Trimming Controller'],
-        ),
-        MiningMenuItem(
-          title: 'AIS Radar Tongkang',
-          categoryLabel: 'HILIR • HAULING & PORT',
-          icon: Icons.sailing_rounded,
-          gradientStart: const Color(0xFF0D9488),
-          gradientEnd: const Color(0xFF14B8A6),
-          badge: 'SOON',
-          description:
-              'Pelacakan satelit AIS posisi tongkang 300 feet, estimasi waktu sandar (ETA), antrean tambat dermaga, dan alokasi tugboat.',
-          iotFeatures: ['Live Marine AIS Satellite', 'Berthing Queue Optimizer', 'Barge Cargo Manifest API'],
-        ),
-        MiningMenuItem(
-          title: 'Draught Survey Cert',
-          categoryLabel: 'HILIR • HAULING & PORT',
-          icon: Icons.verified_rounded,
-          gradientStart: const Color(0xFF059669),
-          gradientEnd: const Color(0xFF34D399),
-          badge: 'SOON',
-          description:
-              'Pencatatan sarat kapal draught survey surveyor independen, perhitungan tonase final pengapalan, dan sertifikat kualitas COA.',
-          iotFeatures: ['Draft Mark Optical Sensor', 'Density Water Hydrometer', 'Digital COA Exporter'],
-        ),
-      ];
-      final filtered = _filterItems(items);
-      if (filtered.isNotEmpty) {
-        sections.add(_buildGoPaySectionCard(
-          title: 'Hauling Road & Port Barging',
-          subtitle: 'Jalan hauling, jembatan timbang, stockpile pelabuhan & tongkang',
-          icon: Icons.local_shipping_rounded,
-          accentColor: const Color(0xFF0284C7),
+          title: '5. Enviro (Lingkungan, Kualitas Air & Reklamasi)',
+          subtitle: 'Kolam sedimen, pompa dewatering, sensor SPARING KLHK & reklamasi nursery',
+          imageAsset: 'assets/images/xmine-enviro.png',
+          icon: Icons.forest_rounded,
+          accentColor: const Color(0xFF059669),
           items: filtered,
         ));
         sections.add(const SizedBox(height: 16));
@@ -1069,21 +1296,23 @@ class _MiningHubPageState extends State<MiningHubPage> {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
-          child: Column(
-            children: [
-              const Icon(Icons.search_off_rounded, size: 48, color: Color(0xFF94A3B8)),
-              const SizedBox(height: 10),
-              const Text(
-                'Modul Tidak Ditemukan',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Tidak ada modul yang cocok dengan kata kunci "$_searchQuery".',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-              ),
-            ],
+          child: Center(
+            child: Column(
+              children: [
+                const Icon(Icons.search_off_rounded, size: 48, color: Color(0xFF94A3B8)),
+                const SizedBox(height: 12),
+                Text(
+                  'Modul "$_searchQuery" tidak ditemukan',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Coba gunakan kata kunci lain seperti: PIT, Sump, CPP, Hauling, atau Barge',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
           ),
         ),
       ];
@@ -1093,7 +1322,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
   }
 
   bool _matchesTab(int tabIndex) {
-    if (_selectedTabIndex == 0) return true; // Tab Semua
+    if (_selectedTabIndex == 0) return true; // Tab Semua Rantai
     return _selectedTabIndex == tabIndex;
   }
 
@@ -1107,10 +1336,11 @@ class _MiningHubPageState extends State<MiningHubPage> {
     }).toList();
   }
 
-  // GoPay Style Categorized Card Container
+  // GoPay Style Categorized Card Container with 3D Image Asset Header
   Widget _buildGoPaySectionCard({
     required String title,
     required String subtitle,
+    String? imageAsset,
     required IconData icon,
     required Color accentColor,
     required List<MiningMenuItem> items,
@@ -1131,20 +1361,39 @@ class _MiningHubPageState extends State<MiningHubPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // GoPay Section Header with Arrow (>)
+          // GoPay Section Header with 3D Image & Arrow
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
             child: Row(
               children: [
-                Container(
-                  width: 4,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: accentColor,
-                    borderRadius: BorderRadius.circular(4),
+                if (imageAsset != null)
+                  Container(
+                    width: 38,
+                    height: 38,
+                    margin: const EdgeInsets.only(right: 10),
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: accentColor.withValues(alpha: 0.18)),
+                    ),
+                    padding: const EdgeInsets.all(3),
+                    child: Image.asset(
+                      imageAsset,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => Icon(icon, color: accentColor, size: 20),
+                    ),
+                  )
+                else ...[
+                  Container(
+                    width: 4,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: accentColor,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1183,15 +1432,9 @@ class _MiningHubPageState extends State<MiningHubPage> {
                       fontSize: 8.5,
                       fontWeight: FontWeight.w900,
                       color: Color(0xFFB45309),
-                      letterSpacing: 0.4,
+                      letterSpacing: 0.5,
                     ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: Color(0xFF94A3B8),
-                  size: 20,
                 ),
               ],
             ),
@@ -1260,7 +1503,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
                 ),
               ),
 
-              // SOON badge like "BERHADIAH" in GoPay
+              // SOON badge
               Positioned(
                 bottom: -4,
                 left: 0,
@@ -1345,7 +1588,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
             ),
             const SizedBox(height: 10),
             const Text(
-              'Modul X-MINE merupakan platform terpadu operasional pertambangan batubara PT Indexim Coalindo yang mengintegrasikan data dari pit hingga pelabuhan pengapalan batubara.',
+              'Modul X-MINE merupakan platform terpadu operasional pertambangan batubara PT Indexim Coalindo yang mengintegrasikan rantai nilai dari Pit Tambang, Coal Processing Plant (CPP), Koridor Hauling, Pengapalan Tongkang (Barge), hingga Pengelolaan Lingkungan Tambang (Enviro).',
               style: TextStyle(fontSize: 12.5, color: Color(0xFF475569), height: 1.4),
             ),
             const SizedBox(height: 14),
