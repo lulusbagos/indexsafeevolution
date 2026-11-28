@@ -79,6 +79,7 @@ class DatabaseService {
     try { await _ensureSimperOfflineTable(db); } catch (_) {}
     try { await _ensurePermitOfflineTable(db); } catch (_) {}
     try { await _ensureOfflineQueues(db); } catch (_) {}
+    try { await _ensureDpaTable(db); } catch (_) {}
 
     final ensureTables = [
       'hazard_trans',
@@ -154,6 +155,7 @@ class DatabaseService {
     try { await _ensureSimperOfflineTable(db); } catch (_) {}
     try { await _ensurePermitOfflineTable(db); } catch (_) {}
     try { await _ensureOfflineQueues(db); } catch (_) {}
+    try { await _ensureDpaTable(db); } catch (_) {}
 
     final ensureTables = [
       'hazard_trans',
@@ -2007,20 +2009,171 @@ class DatabaseService {
 
 
       debugPrint('[DatabaseService] _ensurePermitOfflineTable error: $e');
-
-
-
     }
-
-
-
   }
 
+  static Future<void> _ensureDpaTable(Database db) async {
+    try {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS dpa_trans (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sync_id INTEGER,
+          assessor_nik TEXT,
+          assessor_nama TEXT,
+          assessor_dept TEXT,
+          driver_nik TEXT,
+          driver_nama TEXT,
+          driver_dept TEXT,
+          tanggal TEXT,
+          jenis_perjalanan TEXT,
+          rute TEXT,
+          no_lambung TEXT,
+          keterangan TEXT,
+          score_final REAL,
+          kategori TEXT,
+          safety_json TEXT,
+          skill_json TEXT,
+          behavior_json TEXT,
+          service_json TEXT,
+          payload_json TEXT,
+          status INTEGER DEFAULT 1,
+          deleted_at TEXT,
+          created_at TEXT,
+          updated_at TEXT
+        );
+      ''');
+    } catch (e) {
+      debugPrint('[DatabaseService] _ensureDpaTable error: $e');
+    }
+  }
 
+  Future<List<Map<String, dynamic>>> getDpaReports({String? nik, String? search}) async {
+    try {
+      final db = await database;
+      String query = 'SELECT * FROM dpa_trans WHERE deleted_at IS NULL';
+      List<dynamic> args = [];
+      if (nik != null && nik.isNotEmpty && nik != 'all') {
+        query += ' AND (assessor_nik = ? OR driver_nik = ?)';
+        args.addAll([nik, nik]);
+      }
+      if (search != null && search.trim().isNotEmpty) {
+        final s = '%${search.trim()}%';
+        query += ' AND (driver_nama LIKE ? OR driver_nik LIKE ? OR rute LIKE ? OR no_lambung LIKE ?)';
+        args.addAll([s, s, s, s]);
+      }
+      query += ' ORDER BY id DESC';
+      return await db.rawQuery(query, args);
+    } catch (e) {
+      debugPrint('[DatabaseService] getDpaReports error: $e');
+      return [];
+    }
+  }
 
+  Future<void> saveDpaReportsToLocal(List<dynamic> items) async {
+    if (items.isEmpty) return;
+    try {
+      final db = await database;
+      for (var raw in items) {
+        if (raw is! Map) continue;
+        final item = Map<String, dynamic>.from(raw);
+        final syncId = item['id'];
+        if (syncId == null) continue;
 
+        final row = <String, dynamic>{
+          'sync_id': syncId,
+          'assessor_nik': item['assessorNik'] ?? item['assessor_nik'] ?? '',
+          'assessor_nama': item['assessorNama'] ?? item['assessor_nama'] ?? '',
+          'assessor_dept': item['assessorDepartemen'] ?? item['assessor_dept'] ?? '',
+          'driver_nik': item['driverNik'] ?? item['driver_nik'] ?? '',
+          'driver_nama': item['driverNama'] ?? item['driver_nama'] ?? '',
+          'driver_dept': item['driverDepartemen'] ?? item['driver_dept'] ?? '',
+          'tanggal': item['tanggalPenilaian'] ?? item['tanggal'] ?? '',
+          'jenis_perjalanan': item['jenisPerjalanan'] ?? item['jenis_perjalanan'] ?? '',
+          'rute': item['rute'] ?? '',
+          'no_lambung': item['noLambung'] ?? item['no_lambung'] ?? '',
+          'keterangan': item['keterangan'] ?? '',
+          'score_final': (item['scoreFinal'] ?? item['score_final'] as num?)?.toDouble() ?? 0.0,
+          'kategori': item['kategori'] ?? '',
+          'safety_json': item['safetyScores'] != null ? jsonEncode(item['safetyScores']) : (item['safety_json'] ?? ''),
+          'skill_json': item['skillScores'] != null ? jsonEncode(item['skillScores']) : (item['skill_json'] ?? ''),
+          'behavior_json': item['behaviorScores'] != null ? jsonEncode(item['behaviorScores']) : (item['behavior_json'] ?? ''),
+          'service_json': item['serviceScores'] != null ? jsonEncode(item['serviceScores']) : (item['service_json'] ?? ''),
+          'created_at': item['createdAt'] ?? item['created_at'] ?? DateTime.now().toString(),
+        };
 
+        final existing = await db.rawQuery('SELECT id FROM dpa_trans WHERE sync_id = ? LIMIT 1', [syncId]);
+        if (existing.isEmpty) {
+          await db.insert('dpa_trans', row);
+        } else {
+          await db.update('dpa_trans', row, where: 'id = ?', whereArgs: [existing.first['id']]);
+        }
+      }
+    } catch (e) {
+      debugPrint('[DatabaseService] saveDpaReportsToLocal error: $e');
+    }
+  }
 
+  Future<int> saveDpaReportLocal(Map<String, dynamic> data) async {
+    try {
+      final db = await database;
+      return await db.insert('dpa_trans', data);
+    } catch (e) {
+      debugPrint('[DatabaseService] saveDpaReportLocal error: $e');
+      return 0;
+    }
+  }
+
+  Future<Map<String, int>> getOhsSummaryCounts(String userNik) async {
+    try {
+      final db = await database;
+      int p5mCount = 0;
+      int p2hCount = 0;
+      int simamaCount = 0;
+      int dpaCount = 0;
+
+      final p5mRes = await db.rawQuery(
+        'SELECT COUNT(*) as count FROM p5m_trans WHERE deleted_at IS NULL AND (nik = ? OR nik IS NULL OR nik = "")',
+        [userNik],
+      );
+      if (p5mRes.isNotEmpty) {
+        p5mCount = Sqflite.firstIntValue(p5mRes) ?? 0;
+      }
+
+      final p2hRes = await db.rawQuery(
+        'SELECT COUNT(*) as count FROM p2h_trans WHERE deleted_at IS NULL AND (nik = ? OR nik IS NULL OR nik = "")',
+        [userNik],
+      );
+      if (p2hRes.isNotEmpty) {
+        p2hCount = Sqflite.firstIntValue(p2hRes) ?? 0;
+      }
+
+      final simamaRes = await db.rawQuery(
+        'SELECT COUNT(*) as count FROM inspection_trans WHERE deleted_at IS NULL AND category = "simama" AND (nik = ? OR nik_pja = ? OR nik IS NULL OR nik = "")',
+        [userNik, userNik],
+      );
+      if (simamaRes.isNotEmpty) {
+        simamaCount = Sqflite.firstIntValue(simamaRes) ?? 0;
+      }
+
+      final dpaRes = await db.rawQuery(
+        'SELECT COUNT(*) as count FROM dpa_trans WHERE deleted_at IS NULL AND (assessor_nik = ? OR driver_nik = ? OR assessor_nik IS NULL OR assessor_nik = "")',
+        [userNik, userNik],
+      );
+      if (dpaRes.isNotEmpty) {
+        dpaCount = Sqflite.firstIntValue(dpaRes) ?? 0;
+      }
+
+      return {
+        'p5m': p5mCount,
+        'p2h': p2hCount,
+        'simama': simamaCount,
+        'dpa': dpaCount,
+      };
+    } catch (e) {
+      debugPrint('[DatabaseService] getOhsSummaryCounts error: $e');
+      return {'p5m': 0, 'p2h': 0, 'simama': 0, 'dpa': 0};
+    }
+  }
 
   static Future<void> _ensureOfflineQueues(Database db) async {
 

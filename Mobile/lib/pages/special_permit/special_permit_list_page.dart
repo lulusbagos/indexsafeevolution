@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -28,7 +29,29 @@ class _SpecialPermitListPageState extends State<SpecialPermitListPage> {
   }
 
   Future<void> _loadPermits() async {
-    setState(() => _isLoading = true);
+    final profile = PreferenceService.getProfile();
+    final user = PreferenceService.getUser();
+    final myNik = (user ?? profile?.noNik ?? PreferenceService.getOfflineNik() ?? '').trim();
+
+    // 1. Load instantly from local cache
+    final cached = PreferenceService.prefs?.getString('cached_special_permits');
+    if (cached != null && cached.isNotEmpty && _permits.isEmpty) {
+      try {
+        final list = (jsonDecode(cached) as List<dynamic>?) ?? [];
+        if (myNik.isNotEmpty) {
+          _permits = list.where((p) {
+            final pjo = (p['pjoNik'] ?? '').toString().trim();
+            final insp = (p['inspectorNik'] ?? '').toString().trim();
+            return pjo == myNik || pjo.endsWith(myNik) || myNik.endsWith(pjo) ||
+                   insp == myNik || insp.endsWith(myNik) || myNik.endsWith(insp);
+          }).toList();
+        }
+        _isLoading = false;
+      } catch (_) {}
+    } else {
+      setState(() => _isLoading = true);
+    }
+
     final res = await _api.getSpecialPermits(
       search: _searchQuery,
     );
@@ -36,21 +59,23 @@ class _SpecialPermitListPageState extends State<SpecialPermitListPage> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    final profile = PreferenceService.getProfile();
-    final user = PreferenceService.getUser();
-    final myNik = (user ?? profile?.noNik ?? PreferenceService.getOfflineNik() ?? '').trim();
-
     res.fold(
       (err) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(err['message']?.toString() ?? 'Gagal memuat daftar special permit'),
-            backgroundColor: const Color(0xFFEF4444),
-          ),
-        );
+        if (_permits.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(err['message']?.toString() ?? 'Gagal memuat daftar special permit'),
+              backgroundColor: const Color(0xFFEF4444),
+            ),
+          );
+        }
       },
       (data) {
         final list = (data['data'] as List<dynamic>?) ?? [];
+        try {
+          PreferenceService.prefs?.setString('cached_special_permits', jsonEncode(list));
+        } catch (_) {}
+
         setState(() {
           // Hanya tampilkan permit yang NIK kita terdaftar jadi inspector_nik atau pjo_nik
           if (myNik.isNotEmpty) {

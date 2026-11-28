@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../models/profile_model.dart';
 import '../../services/api.dart';
+import '../../services/database.dart';
 import '../../services/preference.dart';
 
 class DpaQuestionItem {
@@ -490,17 +492,64 @@ class _DpaPageState extends State<DpaPage> with SingleTickerProviderStateMixin {
     setState(() => _isSubmitting = false);
 
     res.fold(
-      (err) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(err['message']?.toString() ??
-                'Gagal menyimpan penilaian driver.'),
-            backgroundColor: const Color(0xFFEF4444),
-          ),
-        );
+      (err) async {
+        // Fallback simpan ke SQLite lokal bila koneksi terputus/offline
+        try {
+          await DatabaseService.instance.saveDpaReportLocal({
+            'assessor_nik': userNik,
+            'assessor_nama': userName,
+            'assessor_dept': userDept,
+            'driver_nik': _driverNik,
+            'driver_nama': _driverNama,
+            'driver_dept': _driverDepartemen,
+            'tanggal': _tanggalPenilaian.toIso8601String(),
+            'jenis_perjalanan': _jenisPerjalanan,
+            'rute': _ruteCtrl.text.trim(),
+            'no_lambung': _noLambungCtrl.text.trim().toUpperCase(),
+            'keterangan': _keteranganCtrl.text.trim(),
+            'score_final': _calculatedScore,
+            'kategori': _calculatedCategory,
+            'safety_json': jsonEncode(payload['safetyScores']),
+            'skill_json': jsonEncode(payload['skillScores']),
+            'behavior_json': jsonEncode(payload['behaviorScores']),
+            'service_json': jsonEncode(payload['serviceScores']),
+            'status': 0, // offline
+            'created_at': DateTime.now().toString(),
+          });
+          _cancelEdit();
+          _loadHistory();
+          _tabController.animateTo(1);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Koneksi offline: Laporan DPA tersimpan di SQLite lokal perangkat dan akan disinkronkan saat terhubung kembali.'),
+              backgroundColor: Color(0xFF0284C7),
+              duration: Duration(seconds: 4),
+            ),
+          );
+        } catch (_) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(err['message']?.toString() ??
+                  'Gagal menyimpan penilaian driver.'),
+              backgroundColor: const Color(0xFFEF4444),
+            ),
+          );
+        }
       },
-      (resp) {
+      (resp) async {
         final isEdit = _editingId != null;
+        // Simpan cache sukses ke SQLite
+        try {
+          await DatabaseService.instance.saveDpaReportsToLocal([
+            {
+              ...payload,
+              'id': resp['id'] ?? _editingId ?? DateTime.now().millisecondsSinceEpoch,
+              'scoreFinal': resp['scoreFinal'] ?? _calculatedScore,
+              'kategori': resp['kategori'] ?? _calculatedCategory,
+            }
+          ]);
+        } catch (_) {}
+
         _cancelEdit();
         _loadHistory();
         _tabController.animateTo(1); // switch to history tab
@@ -637,15 +686,49 @@ class _DpaPageState extends State<DpaPage> with SingleTickerProviderStateMixin {
   // HISTORY CRUD OPERATIONS
   // ==========================================
   Future<void> _loadHistory() async {
-    setState(() {
-      _isLoadingHistory = true;
-      _historyErrorMessage = null;
-    });
-
     final userNik = _profile?.noNik?.trim() ?? '';
     final queryNik =
         _historyScope == 'mine' ? (userNik.isNotEmpty ? userNik : null) : 'all';
 
+    // 1. Muat seketika dari SQLite lokal (Zero Wait Time)
+    try {
+      final localRows = await DatabaseService.instance.getDpaReports(nik: queryNik);
+      if (localRows.isNotEmpty && mounted) {
+        setState(() {
+          _historyList = localRows.map((e) => {
+            'id': e['sync_id'] ?? e['id'],
+            'assessorNik': e['assessor_nik'],
+            'assessorNama': e['assessor_nama'],
+            'assessorDepartemen': e['assessor_dept'],
+            'driverNik': e['driver_nik'],
+            'driverNama': e['driver_nama'],
+            'driverDepartemen': e['driver_dept'],
+            'tanggalPenilaian': e['tanggal'],
+            'jenisPerjalanan': e['jenis_perjalanan'],
+            'rute': e['rute'],
+            'noLambung': e['no_lambung'],
+            'keterangan': e['keterangan'],
+            'scoreFinal': e['score_final'],
+            'kategori': e['kategori'],
+            'safetyScores': e['safety_json'] != null && e['safety_json'].toString().isNotEmpty
+                ? jsonDecode(e['safety_json'])
+                : [],
+            'skillScores': e['skill_json'] != null && e['skill_json'].toString().isNotEmpty
+                ? jsonDecode(e['skill_json'])
+                : [],
+            'behaviorScores': e['behavior_json'] != null && e['behavior_json'].toString().isNotEmpty
+                ? jsonDecode(e['behavior_json'])
+                : [],
+            'serviceScores': e['service_json'] != null && e['service_json'].toString().isNotEmpty
+                ? jsonDecode(e['service_json'])
+                : [],
+          }).toList();
+          _isLoadingHistory = false;
+        });
+      }
+    } catch (_) {}
+
+    // 2. Refresh live dari server backend
     final res = await _api.getDpaList(nik: queryNik);
 
     if (!mounted) return;
@@ -654,15 +737,19 @@ class _DpaPageState extends State<DpaPage> with SingleTickerProviderStateMixin {
       (err) {
         setState(() {
           _isLoadingHistory = false;
-          _historyErrorMessage = err['message']?.toString() ??
-              'Gagal memuat histori penilaian DPA.';
+          if (_historyList.isEmpty) {
+            _historyErrorMessage = err['message']?.toString() ??
+                'Gagal memuat histori penilaian DPA.';
+          }
         });
       },
-      (resp) {
+      (resp) async {
+        final liveList = (resp['data'] as List?) ?? [];
         setState(() {
           _isLoadingHistory = false;
-          _historyList = (resp['data'] as List?) ?? [];
+          _historyList = liveList;
         });
+        await DatabaseService.instance.saveDpaReportsToLocal(liveList);
       },
     );
   }
