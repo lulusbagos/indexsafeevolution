@@ -1,14 +1,18 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:printing/printing.dart';
 import '../../models/document_model.dart';
 import '../../services/document_management_service.dart';
+import '../../services/security_check_service.dart';
 
 /// Halaman In-App Document Viewer resmi ONE EV / Indexsafe Evolution.
 /// Memungkinkan pengguna melihat dan membaca dokumen PDF langsung di dalam aplikasi
-/// tanpa harus mengunduh file secara manual ke penyimpanan HP terlebih dahulu.
+/// sesuai kebijakan keamanan ONE EV:
+/// - Hanya bisa melihat (Read-Only)
+/// - Proteksi cetak dimatikan (No Print)
+/// - Proteksi berbagi dimatikan (No Share)
+/// - Proteksi tangkapan layar aktif via Android FLAG_SECURE (No Screenshot & No Screen Recording)
 class DocumentViewerPage extends StatefulWidget {
   final DocumentItemModel doc;
 
@@ -27,14 +31,22 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   String? _errorMessage;
 
   Uint8List? _pdfBytes;
-  String? _localFilePath;
 
   bool get _isPdf => widget.doc.fileType.toLowerCase() == 'pdf';
 
   @override
   void initState() {
     super.initState();
+    // 1. Kunci proteksi tangkapan layar & screen recording segera saat membuka dokumen (FLAG_SECURE)
+    SecurityCheckService.enableSecureScreen();
     _loadDocument();
+  }
+
+  @override
+  void dispose() {
+    // 2. Kembalikan flag keamanan ke mode normal saat keluar dari penampil dokumen
+    SecurityCheckService.disableSecureScreen();
+    super.dispose();
   }
 
   Future<void> _loadDocument() async {
@@ -42,15 +54,14 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _isLoading = true;
       _errorMessage = null;
       _downloadProgress = 0.0;
-      _loadingMessage = 'Menghubungkan ke repositori ONE EV...';
+      _loadingMessage = 'Menghubungkan ke repositori aman ONE EV...';
     });
 
     try {
-      // 1. Periksa apakah sudah ada di local cache
+      // 1. Periksa apakah sudah ada di temporary cache lokal
       if (widget.doc.localPath != null && widget.doc.localPath!.isNotEmpty) {
         final cached = File(widget.doc.localPath!);
         if (await cached.exists() && await cached.length() > 0) {
-          _localFilePath = cached.path;
           if (_isPdf) {
             final bytes = await cached.readAsBytes();
             if (mounted) {
@@ -76,14 +87,13 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
               _downloadProgress = received / total;
               final recMb = (received / (1024 * 1024)).toStringAsFixed(1);
               final totMb = (total / (1024 * 1024)).toStringAsFixed(1);
-              _loadingMessage = 'Membuka dokumen... $recMb MB / $totMb MB (${(_downloadProgress * 100).toInt()}%)';
+              _loadingMessage = 'Memuat dokumen aman... $recMb MB / $totMb MB (${(_downloadProgress * 100).toInt()}%)';
             });
           }
         },
       );
 
       if (path != null && await File(path).exists()) {
-        _localFilePath = path;
         widget.doc.localPath = path;
         widget.doc.isDownloaded = true;
 
@@ -120,18 +130,75 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     }
   }
 
-  Future<void> _openExternalApp() async {
-    if (_localFilePath != null && await File(_localFilePath!).exists()) {
-      final res = await OpenFilex.open(_localFilePath!);
-      if (res.type != ResultType.done && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Keterangan: ${res.message}'),
-            backgroundColor: const Color(0xFF0F172A),
+  void _showSecurityPolicyDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.shield_rounded, color: Color(0xFFDC2626), size: 22),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'Proteksi Dokumen ONE EV',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Sesuai ketentuan dan standar kepatuhan informasi PT Indexim Coalindo:',
+              style: TextStyle(fontSize: 12.5, color: Color(0xFF334155), height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            _buildPolicyItem(Icons.visibility_rounded, 'Hanya Baca (Read-Only)', 'Dokumen hanya dapat dibaca langsung di dalam aplikasi.'),
+            _buildPolicyItem(Icons.print_disabled_rounded, 'Cetak Dinonaktifkan', 'Fungsi print dan ekspor berkas dinonaktifkan secara ketat.'),
+            _buildPolicyItem(Icons.share_outlined, 'Berbagi Berkas Dilarang', 'Dokumen tidak dapat dibagikan keluar tanpa otorisasi.'),
+            _buildPolicyItem(Icons.no_photography_rounded, 'Anti-Screenshot Aktif', 'Layar dilindungi perangkat keras (FLAG_SECURE) dari tangkapan layar.'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Mengerti', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF0284C7))),
           ),
-        );
-      }
-    }
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPolicyItem(IconData icon, String title, String desc) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: const Color(0xFFDC2626)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                Text(desc, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -173,7 +240,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
             ),
             const SizedBox(height: 1),
             Text(
-              '${widget.doc.fileType.toUpperCase()} • ${widget.doc.formattedSize} • Repositori Resmi',
+              '${widget.doc.fileType.toUpperCase()} • ${widget.doc.formattedSize} • Dokumen Terproteksi',
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w600,
@@ -183,25 +250,84 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
           ],
         ),
         actions: [
-          if (_localFilePath != null)
-            IconButton(
-              tooltip: 'Buka di Aplikasi Eksternal',
-              icon: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFBFDBFE)),
-                ),
-                child: const Icon(Icons.open_in_new_rounded, size: 17, color: Color(0xFF0284C7)),
+          // Security Read-Only Pill
+          GestureDetector(
+            onTap: _showSecurityPolicyDialog,
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFFECACA)),
               ),
-              onPressed: _openExternalApp,
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.lock_rounded, size: 12, color: Color(0xFFDC2626)),
+                  SizedBox(width: 4),
+                  Text(
+                    'READ-ONLY',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFFDC2626),
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+              ),
             ),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Info Kebijakan Keamanan',
+            icon: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: const Icon(Icons.info_outline_rounded, size: 17, color: Color(0xFF64748B)),
+            ),
+            onPressed: _showSecurityPolicyDialog,
+          ),
           const SizedBox(width: 8),
         ],
       ),
-      body: _buildBody(),
+      body: Column(
+        children: [
+          // Banner Peringatan Keamanan & Anti-Screenshot
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFFBEB),
+              border: Border(bottom: BorderSide(color: Color(0xFFFDE68A))),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.security_rounded, size: 15, color: Color(0xFFD97706)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Proteksi Dokumen ONE EV: Hanya baca di aplikasi. Cetak, berbagi, dan tangkapan layar (screenshot) dilarang.',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.amber.shade900,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: _buildBody()),
+        ],
+      ),
     );
   }
 
@@ -310,17 +436,48 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       );
     }
 
-    // A. Preview Dokumen PDF langsung di dalam aplikasi
+    // A. Preview Dokumen PDF langsung di dalam aplikasi (Tanpa Print, Tanpa Share, + Watermark)
     if (_isPdf && _pdfBytes != null) {
-      return PdfPreview(
-        build: (format) => _pdfBytes!,
-        canChangePageFormat: false,
-        canChangeOrientation: false,
-        canDebug: false,
-        pdfFileName: widget.doc.fileName,
-        scrollViewDecoration: const BoxDecoration(
-          color: Color(0xFFF1F5F9),
-        ),
+      return Stack(
+        children: [
+          PdfPreview(
+            build: (format) => _pdfBytes!,
+            allowPrinting: false,
+            allowSharing: false,
+            canChangePageFormat: false,
+            canChangeOrientation: false,
+            canDebug: false,
+            actions: const [],
+            pdfFileName: widget.doc.fileName,
+            scrollViewDecoration: const BoxDecoration(
+              color: Color(0xFFF1F5F9),
+            ),
+          ),
+          // Watermark transparan perlindungan hak cipta & kepatuhan enterprise
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: 0.05,
+                child: Center(
+                  child: Transform.rotate(
+                    angle: -0.42,
+                    child: const Text(
+                      'PT INDEXIM COALINDO\nONE EV • DOKUMEN RAHASIA\nBACA SAJA - TIDAK UNTUK DISEBARKAN',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.black,
+                        letterSpacing: 2.2,
+                        height: 1.6,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       );
     }
 
@@ -349,11 +506,11 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                 width: 68,
                 height: 68,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: const Color(0xFFFEF2F2),
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                  border: Border.all(color: const Color(0xFFFECACA)),
                 ),
-                child: const Icon(Icons.description_rounded, color: Color(0xFF0284C7), size: 36),
+                child: const Icon(Icons.lock_rounded, color: Color(0xFFDC2626), size: 34),
               ),
               const SizedBox(height: 16),
               Text(
@@ -365,24 +522,27 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                   color: Color(0xFF0F172A),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Berkas ${widget.doc.fileType.toUpperCase()} (${widget.doc.formattedSize}) siap dibuka di aplikasi dokumen HP Anda (Microsoft Office / Google Docs).',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600, height: 1.4),
-              ),
-              const SizedBox(height: 22),
-              ElevatedButton.icon(
-                onPressed: _openExternalApp,
-                icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                label: const Text('Buka di Aplikasi Dokumen'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0284C7),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  elevation: 0,
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(6),
                 ),
+                child: Text(
+                  'FORMAT ${widget.doc.fileType.toUpperCase()} • READ-ONLY DILINDUNGI',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Sesuai kebijakan keamanan ONE EV, berkas ini berstatus READ-ONLY dan dilarang untuk diekspor atau dibuka di aplikasi pihak ketiga guna mencegah kebocoran informasi perusahaan.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade600, height: 1.45),
               ),
             ],
           ),

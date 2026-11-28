@@ -261,6 +261,7 @@ class _DocumentManagementPageState extends State<DocumentManagementPage> {
                 if (deptName.toString().isNotEmpty)
                   _buildInfoRow('Departemen', deptName.toString()),
                 _buildInfoRow('Akses Folder', isOwner ? 'Akses Penuh Seluruh Repositori' : 'Sesuai Kebijakan ONE EV'),
+                _buildInfoRow('Kebijakan Dokumen', 'Hanya Baca (Read-Only) • Anti-Screenshot Aktif', isHighlight: true),
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
@@ -637,9 +638,9 @@ class _DocumentManagementPageState extends State<DocumentManagementPage> {
 
           const SizedBox(height: 12),
 
-          // 2. Deskripsi Modul
+          // 2. Deskripsi Modul & Status Proteksi
           const Text(
-            'Seluruh rangkaian dokumen keselamatan dan operasional resmi PT Indexim Coalindo. Berkas dapat dibuka langsung atau diunduh saat dibutuhkan.',
+            'Koleksi dokumen keselamatan & operasional resmi PT Indexim Coalindo. Sesuai kebijakan ONE EV, berkas berstatus BACA SAJA (Read-Only) serta dilindungi dari cetak, berbagi, dan tangkapan layar (anti-screenshot).',
             style: TextStyle(
               fontSize: 11.5,
               height: 1.4,
@@ -1682,10 +1683,10 @@ class _DocumentManagementPageState extends State<DocumentManagementPage> {
                         ),
                       ),
                     ),
-                    Icon(
-                      doc.isDownloaded ? Icons.check_circle_rounded : Icons.visibility_outlined,
-                      size: 16,
-                      color: doc.isDownloaded ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
+                    const Icon(
+                      Icons.lock_rounded,
+                      size: 14,
+                      color: Color(0xFFDC2626),
                     ),
                   ],
                 ),
@@ -1713,12 +1714,12 @@ class _DocumentManagementPageState extends State<DocumentManagementPage> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Text(
-                      doc.isDownloaded ? 'Tersimpan' : 'Buka',
+                    const Text(
+                      'BACA SAJA',
                       style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        color: doc.isDownloaded ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFDC2626),
                       ),
                     ),
                   ],
@@ -1757,10 +1758,7 @@ class _DocumentManagementPageState extends State<DocumentManagementPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: doc.isDownloaded ? const Color(0xFF86EFAC) : const Color(0xFFE2E8F0),
-          width: doc.isDownloaded ? 1.4 : 1.0,
-        ),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -1847,46 +1845,29 @@ class _DocumentManagementPageState extends State<DocumentManagementPage> {
                             ),
                           ],
                           const Spacer(),
-                          if (doc.isDownloaded) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFDCFCE7),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.check_circle_rounded, size: 11, color: Color(0xFF16A34A)),
-                                  SizedBox(width: 3),
-                                  Text(
-                                    'Tersimpan',
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF16A34A),
-                                    ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFFECACA)),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.lock_rounded, size: 10, color: Color(0xFFDC2626)),
+                                SizedBox(width: 3),
+                                Text(
+                                  'READ-ONLY',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFDC2626),
                                   ),
-                                ],
-                              ),
-                            ),
-                          ] else ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFEFF6FF),
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: const Text(
-                                'Lihat Dokumen',
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0284C7),
                                 ),
-                              ),
+                              ],
                             ),
-                          ],
+                          ),
                         ],
                       ),
                     ],
@@ -1897,16 +1878,14 @@ class _DocumentManagementPageState extends State<DocumentManagementPage> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: const Color(0xFFFEF2F2),
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: doc.isDownloaded ? const Color(0xFF86EFAC) : const Color(0xFFBFDBFE),
-                    ),
+                    border: Border.all(color: const Color(0xFFFECACA)),
                   ),
-                  child: Icon(
-                    doc.isDownloaded ? Icons.check_circle_rounded : Icons.visibility_rounded,
+                  child: const Icon(
+                    Icons.visibility_rounded,
                     size: 18,
-                    color: doc.isDownloaded ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
+                    color: Color(0xFFDC2626),
                   ),
                 ),
               ],

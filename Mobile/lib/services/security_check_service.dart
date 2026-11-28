@@ -33,6 +33,29 @@ class SecurityCheckService {
   /// Status apakah dialog pemblokiran sedang aktif tampil di layar
   static bool isDialogOpen = false;
 
+  /// Aktifkan proteksi anti-screenshot dan anti-screen recording (FLAG_SECURE)
+  /// Digunakan pada tampilan dokumen rahasia sesuai kebijakan keamanan ONE EV.
+  static Future<bool> enableSecureScreen() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final res = await _platform.invokeMethod<bool>('enableSecureScreen');
+      return res ?? true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Nonaktifkan proteksi FLAG_SECURE (mengembalikan ke mode tampilan normal)
+  static Future<bool> disableSecureScreen() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final res = await _platform.invokeMethod<bool>('disableSecureScreen');
+      return res ?? true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Periksa apakah VPN sedang aktif (Native Android + Connectivity + NetworkInterface)
   Future<Map<String, dynamic>> checkVpn() async {
     bool vpnDetected = false;
