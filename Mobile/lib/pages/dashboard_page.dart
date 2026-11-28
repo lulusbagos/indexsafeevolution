@@ -5077,50 +5077,6 @@ class _DashboardPageState extends State<DashboardPage>
                       ),
                       const SizedBox(height: 8),
                       _buildSapComplianceHeroBadge(),
-                      if (_notifCount > 0) ...[
-                        const SizedBox(height: 7),
-                        InkWell(
-                          onTap: () async {
-                            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotifPage()));
-                            _fetchNotifCount();
-                          },
-                          borderRadius: BorderRadius.circular(20),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.35)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFFEF4444),
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  _pendingPjaCount > 0
-                                      ? '$_notifCount Notif & Pendingan PJA'
-                                      : '$_notifCount Notifikasi & Pendingan Baru',
-                                  style: const TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFFDC2626),
-                                  ),
-                                ),
-                                const SizedBox(width: 3),
-                                const Icon(Icons.arrow_forward_ios_rounded, size: 9, color: Color(0xFFDC2626)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
                     ]),
                   ),
                   Positioned(right: 48, top: 13, child: const HomeWeatherWidget()),
@@ -5152,32 +5108,38 @@ class _DashboardPageState extends State<DashboardPage>
     final Color primaryColor;
     final Color bgColor;
     final Color borderColor;
+    final Color gradientEnd;
     final IconData statusIcon;
 
     if (rate >= 100.0) {
       primaryColor = const Color(0xFF059669); // Emerald Green
       bgColor = const Color(0xFFECFDF5);
       borderColor = const Color(0xFFA7F3D0);
+      gradientEnd = const Color(0xFFD1FAE5);
       statusIcon = Icons.verified_rounded;
     } else if (rate >= 75.0) {
       primaryColor = const Color(0xFF16A34A); // Vibrant Green
       bgColor = const Color(0xFFF0FDF4);
       borderColor = const Color(0xFFBBF7D0);
+      gradientEnd = const Color(0xFFDCFCE7);
       statusIcon = Icons.task_alt_rounded;
     } else if (rate >= 50.0) {
       primaryColor = const Color(0xFFD97706); // Amber
       bgColor = const Color(0xFFFFFBEB);
       borderColor = const Color(0xFFFDE68A);
+      gradientEnd = const Color(0xFFFEF3C7);
       statusIcon = Icons.trending_up_rounded;
     } else if (rate >= 25.0) {
       primaryColor = const Color(0xFFEA580C); // Warm Orange
       bgColor = const Color(0xFFFFF7ED);
       borderColor = const Color(0xFFFED7AA);
+      gradientEnd = const Color(0xFFFFEDD5);
       statusIcon = Icons.trending_up_rounded;
     } else {
       primaryColor = const Color(0xFFDC2626); // Alert Red
       bgColor = const Color(0xFFFEF2F2);
       borderColor = const Color(0xFFFECACA);
+      gradientEnd = const Color(0xFFFEE2E2);
       statusIcon = Icons.pie_chart_outline_rounded;
     }
 
@@ -5200,17 +5162,36 @@ class _DashboardPageState extends State<DashboardPage>
             ),
           );
         },
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.95),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: borderColor, width: 1.2),
+            color: Colors.white,
+            gradient: LinearGradient(
+              colors: [
+                Colors.white,
+                Colors.white,
+                gradientEnd.withValues(alpha: 0.45),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: borderColor,
+              width: 1.3,
+            ),
             boxShadow: [
+              // 3D Ambient color glow
               BoxShadow(
-                color: primaryColor.withValues(alpha: 0.12),
-                blurRadius: 6,
+                color: primaryColor.withValues(alpha: 0.18),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+              // 3D Bottom edge depth shadow
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 4,
                 offset: const Offset(0, 2),
               ),
             ],
@@ -5219,58 +5200,117 @@ class _DashboardPageState extends State<DashboardPage>
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 17,
-                height: 17,
-                decoration: BoxDecoration(
-                  color: bgColor,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: borderColor),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 3D Badge Icon with layered shadow
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.white,
+                        bgColor,
+                        gradientEnd,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: borderColor, width: 1.2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: primaryColor.withValues(alpha: 0.28),
+                        blurRadius: 5,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Icon(
+                      statusIcon,
+                      size: 13,
+                      color: primaryColor,
+                    ),
+                  ),
                 ),
-                child: Icon(
-                  statusIcon,
-                  size: 11,
-                  color: primaryColor,
+                const SizedBox(width: 8),
+                const Text(
+                  'Kepatuhan SAP',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF334155),
+                    letterSpacing: -0.2,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 5),
-              const Text(
-                'Kepatuhan SAP: ',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF475569),
+                const SizedBox(width: 6),
+                // 3D Percentage Chip
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: primaryColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: primaryColor.withValues(alpha: 0.28),
+                      width: 1.0,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: primaryColor.withValues(alpha: 0.10),
+                        blurRadius: 3,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    rateText,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      color: primaryColor,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
                 ),
-              ),
-              Text(
-                rateText,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w900,
-                  color: primaryColor,
-                ),
-              ),
-              if (target > 0) ...[
-                const SizedBox(width: 4),
-                Text(
-                  '($detailText)',
-                  style: const TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF64748B),
+                if (target > 0) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    '($detailText)',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                // 3D Circular Chevron Button
+                Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.05),
+                        blurRadius: 3,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 9,
+                      color: primaryColor,
+                    ),
                   ),
                 ),
               ],
-              const SizedBox(width: 2),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 13,
-                color: Color(0xFF94A3B8),
-              ),
-            ],
-          ),
+            ),
           ),
         ),
       ),
