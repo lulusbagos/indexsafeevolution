@@ -1,10 +1,13 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
+using System.Threading;
 using Indexsafe.Api.Data;
 using Indexsafe.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +15,9 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
+
+// High-concurrency optimization: Pre-warm thread pool for 1,600+ concurrent requests
+ThreadPool.SetMinThreads(workerThreads: 256, completionPortThreads: 256);
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -35,20 +41,24 @@ builder.WebHost.ConfigureKestrel(serverOptions =>
 {
     serverOptions.AddServerHeader = false;
     serverOptions.Limits.MaxRequestBodySize = 52428800; // 50 MB
+    serverOptions.Limits.MaxConcurrentConnections = 3000;
+    serverOptions.Limits.MaxConcurrentUpgradedConnections = 3000;
+    serverOptions.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(2);
+    serverOptions.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(30);
     serverOptions.Listen(System.Net.IPAddress.Any, port);
 });
 
 
-// 1. Connection string & SQL Server DbContext
+// 1. Connection string & SQL Server DbContext with Connection Pooling
 var connectionString = Environment.GetEnvironmentVariable("DATABASE_CONNECTION_STRING")
     ?? Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
     ?? builder.Configuration.GetConnectionString("DefaultConnection");
-builder.Services.AddDbContext<AppDbContext>(options =>
+builder.Services.AddDbContextPool<AppDbContext>(options =>
     options.UseSqlServer(connectionString, sqlServerOptionsAction =>
         sqlServerOptionsAction.EnableRetryOnFailure(
             maxRetryCount: 10,
             maxRetryDelay: TimeSpan.FromSeconds(3),
-            errorNumbersToAdd: null)));
+            errorNumbersToAdd: null)), poolSize: 1024);
 
 // 2. JWT Bearer Authentication
 var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET")
@@ -130,7 +140,25 @@ builder.Services.AddCors(options =>
 // 6. Native .NET 10 OpenAPI
 builder.Services.AddOpenApi();
 
+// 7. High-concurrency response compression (reduces network payload up to 80%)
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(options =>
+{
+    options.Level = CompressionLevel.Fastest;
+});
+builder.Services.Configure<GzipCompressionProviderOptions>(options =>
+{
+    options.Level = CompressionLevel.Fastest;
+});
+
 var app = builder.Build();
+
+app.UseResponseCompression();
 
 // Enable interactive API Documentation (Scalar UI) at /scalar/v1 only in Development
 if (app.Environment.IsDevelopment())
