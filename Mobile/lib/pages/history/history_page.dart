@@ -40,6 +40,7 @@ class _HistoryPageState extends State<HistoryPage> {
   final _api = ApiService();
   final _profile = PreferenceService.getProfile();
   List<dynamic> _rawData = [];
+  bool _isLoading = true;
   String _table = '';
   String _searchQuery = '';
 
@@ -70,17 +71,8 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   void initState() {
     super.initState();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _getData();
-      _fetchAndRefresh();
-      if (widget.lastId == null) {
-        Future.delayed(const Duration(seconds: 2), () => _getData());
-        Future.delayed(const Duration(seconds: 4), () => _getData());
-        Future.delayed(const Duration(seconds: 6), () => _getData());
-        Future.delayed(const Duration(seconds: 8), () => _getData());
-      }
-    });
+    _getData();
+    _fetchAndRefresh();
   }
 
   @override
@@ -687,11 +679,21 @@ class _HistoryPageState extends State<HistoryPage> {
               return;
             }
           }
-          setState(() => _rawData = val.toList());
+          setState(() {
+            _rawData = val.toList();
+            _isLoading = false;
+          });
         } else {
-          setState(() => _rawData = []);
+          setState(() {
+            _rawData = [];
+            _isLoading = false;
+          });
         }
       }();
+    } else {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -1198,90 +1200,116 @@ class _HistoryPageState extends State<HistoryPage> {
       ),
       body: RefreshIndicator(
         onRefresh: () async => _fetchAndRefresh(),
-        child: SingleChildScrollView(
+        child: CustomScrollView(
           controller: _scrollCtrl,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SapModuleHeader(
-                module: widget.module,
-                trailing: SapStatusPill(
-                  label: '${_displayData.length} Data',
-                  color: Colors.white,
-                  icon: Icons.dataset_rounded,
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SapModuleHeader(
+                      module: widget.module,
+                      trailing: SapStatusPill(
+                        label: '${_displayData.length} Data',
+                        color: Colors.white,
+                        icon: Icons.dataset_rounded,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: TextField(
+                        onChanged: (val) => setState(() => _searchQuery = val),
+                        decoration: InputDecoration(
+                          hintText: 'Cari laporan, lokasi, PJA, atau PIC...',
+                          hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+                          prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF64748B), size: 20),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear_rounded, size: 18),
+                                  onPressed: () => setState(() => _searchQuery = ''),
+                                )
+                              : null,
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      _historyTitle(),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 14),
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: TextField(
-                  onChanged: (val) => setState(() => _searchQuery = val),
-                  decoration: InputDecoration(
-                    hintText: 'Cari laporan, lokasi, PJA, atau PIC...',
-                    hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                    prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF64748B), size: 20),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 18),
-                            onPressed: () => setState(() => _searchQuery = ''),
-                          )
-                        : null,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            ),
+            if (_isLoading)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(
+                    child: SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                _historyTitle(),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.black87,
+              )
+            else if (_displayData.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final row = _displayData[index] as Map<String, dynamic>;
+                      return _HistoryRecordCard(
+                        row: row,
+                        module: widget.module,
+                        history: widget.history,
+                        accent: accent,
+                        onTap: () {
+                          if (widget.history == History.summary) {
+                            _showBottomSheet(index);
+                          } else {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => HistoryDetailPage(
+                                  widget.module,
+                                  widget.history,
+                                  row,
+                                ),
+                              ),
+                            ).then((_) => _getData());
+                          }
+                        },
+                      );
+                    },
+                    childCount: _displayData.length,
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+                sliver: SliverToBoxAdapter(
+                  child: _EmptyHistoryState(module: widget.module),
                 ),
               ),
-              const SizedBox(height: 10),
-              if (_displayData.isNotEmpty)
-                ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _displayData.length,
-                  itemBuilder: (context, index) {
-                    final row = _displayData[index] as Map<String, dynamic>;
-                    return _HistoryRecordCard(
-                      row: row,
-                      module: widget.module,
-                      history: widget.history,
-                      accent: accent,
-                      onTap: () {
-                        if (widget.history == History.summary) {
-                          _showBottomSheet(index);
-                        } else {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => HistoryDetailPage(
-                                widget.module,
-                                widget.history,
-                                row,
-                              ),
-                            ),
-                          ).then((_) => _getData());
-                        }
-                      },
-                    );
-                  },
-                )
-              else
-                _EmptyHistoryState(module: widget.module),
-            ],
-          ),
+          ],
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,

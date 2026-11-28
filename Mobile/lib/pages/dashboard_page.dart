@@ -5145,7 +5145,6 @@ class _DashboardPageState extends State<DashboardPage>
           HapticFeedback.lightImpact();
           Navigator.of(context).push(
             MaterialPageRoute(
-              fullscreenDialog: true,
               builder: (context) => const ExtraPage(),
             ),
           );
@@ -5555,7 +5554,6 @@ class _DashboardPageState extends State<DashboardPage>
                                           if (actualPageIndex == 0) {
                                             Navigator.of(context).push(
                                               MaterialPageRoute(
-                                                fullscreenDialog: true,
                                                 builder: (context) => const SapPage(),
                                               ),
                                             );
@@ -5583,7 +5581,6 @@ class _DashboardPageState extends State<DashboardPage>
                                           if (actualPageIndex == 0) {
                                             Navigator.of(context).push(
                                               MaterialPageRoute(
-                                                fullscreenDialog: true,
                                                 builder: (context) => const OhsPage(),
                                               ),
                                             );
@@ -5611,7 +5608,6 @@ class _DashboardPageState extends State<DashboardPage>
                                           if (actualPageIndex == 0) {
                                             Navigator.of(context).push(
                                               MaterialPageRoute(
-                                                fullscreenDialog: true,
                                                 builder: (context) => const ExtraPage(),
                                               ),
                                             );
