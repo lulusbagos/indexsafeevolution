@@ -26,6 +26,132 @@ class OneEvService {
   List<Map<String, dynamic>> get cachedSkillMatrix => _cachedSkillMatrix;
   Map<String, dynamic>? get cachedClinicHistory => _cachedClinicHistory;
 
+  // =========================================================================
+  // LOCAL PERSISTENCE STORAGE (OFFLINE-FIRST / ZERO WAIT ON OPEN)
+  // =========================================================================
+  static const String _prefProfileKey = 'onedb_ev_profile_';
+  static const String _prefCertsKey = 'onedb_ev_certs_';
+  static const String _prefSkillsKey = 'onedb_ev_skills_';
+  static const String _prefSimperKey = 'onedb_ev_simper_';
+  static const String _prefClinicKey = 'onedb_ev_clinic_';
+
+  Map<String, dynamic>? getLocalProfile(String nik) {
+    if (_cachedProfile != null) return _cachedProfile;
+    final raw = PreferenceService.prefs?.getString('$_prefProfileKey$nik');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        _cachedProfile = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        return _cachedProfile;
+      } catch (e) {
+        debugPrint('[OneEvService] Gagal membaca local profile: $e');
+      }
+    }
+    return null;
+  }
+
+  Future<void> saveLocalProfile(String nik, Map<String, dynamic> data) async {
+    _cachedProfile = data;
+    try {
+      await PreferenceService.prefs?.setString('$_prefProfileKey$nik', jsonEncode(data));
+    } catch (e) {
+      debugPrint('[OneEvService] Gagal menyimpan local profile: $e');
+    }
+  }
+
+  List<Map<String, dynamic>> getLocalCertificates(String nik) {
+    if (_cachedCertificates.isNotEmpty) return _cachedCertificates;
+    final raw = PreferenceService.prefs?.getString('$_prefCertsKey$nik');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final list = jsonDecode(raw) as List;
+        _cachedCertificates = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        return _cachedCertificates;
+      } catch (e) {
+        debugPrint('[OneEvService] Gagal membaca local certs: $e');
+      }
+    }
+    return [];
+  }
+
+  Future<void> saveLocalCertificates(String nik, List<Map<String, dynamic>> data) async {
+    _cachedCertificates = data;
+    try {
+      await PreferenceService.prefs?.setString('$_prefCertsKey$nik', jsonEncode(data));
+    } catch (e) {
+      debugPrint('[OneEvService] Gagal menyimpan local certs: $e');
+    }
+  }
+
+  List<Map<String, dynamic>> getLocalSkillMatrix(String nik) {
+    if (_cachedSkillMatrix.isNotEmpty) return _cachedSkillMatrix;
+    final raw = PreferenceService.prefs?.getString('$_prefSkillsKey$nik');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final list = jsonDecode(raw) as List;
+        _cachedSkillMatrix = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        return _cachedSkillMatrix;
+      } catch (e) {
+        debugPrint('[OneEvService] Gagal membaca local skills: $e');
+      }
+    }
+    return [];
+  }
+
+  Future<void> saveLocalSkillMatrix(String nik, List<Map<String, dynamic>> data) async {
+    _cachedSkillMatrix = data;
+    try {
+      await PreferenceService.prefs?.setString('$_prefSkillsKey$nik', jsonEncode(data));
+    } catch (e) {
+      debugPrint('[OneEvService] Gagal menyimpan local skills: $e');
+    }
+  }
+
+  Map<String, dynamic>? getLocalSimper(String nik) {
+    if (_cachedSimper != null) return _cachedSimper;
+    final raw = PreferenceService.prefs?.getString('$_prefSimperKey$nik');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        _cachedSimper = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        return _cachedSimper;
+      } catch (e) {
+        debugPrint('[OneEvService] Gagal membaca local simper: $e');
+      }
+    }
+    return null;
+  }
+
+  Future<void> saveLocalSimper(String nik, Map<String, dynamic> data) async {
+    _cachedSimper = data;
+    try {
+      await PreferenceService.prefs?.setString('$_prefSimperKey$nik', jsonEncode(data));
+    } catch (e) {
+      debugPrint('[OneEvService] Gagal menyimpan local simper: $e');
+    }
+  }
+
+  Map<String, dynamic>? getLocalClinicHistory(String nik) {
+    if (_cachedClinicHistory != null) return _cachedClinicHistory;
+    final raw = PreferenceService.prefs?.getString('$_prefClinicKey$nik');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        _cachedClinicHistory = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        return _cachedClinicHistory;
+      } catch (e) {
+        debugPrint('[OneEvService] Gagal membaca local clinic history: $e');
+      }
+    }
+    return null;
+  }
+
+  Future<void> saveLocalClinicHistory(String nik, Map<String, dynamic> data) async {
+    _cachedClinicHistory = data;
+    try {
+      await PreferenceService.prefs?.setString('$_prefClinicKey$nik', jsonEncode(data));
+    } catch (e) {
+      debugPrint('[OneEvService] Gagal menyimpan local clinic history: $e');
+    }
+  }
+
   List<String> _buildCandidateUrls(String path) {
     final cleanPath = path.startsWith('/') ? path : '/$path';
     final activeBase = _api.baseUrl;
@@ -86,6 +212,7 @@ class OneEvService {
           final data = res.data is Map ? res.data['data'] : jsonDecode(res.data.toString())['data'];
           if (data is Map<String, dynamic>) {
             _cachedProfile = Map<String, dynamic>.from(data);
+            await saveLocalProfile(targetNik, _cachedProfile!);
             return _cachedProfile!;
           }
         }
@@ -93,6 +220,10 @@ class OneEvService {
         debugPrint('[OneEvService] Gagal fetch profile dari $url: $e');
       }
     }
+
+    // Fallback dari penyimpanan lokal persisten
+    final localProfile = getLocalProfile(targetNik);
+    if (localProfile != null) return localProfile;
 
     // Fallback murni tanpa data palsu/dummy
     if (_cachedProfile != null) return _cachedProfile!;
@@ -211,6 +342,7 @@ class OneEvService {
               }
             }
             _cachedCertificates = unique;
+            await saveLocalCertificates(targetNik, _cachedCertificates);
             return _cachedCertificates;
           }
         }
@@ -218,6 +350,10 @@ class OneEvService {
         debugPrint('[OneEvService] Gagal fetch certificates dari $url: $e');
       }
     }
+
+    // Fallback dari penyimpanan lokal persisten
+    final localCerts = getLocalCertificates(targetNik);
+    if (localCerts.isNotEmpty) return localCerts;
 
     // Kembalikan cache atau list kosong - TIDAK ADA DUMMY
     return _cachedCertificates;
@@ -278,6 +414,7 @@ class OneEvService {
           final listRaw = res.data is Map ? res.data['data'] : jsonDecode(res.data.toString())['data'];
           if (listRaw is List) {
             _cachedSkillMatrix = listRaw.map((e) => Map<String, dynamic>.from(e)).toList();
+            await saveLocalSkillMatrix(targetNik, _cachedSkillMatrix);
             return _cachedSkillMatrix;
           }
         }
@@ -285,6 +422,10 @@ class OneEvService {
         debugPrint('[OneEvService] Gagal fetch skill-matrix dari $url: $e');
       }
     }
+
+    // Fallback dari penyimpanan lokal persisten
+    final localSkills = getLocalSkillMatrix(targetNik);
+    if (localSkills.isNotEmpty) return localSkills;
 
     // Kembalikan cache atau list kosong - TIDAK ADA DUMMY
     return _cachedSkillMatrix;
@@ -337,6 +478,7 @@ class OneEvService {
           final body = res.data is Map ? res.data : jsonDecode(res.data.toString());
           if (body['success'] == true && body['data'] != null) {
             _cachedSimper = Map<String, dynamic>.from(body['data']);
+            await saveLocalSimper(targetNik, _cachedSimper!);
             return _cachedSimper;
           }
         }
@@ -344,6 +486,10 @@ class OneEvService {
         debugPrint('[OneEvService] Gagal fetch simper dari $url: $e');
       }
     }
+
+    final localSimper = getLocalSimper(targetNik);
+    if (localSimper != null) return localSimper;
+
     return _cachedSimper;
   }
 
@@ -528,6 +674,7 @@ class OneEvService {
           final data = res.data is Map ? res.data : jsonDecode(res.data.toString());
           if (data is Map && data['success'] == true) {
             _cachedClinicHistory = Map<String, dynamic>.from(data);
+            await saveLocalClinicHistory(targetNik, _cachedClinicHistory!);
             return _cachedClinicHistory!;
           }
         }
@@ -535,6 +682,10 @@ class OneEvService {
         debugPrint('[OneEvService] Gagal fetch clinic history dari $url: $e');
       }
     }
+
+    // Fallback dari penyimpanan lokal persisten
+    final localClinic = getLocalClinicHistory(targetNik);
+    if (localClinic != null) return localClinic;
 
     if (_cachedClinicHistory != null) return _cachedClinicHistory!;
 

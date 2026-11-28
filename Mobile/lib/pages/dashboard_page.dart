@@ -5599,7 +5599,7 @@ class _DashboardPageState extends State<DashboardPage>
                                       const SizedBox(width: 12),
                                       buildPs5Card(
                                         colIndex: 2,
-                                        title: actualPageIndex == 0 ? 'PERFORMANCE\nHUB' : 'ONE EV',
+                                        title: actualPageIndex == 0 ? 'PERFORMANCE\nHUB' : 'ONE DB\nEVOLUTION',
                                         imagePath: actualPageIndex == 0
                                             ? 'assets/images/home-performance-hub.png'
                                             : 'assets/images/home-employee-hub.png',

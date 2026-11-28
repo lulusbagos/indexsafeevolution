@@ -143,7 +143,149 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
       _minePermitNo = _profile!.noNik ?? '';
       _pathFoto = _profile!.foto;
     }
-    _loadLiveOneEvData();
+    // 1. Muat data seketika dari local storage (Zero wait time)
+    final hasLocal = _loadLocalCachedData();
+
+    // 2. Background sync live data secara silent jika cache sudah ada
+    _loadLiveOneEvData(silent: hasLocal);
+  }
+
+  bool _loadLocalCachedData() {
+    final userNik = _nik.isNotEmpty ? _nik : PreferenceService.getProfile()?.noNik ?? '';
+    if (userNik.isEmpty) return false;
+
+    final cachedProf = _oneEvService.getLocalProfile(userNik);
+    final cachedCerts = _oneEvService.getLocalCertificates(userNik);
+    final cachedSkills = _oneEvService.getLocalSkillMatrix(userNik);
+    final cachedSimper = _oneEvService.getLocalSimper(userNik);
+    final cachedClinic = _oneEvService.getLocalClinicHistory(userNik);
+
+    final hasData = (cachedProf != null && cachedProf.isNotEmpty) ||
+        (cachedCerts.isNotEmpty) ||
+        (cachedSkills.isNotEmpty) ||
+        (cachedSimper != null) ||
+        (cachedClinic != null);
+
+    if (hasData) {
+      _applyDataToState(
+        profData: cachedProf,
+        certs: cachedCerts,
+        skills: cachedSkills,
+        simperData: cachedSimper,
+        clinicData: cachedClinic,
+      );
+      _isLoading = false;
+      return true;
+    }
+    return false;
+  }
+
+  void _applyDataToState({
+    Map<String, dynamic>? profData,
+    List<Map<String, dynamic>>? certs,
+    List<Map<String, dynamic>>? skills,
+    Map<String, dynamic>? simperData,
+    Map<String, dynamic>? clinicData,
+  }) {
+    if (profData != null && profData.isNotEmpty) {
+      _nama = profData['nama_lengkap'] ?? _nama;
+      _namaAlias = profData['nama_alias'] ?? _namaAlias;
+      _wargaNegara = profData['warga_negara'] ?? _wargaNegara;
+      _nik = profData['no_nik'] ?? _nik;
+      _noKtp = profData['no_ktp'] ?? _noKtp;
+      _noKk = profData['no_kk'] ?? _noKk;
+      _jenisKelamin = profData['jenis_kelamin'] ?? _jenisKelamin;
+      _tempatLahir = profData['tempat_lahir'] ?? _tempatLahir;
+      _tanggalLahir = profData['tanggal_lahir'] ?? _tanggalLahir;
+      _agama = profData['agama'] ?? _agama;
+      _idAgama = profData['id_agama'] ?? _idAgama;
+      _statusNikah = profData['status_nikah'] ?? _statusNikah;
+      _idStatusNikah = profData['id_status_nikah'] ?? _idStatusNikah;
+      _golDarah = profData['golongan_darah'] ?? _golDarah;
+      _namaIbu = profData['nama_ibu'] ?? _namaIbu;
+      _namaAyah = profData['nama_ayah'] ?? _namaAyah;
+
+      _provinsi = profData['provinsi'] ?? _provinsi;
+      _kabupaten = profData['kabupaten'] ?? _kabupaten;
+      _kecamatan = profData['kecamatan'] ?? _kecamatan;
+      _desa = profData['desa'] ?? _desa;
+      _rt = profData['rt'] ?? _rt;
+      _rw = profData['rw'] ?? _rw;
+      _kodePos = profData['kode_pos'] ?? _kodePos;
+      _alamat = profData['alamat'] ?? _alamat;
+
+      _hp = profData['hp_1'] ?? _hp;
+      _hp2 = profData['hp_2'] ?? _hp2;
+      _emailPribadi = profData['email_pribadi'] ?? _emailPribadi;
+      _emailKantor = profData['email_kantor'] ?? _emailKantor;
+
+      _daruratNama = profData['kontak_darurat_nama'] ?? _daruratNama;
+      _daruratTelp = profData['kontak_darurat_telp'] ?? _daruratTelp;
+      _daruratTelpLain = profData['kontak_darurat_telp_lain'] ?? _daruratTelpLain;
+      _daruratRelasi = profData['kontak_darurat_relasi'] ?? _daruratRelasi;
+      _daruratKeterangan = profData['kontak_darurat_keterangan'] ?? _daruratKeterangan;
+
+      _noNpwp = profData['no_npwp'] ?? _noNpwp;
+      _noBpjsTk = profData['no_bpjs_tk'] ?? _noBpjsTk;
+      _noBpjsKes = profData['no_bpjs_kes'] ?? _noBpjsKes;
+      _noBpjsPensiun = profData['no_bpjs_pensiun'] ?? _noBpjsPensiun;
+
+      _idPendidikan = profData['id_pendidikan'] ?? _idPendidikan;
+      _jenjangPendidikan = profData['jenjang_pendidikan'] ?? _jenjangPendidikan;
+      _namaSekolah = profData['nama_sekolah'] ?? _namaSekolah;
+      _fakultas = profData['fakultas'] ?? _fakultas;
+      _jurusan = profData['jurusan'] ?? _jurusan;
+
+      _perusahaan = profData['nama_perusahaan'] ?? _perusahaan;
+      _dept = profData['nama_departemen'] ?? _dept;
+      _seksi = profData['nama_seksi'] ?? _seksi;
+      _posisi = profData['nama_posisi'] ?? _posisi;
+      _jabatan = profData['nama_jabatan'] ?? _jabatan;
+      _grade = profData['grade'] ?? _grade;
+      _roster = profData['roster_kerja'] ?? _roster;
+      _tanggalMasuk = profData['tanggal_masuk'] ?? _tanggalMasuk;
+      _minePermitNo = profData['no_nik'] ?? _nik;
+      _minePermitExp = profData['permit_berakhir'] ?? _minePermitExp;
+      _pathFoto = profData['path_foto'] ?? _pathFoto;
+
+      _mcuTanggal = profData['mcu_tanggal']?.toString() ?? _mcuTanggal;
+      _mcuHasil = profData['mcu_hasil']?.toString() ?? _mcuHasil;
+      _mcuKeterangan = profData['mcu_keterangan']?.toString() ?? _mcuKeterangan;
+      _mcuFile = profData['mcu_file']?.toString() ?? _mcuFile;
+    }
+
+    if (certs != null) {
+      _certificates = certs;
+    }
+    if (skills != null) {
+      _skillMatrix = skills;
+    }
+    if (simperData != null) {
+      _simperData = simperData;
+      if (simperData['has_simper'] != false) {
+        final noSimper = simperData['nomor']?.toString() ?? '';
+        final units = (simperData['units'] as List?) ?? [];
+        _simperClass = noSimper.isNotEmpty ? '$noSimper (${units.length} Unit Diizinkan)' : 'Belum Terdaftar';
+      }
+    }
+
+    if (clinicData != null && (clinicData['has_history'] == true || (clinicData['visits'] as List?)?.isNotEmpty == true)) {
+      _hasClinicHistory = true;
+      final rawList = (clinicData['visits'] as List<dynamic>? ?? []);
+      _clinicVisits = rawList.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      _clinicVisitCount = clinicData['total_visits'] ?? _clinicVisits.length;
+      _ermNumber = clinicData['no_rekam_medis'] ?? '';
+      _clinicSuratCount = _clinicVisits.where((v) {
+        final s = (v['status_pasien'] ?? '').toString().toUpperCase();
+        final isRest = (s == 'REST' || s == 'ISTIRAHAT' || v['is_surat_istirahat'] == true) && s != 'FIT';
+        return isRest;
+      }).length;
+      _clinicMedCount = _clinicVisits.where((v) {
+        final m = v['prescriptions'] as List?;
+        final r = (v['resep_obat_ringkasan'] ?? '').toString().trim();
+        return (m != null && m.isNotEmpty) || (r.isNotEmpty && r != '-');
+      }).length;
+    }
   }
 
   String _resolvePhotoUrl(String? path) {
@@ -169,8 +311,10 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
     super.dispose();
   }
 
-  Future<void> _loadLiveOneEvData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadLiveOneEvData({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _isLoading = true);
+    }
     try {
       final userNik = _nik.isNotEmpty ? _nik : PreferenceService.getProfile()?.noNik ?? '';
       
@@ -191,101 +335,13 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
 
       if (mounted) {
         setState(() {
-          _nama = profData['nama_lengkap'] ?? _nama;
-          _namaAlias = profData['nama_alias'] ?? '';
-          _wargaNegara = profData['warga_negara'] ?? '';
-          _nik = profData['no_nik'] ?? _nik;
-          _noKtp = profData['no_ktp'] ?? '';
-          _noKk = profData['no_kk'] ?? '';
-          _jenisKelamin = profData['jenis_kelamin'] ?? '';
-          _tempatLahir = profData['tempat_lahir'] ?? '';
-          _tanggalLahir = profData['tanggal_lahir'] ?? '';
-          _agama = profData['agama'] ?? '';
-          _idAgama = profData['id_agama'];
-          _statusNikah = profData['status_nikah'] ?? '';
-          _idStatusNikah = profData['id_status_nikah'];
-          _golDarah = profData['golongan_darah'];
-          _namaIbu = profData['nama_ibu'] ?? '';
-          _namaAyah = profData['nama_ayah'] ?? '';
-
-          _provinsi = profData['provinsi'] ?? '';
-          _kabupaten = profData['kabupaten'] ?? '';
-          _kecamatan = profData['kecamatan'] ?? '';
-          _desa = profData['desa'] ?? '';
-          _rt = profData['rt'] ?? '';
-          _rw = profData['rw'] ?? '';
-          _kodePos = profData['kode_pos'] ?? '';
-          _alamat = profData['alamat'] ?? '';
-
-          _hp = profData['hp_1'] ?? _hp;
-          _hp2 = profData['hp_2'] ?? '';
-          _emailPribadi = profData['email_pribadi'] ?? '';
-          _emailKantor = profData['email_kantor'] ?? _emailKantor;
-
-          _daruratNama = profData['kontak_darurat_nama'] ?? '';
-          _daruratTelp = profData['kontak_darurat_telp'] ?? '';
-          _daruratTelpLain = profData['kontak_darurat_telp_lain'] ?? '';
-          _daruratRelasi = profData['kontak_darurat_relasi'] ?? '';
-          _daruratKeterangan = profData['kontak_darurat_keterangan'] ?? '';
-
-          _noNpwp = profData['no_npwp'] ?? '';
-          _noBpjsTk = profData['no_bpjs_tk'] ?? '';
-          _noBpjsKes = profData['no_bpjs_kes'] ?? '';
-          _noBpjsPensiun = profData['no_bpjs_pensiun'] ?? '';
-
-          _idPendidikan = profData['id_pendidikan'];
-          _jenjangPendidikan = profData['jenjang_pendidikan'] ?? '';
-          _namaSekolah = profData['nama_sekolah'] ?? '';
-          _fakultas = profData['fakultas'] ?? '';
-          _jurusan = profData['jurusan'] ?? '';
-
-          _perusahaan = profData['nama_perusahaan'] ?? _perusahaan;
-          _dept = profData['nama_departemen'] ?? _dept;
-          _seksi = profData['nama_seksi'] ?? '';
-          _posisi = profData['nama_posisi'] ?? _posisi;
-          _jabatan = profData['nama_jabatan'] ?? _jabatan;
-          _grade = profData['grade'] ?? '';
-          _roster = profData['roster_kerja'] ?? '';
-          _tanggalMasuk = profData['tanggal_masuk'] ?? '';
-          _minePermitNo = profData['no_nik'] ?? _nik;
-          _minePermitExp = profData['permit_berakhir'] ?? '-';
-          _pathFoto = profData['path_foto'];
-
-          _mcuTanggal = profData['mcu_tanggal']?.toString();
-          _mcuHasil = profData['mcu_hasil']?.toString();
-          _mcuKeterangan = profData['mcu_keterangan']?.toString();
-          _mcuFile = profData['mcu_file']?.toString();
-
-          _certificates = certs;
-          _skillMatrix = skills;
-          _simperData = simperData;
-          if (simperData != null && simperData['has_simper'] != false) {
-            final noSimper = simperData['nomor']?.toString() ?? '';
-            final units = (simperData['units'] as List?) ?? [];
-            _simperClass = noSimper.isNotEmpty ? '$noSimper (${units.length} Unit Diizinkan)' : 'Belum Terdaftar';
-          }
-
-          if (clinicData != null && (clinicData['has_history'] == true || (clinicData['visits'] as List?)?.isNotEmpty == true)) {
-            _hasClinicHistory = true;
-            final rawList = (clinicData['visits'] as List<dynamic>? ?? []);
-            _clinicVisits = rawList.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-            _clinicVisitCount = clinicData['total_visits'] ?? _clinicVisits.length;
-            _ermNumber = clinicData['no_rekam_medis'] ?? '';
-            _clinicSuratCount = _clinicVisits.where((v) {
-              final s = (v['status_pasien'] ?? '').toString().toUpperCase();
-              final d = (v['durasi_istirahat_hari'] as num?)?.toInt() ?? 0;
-              final isRest = (s == 'REST' || s == 'ISTIRAHAT' || v['is_surat_istirahat'] == true) && s != 'FIT';
-              return isRest;
-            }).length;
-            _clinicMedCount = _clinicVisits.where((v) {
-              final m = v['prescriptions'] as List?;
-              final r = (v['resep_obat_ringkasan'] ?? '').toString().trim();
-              return (m != null && m.isNotEmpty) || (r.isNotEmpty && r != '-');
-            }).length;
-          } else {
-            _hasClinicHistory = false;
-            _clinicVisits = [];
-          }
+          _applyDataToState(
+            profData: profData,
+            certs: certs,
+            skills: skills,
+            simperData: simperData,
+            clinicData: clinicData,
+          );
           _isLoading = false;
         });
 
@@ -318,9 +374,190 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
     }
   }
 
+  void _showEditEmployeeLockedModal() {
+    HapticFeedback.mediumImpact();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black12,
+              blurRadius: 20,
+              offset: Offset(0, -5),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // Drag Handle
+            Center(
+              child: Container(
+                width: 44,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            // Lock Icon with Glow
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0xFFFCA5A5), width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFFEF4444).withOpacity(0.15),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: const Center(
+                child: Icon(
+                  Icons.lock_rounded,
+                  color: Color(0xFFDC2626),
+                  size: 36,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Menu Edit Data Karyawan Dikunci',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
+                letterSpacing: -0.3,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                'STATUS: SEMENTARA TERKUNCI OLEH HR/HC',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF64748B),
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.info_outline_rounded, color: Color(0xFF6366F1), size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Pembaruan mandiri profil karyawan di One DB Evolution saat ini sedang dinonaktifkan sementara untuk menjaga integritas master database dan sinkronisasi berkala data kepegawaian PT Indexim Coalindo & Mitra.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.45,
+                            color: Colors.grey.shade700,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 20, color: Color(0xFFE2E8F0)),
+                  Row(
+                    children: [
+                      const Icon(Icons.admin_panel_settings_rounded, color: Color(0xFF0284C7), size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Jika terdapat koreksi data resmi (KTP, SIMPER, Rekening, dll), silakan berkoordinasi langsung dengan Tim HRD / Admin One DB Evolution.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.4,
+                            color: Colors.grey.shade600,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0F172A),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text(
+                  'Mengerti & Tutup',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _showEditEmployeeModal();
+              },
+              icon: const Icon(Icons.visibility_outlined, size: 16, color: Color(0xFF64748B)),
+              label: const Text(
+                'Lihat Format Formulir Data Karyawan',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF64748B),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    const primaryColor = Color(0xFF6366F1); // Indigo One EV Accent
+    const primaryColor = Color(0xFF6366F1); // Indigo One DB Evolution Accent
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -343,9 +580,9 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: const Text(
-                    'ONE EV',
+                    'ONE DB EV',
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12,
                       fontWeight: FontWeight.w900,
                       color: Colors.white,
                       letterSpacing: 0.8,
@@ -354,7 +591,7 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
                 ),
                 const SizedBox(width: 8),
                 const Text(
-                  'Workforce Platform',
+                  'One DB Evolution',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
@@ -366,7 +603,7 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
             ),
             const SizedBox(height: 2),
             Text(
-              'PT Indexim Coalindo & Mitra Kerja Tambang',
+              'Workforce Platform • PT Indexim Coalindo & Mitra Kerja',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -383,10 +620,10 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
             icon: const Icon(Icons.refresh_rounded, color: primaryColor),
             onPressed: () {
               HapticFeedback.lightImpact();
-              _loadLiveOneEvData();
+              _loadLiveOneEvData(silent: false);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Memuat ulang data terbaru dari ONE Evolution...'),
+                  content: Text('Memuat ulang data terbaru dari One DB Evolution...'),
                   duration: Duration(seconds: 1),
                   behavior: SnackBarBehavior.floating,
                 ),
@@ -404,7 +641,7 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
       body: Stack(
         children: [
           RefreshIndicator(
-            onRefresh: _loadLiveOneEvData,
+            onRefresh: () => _loadLiveOneEvData(silent: false),
             color: primaryColor,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
@@ -422,8 +659,8 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
 
             // 3. Section 1: Manajemen Profil & Karyawan (Fokus Personal & Administrasi)
             _buildSectionCard(
-              title: 'Data Karyawan & Administrasi (One Evolution)',
-              onTitleTap: () => _showFilterToast('Kategori: Data Karyawan One Evolution'),
+              title: 'Data Karyawan & Administrasi (One DB Evolution)',
+              onTitleTap: () => _showFilterToast('Kategori: Data Karyawan One DB Evolution'),
               items: [
                 _MenuItem(
                   title: 'Profil Karyawan',
@@ -434,11 +671,11 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
                 ),
                 _MenuItem(
                   title: 'Edit Data Karyawan',
-                  icon: Icons.edit_note_rounded,
-                  iconColor: const Color(0xFF0284C7),
-                  bgColor: const Color(0xFFE0F2FE),
-                  badge: 'REVISI',
-                  onTap: _showEditEmployeeModal,
+                  icon: Icons.lock_outline_rounded,
+                  iconColor: const Color(0xFF64748B),
+                  bgColor: const Color(0xFFF1F5F9),
+                  badge: 'TERKUNCI',
+                  onTap: _showEditEmployeeLockedModal,
                 ),
                 _MenuItem(
                   title: 'Mine Permit ID',
@@ -462,7 +699,7 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
 
             // 4. Section 2: Kualifikasi, Sertifikasi & Matriks Skill (Fokus Kompetensi)
             _buildSectionCard(
-              title: 'Sertifikasi & Kebugaran Kerja (One Evolution)',
+              title: 'Sertifikasi & Kebugaran Kerja (One DB Evolution)',
               onTitleTap: () => _showFilterToast('Kategori: Sertifikasi & Kompetensi'),
               items: [
                 _MenuItem(
@@ -1125,7 +1362,7 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Rincian Data Tenaga Kerja Tambang (One Evolution)',
+                'Rincian Data Tenaga Kerja Tambang (One DB Evolution)',
                 style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w800,
