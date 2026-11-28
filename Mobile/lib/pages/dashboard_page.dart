@@ -97,40 +97,27 @@ class _HomeModuleCardState extends State<_HomeModuleCard> {
             padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
             decoration: BoxDecoration(
               color: Colors.white,
-              gradient: LinearGradient(
-                colors: [
-                  Colors.white,
-                  Colors.white,
-                  widget.labelColor.withOpacity(0.04),
-                ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
               border: Border.all(
                 color: _isPressed
-                    ? widget.labelColor.withOpacity(0.6)
-                    : Color.lerp(
-                        const Color(0xFFD9E1F2),
-                        widget.labelColor.withOpacity(0.4),
-                        activeFocus * 0.45,
-                      )!,
-                width: _isPressed ? 1.5 : 1.1,
+                    ? widget.labelColor.withValues(alpha: 0.5)
+                    : const Color(0xFFE2E8F0),
+                width: _isPressed ? 1.5 : 1.0,
               ),
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
-                  color: widget.labelColor.withOpacity(
-                    _isPressed ? 0.20 : (0.05 + activeFocus * 0.08),
+                  color: Colors.black.withValues(
+                    alpha: _isPressed ? 0.08 : (0.035 + activeFocus * 0.025),
                   ),
-                  blurRadius: _isPressed ? 6 : (10 + activeFocus * 6),
+                  blurRadius: _isPressed ? 6 : (10 + activeFocus * 4),
                   offset: Offset(
                     -widget.parallaxOffset * 4.0,
-                    _isPressed ? 2 : (4 + activeFocus * 2),
+                    _isPressed ? 2 : (3 + activeFocus * 2),
                   ),
                 ),
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.03),
-                  blurRadius: 4,
+                  color: const Color(0xFF64748B).withValues(alpha: 0.04),
+                  blurRadius: 3,
                   offset: const Offset(0, 1),
                 ),
               ],
@@ -2782,9 +2769,10 @@ class _DashboardPageState extends State<DashboardPage>
   final PageController _bannerController = PageController();
   Timer? _bannerTimer;
 
-  // Module Carousel State (Page 0: 3 Main Modules, Page 1: Extended Modules)
+  // Module Carousel State (Infinite Bidirectional Loop: 0 = SAP/OHS/PERF, 1 = DOC/XMINE/ONE EV)
+  static const int _moduleInitialPage = 1000;
   int _currentModulePage = 0;
-  final PageController _modulePageController = PageController();
+  final PageController _modulePageController = PageController(initialPage: _moduleInitialPage);
 
   // Notification State
   int _notifCount = PreferenceService.getNotif();
@@ -5467,23 +5455,22 @@ class _DashboardPageState extends State<DashboardPage>
                       height: 142,
                       child: PageView.builder(
                         controller: _modulePageController,
-                        itemCount: 2,
                         physics: const BouncingScrollPhysics(),
-                        onPageChanged: (page) {
-                          if (_currentModulePage != page) {
-                            setState(() => _currentModulePage = page);
+                        onPageChanged: (virtualPage) {
+                          final actualPage = (virtualPage % 2 + 2) % 2;
+                          if (_currentModulePage != actualPage) {
+                            setState(() => _currentModulePage = actualPage);
                           }
                         },
                         itemBuilder: (context, pageIndex) {
+                          final actualPageIndex = (pageIndex % 2 + 2) % 2;
                           return AnimatedBuilder(
                             animation: _modulePageController,
                             builder: (context, child) {
-                              double page = 0.0;
+                              double page = _moduleInitialPage.toDouble();
                               if (_modulePageController.position.haveDimensions &&
                                   _modulePageController.page != null) {
                                 page = _modulePageController.page!;
-                              } else {
-                                page = _currentModulePage.toDouble();
                               }
                               final diff = pageIndex - page;
                               final absDiff = diff.abs().clamp(0.0, 1.0);
@@ -5556,16 +5543,16 @@ class _DashboardPageState extends State<DashboardPage>
                                     children: [
                                       buildPs5Card(
                                         colIndex: 0,
-                                        title: pageIndex == 0 ? 'SAP' : 'DOKUMEN\nMANAGEMENT',
-                                        imagePath: pageIndex == 0
+                                        title: actualPageIndex == 0 ? 'SAP' : 'DOKUMEN\nMANAGEMENT',
+                                        imagePath: actualPageIndex == 0
                                             ? 'assets/images/home-sap.png'
                                             : 'assets/images/home-doc-management.png',
-                                        labelColor: pageIndex == 0
+                                        labelColor: actualPageIndex == 0
                                             ? const Color(0xFF174B83)
                                             : const Color(0xFF0284C7),
                                         iconHeight: 70,
                                         onTap: () {
-                                          if (pageIndex == 0) {
+                                          if (actualPageIndex == 0) {
                                             Navigator.of(context).push(
                                               MaterialPageRoute(
                                                 fullscreenDialog: true,
@@ -5584,16 +5571,16 @@ class _DashboardPageState extends State<DashboardPage>
                                       const SizedBox(width: 12),
                                       buildPs5Card(
                                         colIndex: 1,
-                                        title: pageIndex == 0 ? 'OHS' : 'X MINE',
-                                        imagePath: pageIndex == 0
+                                        title: actualPageIndex == 0 ? 'OHS' : 'X MINE',
+                                        imagePath: actualPageIndex == 0
                                             ? 'assets/images/home-ohs.png'
                                             : 'assets/images/home-mining-ops.png',
-                                        labelColor: pageIndex == 0
+                                        labelColor: actualPageIndex == 0
                                             ? const Color(0xFF0F9F8F)
                                             : const Color(0xFFD97706),
                                         iconHeight: 70,
                                         onTap: () {
-                                          if (pageIndex == 0) {
+                                          if (actualPageIndex == 0) {
                                             Navigator.of(context).push(
                                               MaterialPageRoute(
                                                 fullscreenDialog: true,
@@ -5612,16 +5599,16 @@ class _DashboardPageState extends State<DashboardPage>
                                       const SizedBox(width: 12),
                                       buildPs5Card(
                                         colIndex: 2,
-                                        title: pageIndex == 0 ? 'PERFORMANCE\nHUB' : 'ONE EV',
-                                        imagePath: pageIndex == 0
+                                        title: actualPageIndex == 0 ? 'PERFORMANCE\nHUB' : 'ONE EV',
+                                        imagePath: actualPageIndex == 0
                                             ? 'assets/images/home-performance-hub.png'
                                             : 'assets/images/home-employee-hub.png',
-                                        labelColor: pageIndex == 0
+                                        labelColor: actualPageIndex == 0
                                             ? const Color(0xFFF08A00)
                                             : const Color(0xFF6366F1),
-                                        iconHeight: pageIndex == 0 ? 66 : 70,
+                                        iconHeight: actualPageIndex == 0 ? 66 : 70,
                                         onTap: () {
-                                          if (pageIndex == 0) {
+                                          if (actualPageIndex == 0) {
                                             Navigator.of(context).push(
                                               MaterialPageRoute(
                                                 fullscreenDialog: true,
@@ -5654,14 +5641,15 @@ class _DashboardPageState extends State<DashboardPage>
                         return AnimatedBuilder(
                           animation: _modulePageController,
                           builder: (context, _) {
-                            double page = 0.0;
+                            double page = _moduleInitialPage.toDouble();
                             if (_modulePageController.position.haveDimensions &&
                                 _modulePageController.page != null) {
                               page = _modulePageController.page!;
-                            } else {
-                              page = _currentModulePage.toDouble();
                             }
-                            final progress = (1.0 - (page - idx).abs()).clamp(0.0, 1.0);
+                            final normalizedPage = (page % 2.0 + 2.0) % 2.0;
+                            double dist = (normalizedPage - idx).abs();
+                            if (dist > 1.0) dist = 2.0 - dist;
+                            final progress = (1.0 - dist).clamp(0.0, 1.0);
                             final dotWidth = 6.0 + (progress * 20.0);
                             final dotColor = Color.lerp(
                               const Color(0xFFCBD5E1),
@@ -5672,11 +5660,19 @@ class _DashboardPageState extends State<DashboardPage>
                             return GestureDetector(
                               onTap: () {
                                 HapticFeedback.selectionClick();
-                                _modulePageController.animateToPage(
-                                  idx,
-                                  duration: const Duration(milliseconds: 400),
-                                  curve: Curves.easeOutCubic,
-                                );
+                                if (_modulePageController.position.haveDimensions &&
+                                    _modulePageController.page != null) {
+                                  final currentVirtual = _modulePageController.page!.round();
+                                  final currentActual = (currentVirtual % 2 + 2) % 2;
+                                  if (currentActual != idx) {
+                                    final target = currentVirtual + (idx == 0 ? (currentActual == 1 ? -1 : 1) : 1);
+                                    _modulePageController.animateToPage(
+                                      target,
+                                      duration: const Duration(milliseconds: 400),
+                                      curve: Curves.easeOutCubic,
+                                    );
+                                  }
+                                }
                               },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
