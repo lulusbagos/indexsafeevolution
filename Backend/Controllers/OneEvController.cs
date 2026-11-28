@@ -1388,8 +1388,16 @@ namespace Indexsafe.Api.Controllers
                             }
 
                             // Dokumen Surat Medis (SKIS / SRM / SKK)
-                            var isRest = statusPasien == "REST" || durasiIstirahat > 0;
+                            // Catatan Medis: Status pasien adalah penentu utama. Jika status 'FIT', durasi istirahat harus 0 dan surat adalah SKK.
+                            var isRest = (statusPasien == "REST" || statusPasien == "ISTIRAHAT") && statusPasien != "FIT";
                             var isRujuk = statusPasien == "RUJUK";
+
+                            if (!isRest)
+                            {
+                                durasiIstirahat = 0;
+                                tglMulai = null;
+                                tglSelesai = null;
+                            }
 
                             var docCode = isRest ? "SKIS" : isRujuk ? "SRM" : "SKK";
                             var docTitle = isRest ? "Surat Keterangan Istirahat Sakit (SKIS)"

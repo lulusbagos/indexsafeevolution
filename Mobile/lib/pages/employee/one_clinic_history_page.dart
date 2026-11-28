@@ -95,11 +95,11 @@ class _OneClinicHistoryPageState extends State<OneClinicHistoryPage> {
         // Semua Kunjungan
         _filteredVisits = List.from(_allVisits);
       } else if (_activeTab == 1) {
-        // Surat Izin Medis (REST / SKIS / ada durasi istirahat / surat rujukan)
+        // Surat Izin Medis (Hanya jika status REST / SKIS / Rujukan Medis)
         _filteredVisits = _allVisits.where((v) {
           final status = (v['status_pasien'] ?? '').toString().toUpperCase();
-          final durasi = (v['durasi_istirahat_hari'] as num?)?.toInt() ?? 0;
-          return status == 'REST' || durasi > 0 || status == 'RUJUK' || v['is_surat_istirahat'] == true;
+          final isRest = (status == 'REST' || status == 'ISTIRAHAT' || v['is_surat_istirahat'] == true) && status != 'FIT';
+          return isRest || status == 'RUJUK';
         }).toList();
       } else if (_activeTab == 2) {
         // Resep & Farmasi Obat
@@ -439,8 +439,7 @@ class _OneClinicHistoryPageState extends State<OneClinicHistoryPage> {
   Widget _buildTabBarFilter() {
     final restCount = _allVisits.where((v) {
       final s = (v['status_pasien'] ?? '').toString().toUpperCase();
-      final d = (v['durasi_istirahat_hari'] as num?)?.toInt() ?? 0;
-      return s == 'REST' || d > 0 || v['is_surat_istirahat'] == true;
+      return (s == 'REST' || s == 'ISTIRAHAT' || v['is_surat_istirahat'] == true) && s != 'FIT';
     }).length;
 
     final medCount = _allVisits.where((v) {
@@ -529,8 +528,8 @@ class _OneClinicHistoryPageState extends State<OneClinicHistoryPage> {
     final spo2 = v['spo2'] != null ? '${v['spo2']} %' : null;
 
     final status = (v['status_pasien'] ?? 'FIT').toString().toUpperCase();
-    final isRest = status == 'REST' || (v['durasi_istirahat_hari'] as num? ?? 0) > 0 || v['is_surat_istirahat'] == true;
-    final durasi = (v['durasi_istirahat_hari'] as num?)?.toInt() ?? 0;
+    final isRest = (status == 'REST' || status == 'ISTIRAHAT' || v['is_surat_istirahat'] == true) && status != 'FIT';
+    final durasi = isRest ? ((v['durasi_istirahat_hari'] as num?)?.toInt() ?? 1) : 0;
 
     final prescriptions = (v['prescriptions'] as List<dynamic>? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
     final resepRingkas = (v['resep_obat_ringkasan'] ?? '').toString();
@@ -760,12 +759,26 @@ class _OneClinicHistoryPageState extends State<OneClinicHistoryPage> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFF10B981),
+          color: const Color(0xFF059669),
           borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF059669).withValues(alpha: 0.28),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
-        child: const Text(
-          'FIT TO WORK',
-          style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check_circle_rounded, color: Colors.white, size: 12),
+            SizedBox(width: 4),
+            Text(
+              'FIT TO WORK',
+              style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900),
+            ),
+          ],
         ),
       );
     }
@@ -995,7 +1008,7 @@ class _OneClinicHistoryPageState extends State<OneClinicHistoryPage> {
   // =========================================================================
   Widget _buildSuratButton(Map<String, dynamic> v) {
     final status = (v['status_pasien'] ?? 'FIT').toString().toUpperCase();
-    final isRest = status == 'REST' || (v['durasi_istirahat_hari'] as num? ?? 0) > 0 || v['is_surat_istirahat'] == true;
+    final isRest = (status == 'REST' || status == 'ISTIRAHAT' || v['is_surat_istirahat'] == true) && status != 'FIT';
 
     return SizedBox(
       width: double.infinity,
@@ -1024,16 +1037,25 @@ class _OneClinicHistoryPageState extends State<OneClinicHistoryPage> {
   }
 
   void _showDigitalLetterModal(Map<String, dynamic> v) {
+    final status = (v['status_pasien'] ?? 'FIT').toString().toUpperCase();
+    final isRest = (status == 'REST' || status == 'ISTIRAHAT' || v['is_surat_istirahat'] == true) && status != 'FIT';
+    final isRujuk = status == 'RUJUK';
     final surat = v['surat'] as Map<String, dynamic>? ?? {};
-    final docTitle = surat['doc_title'] ?? 'Surat Keterangan Klinik';
-    final noSurat = surat['no_surat'] ?? 'SKK/2026/000';
+    final docTitle = isRest
+        ? (surat['doc_title'] ?? 'Surat Keterangan Istirahat Sakit (SKIS)')
+        : isRujuk
+            ? (surat['doc_title'] ?? 'Surat Rujukan Medis Eksternal (SRM)')
+            : 'Surat Keterangan Kesehatan & Kebugaran Kerja (SKK)';
+    final noSuratRaw = (surat['no_surat'] ?? (isRest ? 'SKIS/2026/000' : 'SKK/2026/000')).toString();
+    final noSurat = !isRest && noSuratRaw.startsWith('SKIS/')
+        ? noSuratRaw.replaceFirst('SKIS/', isRujuk ? 'SRM/' : 'SKK/')
+        : noSuratRaw;
     final idSurat = surat['id_surat'] ?? '000000';
     final qrText = surat['qr_text'] ?? noSurat;
     final validationUrl = surat['validation_url'] ?? '';
     final tglTerbit = surat['tgl_terbit'] ?? v['tanggal_kunjungan_formatted'] ?? '';
     final dokter = surat['dokter'] ?? v['nama_tenaga_medis'] ?? 'dr. ADANG KURNIA MULYANA';
-    final status = (v['status_pasien'] ?? 'FIT').toString().toUpperCase();
-    final durasi = (v['durasi_istirahat_hari'] as num?)?.toInt() ?? 0;
+    final durasi = isRest ? ((v['durasi_istirahat_hari'] as num?)?.toInt() ?? 1) : 0;
     final diagnosa = v['diagnosa'] ?? '-';
     final tindakan = v['tindakan'] ?? '-';
 
@@ -1221,18 +1243,18 @@ class _OneClinicHistoryPageState extends State<OneClinicHistoryPage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: status == 'REST' ? const Color(0xFFFFF1F2) : const Color(0xFFF0FDF4),
+                            color: isRest ? const Color(0xFFFFF1F2) : const Color(0xFFF0FDF4),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: status == 'REST' ? const Color(0xFFFECDD3) : const Color(0xFFBBF7D0),
+                              color: isRest ? const Color(0xFFFECDD3) : const Color(0xFFBBF7D0),
                             ),
                           ),
                           child: Text(
-                            status == 'REST'
+                            isRest
                                 ? 'Diberikan ISTIRAHAT SAKIT selama $durasi hari terhitung sejak tanggal kunjungan untuk pemulihan kesehatan secara optimal.'
                                 : 'Dinyatakan dalam kondisi FIT TO WORK (SIAP BEKERJA) sesuai standar keselamatan dan kesehatan kerja tambang.',
                             style: TextStyle(
-                              color: status == 'REST' ? const Color(0xFF9F1239) : const Color(0xFF166534),
+                              color: isRest ? const Color(0xFF9F1239) : const Color(0xFF166534),
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                               height: 1.4,

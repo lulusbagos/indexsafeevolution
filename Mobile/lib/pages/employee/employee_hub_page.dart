@@ -274,7 +274,8 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
             _clinicSuratCount = _clinicVisits.where((v) {
               final s = (v['status_pasien'] ?? '').toString().toUpperCase();
               final d = (v['durasi_istirahat_hari'] as num?)?.toInt() ?? 0;
-              return s == 'REST' || d > 0 || v['is_surat_istirahat'] == true;
+              final isRest = (s == 'REST' || s == 'ISTIRAHAT' || v['is_surat_istirahat'] == true) && s != 'FIT';
+              return isRest;
             }).length;
             _clinicMedCount = _clinicVisits.where((v) {
               final m = v['prescriptions'] as List?;
