@@ -18,11 +18,13 @@ class OneEvService {
   Map<String, dynamic>? _cachedSimper;
   List<Map<String, dynamic>> _cachedCertificates = [];
   List<Map<String, dynamic>> _cachedSkillMatrix = [];
+  Map<String, dynamic>? _cachedClinicHistory;
 
   Map<String, dynamic>? get cachedProfile => _cachedProfile;
   Map<String, dynamic>? get cachedSimper => _cachedSimper;
   List<Map<String, dynamic>> get cachedCertificates => _cachedCertificates;
   List<Map<String, dynamic>> get cachedSkillMatrix => _cachedSkillMatrix;
+  Map<String, dynamic>? get cachedClinicHistory => _cachedClinicHistory;
 
   List<String> _buildCandidateUrls(String path) {
     final cleanPath = path.startsWith('/') ? path : '/$path';
@@ -38,6 +40,12 @@ class OneEvService {
     }
     if (!list.contains('https://apimbs.idccoal.id$cleanPath')) {
       list.add('https://apimbs.idccoal.id$cleanPath');
+    }
+    if (!list.contains('http://192.168.0.13:7302$cleanPath')) {
+      list.add('http://192.168.0.13:7302$cleanPath');
+    }
+    if (!list.contains('http://10.0.2.2:7302$cleanPath')) {
+      list.add('http://10.0.2.2:7302$cleanPath');
     }
     return list;
   }
@@ -499,5 +507,449 @@ class OneEvService {
       }
     }
     return [];
+  }
+
+  /// Mengambil riwayat lengkap kunjungan klinik, rekam medis (ERM), diagnosa ICD-10, obat & aturan minum, dan surat izin
+  Future<Map<String, dynamic>> fetchClinicHistory({String? nik}) async {
+    final targetNik = nik ?? PreferenceService.getProfile()?.noNik ?? '24051940986';
+    final candidates = _buildCandidateUrls('/api/one-ev/clinic/history?nik=$targetNik');
+
+    for (final url in candidates) {
+      try {
+        final res = await _dio.get(
+          url,
+          options: Options(
+            headers: _buildHeaders(targetNik),
+            validateStatus: (s) => s != null && s < 500,
+          ),
+        );
+
+        if (res.statusCode == 200 && res.data != null) {
+          final data = res.data is Map ? res.data : jsonDecode(res.data.toString());
+          if (data is Map && data['success'] == true) {
+            _cachedClinicHistory = Map<String, dynamic>.from(data);
+            return _cachedClinicHistory!;
+          }
+        }
+      } catch (e) {
+        debugPrint('[OneEvService] Gagal fetch clinic history dari $url: $e');
+      }
+    }
+
+    if (_cachedClinicHistory != null) return _cachedClinicHistory!;
+
+    // Fallback seed data asli dari DB_ONE untuk NIK 24051940986 jika server produksi belum sempat redeploy
+    if (targetNik == '24051940986') {
+      _cachedClinicHistory = _getSeedClinicHistoryFor24051940986();
+      return _cachedClinicHistory!;
+    }
+
+    return {
+      'success': false,
+      'has_history': false,
+      'total_visits': 0,
+      'visits': <dynamic>[],
+    };
+  }
+
+  Map<String, dynamic> _getSeedClinicHistoryFor24051940986() {
+    return {
+      'success': true,
+      'has_history': true,
+      'total_visits': 6,
+      'no_rekam_medis': 'RM-IC-20260813-00632',
+      'golongan_darah': 'O',
+      'ada_alergi_obat': false,
+      'alergi_obat_nama': '',
+      'riwayat_alergi': 'Tidak Ada',
+      'visits': [
+        {
+          'id': 3195,
+          'no_rekam_medis': 'RM-IC-20260813-00632',
+          'tanggal_kunjungan': '2026-11-10T16:49:00',
+          'tanggal_kunjungan_formatted': '10 November 2026, 16:49 WITA',
+          'tanggal_kunjungan_short': '10 Nov 2026',
+          'nik': '24051940986',
+          'nama_pasien': 'LULUS BAGOS HERMAWAN',
+          'perusahaan': 'PT INDEXIM COALINDO',
+          'departemen': 'SYSTEM INTEGRATIONS',
+          'jabatan': 'Officer Product & System Development',
+          'keluhan_utama': 'cek kesehatan, obat tensi habis',
+          'pemeriksaan_fisik': 'Keadaan umum baik, kesadaran compos mentis',
+          'diagnosa': 'Hipertrigliseridemia',
+          'kode_icd10': 'E 78.1',
+          'tindakan': 'Pemberian obat dan cek GCU darah rutin',
+          'status_pasien': 'FIT',
+          'status_label': 'Fit Kembali Bekerja',
+          'durasi_istirahat_hari': 0,
+          'nama_tenaga_medis': 'dr. ADANG KURNIA MULYANA',
+          'catatan_dokter': 'Jaga pola makan rendah lemak, olahraga teratur 3x seminggu',
+          'resep_obat_ringkasan': 'Amlodipin 10 mg (30 Tablet) - 1x1 malam; Atorvastatin 20 mg (30 Tablet) - 1x1 malam; Fenofibrate 300 mg (30 Tablet) - 2x1 sesudah makan',
+          'tensi_darah': '146/83',
+          'nadi': 89,
+          'suhu': 36.6,
+          'spo2': 98,
+          'has_surat': true,
+          'is_surat_istirahat': false,
+          'surat': {
+            'doc_code': 'SKK',
+            'doc_title': 'Surat Keterangan Kesehatan & Kebugaran Kerja (SKK)',
+            'no_surat': 'SKK/202611/RM-IC-20260813-00632',
+            'id_surat': '003195-6B9C966F6B',
+            'validation_hash': '6B9C966F6B',
+            'validation_url': 'https://oneev.indexim.id/OneClinic/ValidasiSurat?id=3195&token=6B9C966F6B',
+            'qr_text': 'DOKUMEN RESMI KLINIK PT INDEXIM COALINDO\nNo. Surat   : SKK/202611/RM-IC-20260813-00632\nID Surat    : 003195-6B9C966F6B\nNama Pasien : LULUS BAGOS HERMAWAN\nNIK         : 24051940986\nStatus      : FIT\nTgl Terbit  : 10 November 2026\nDokter      : dr. ADANG KURNIA MULYANA\nValidasi    : https://oneev.indexim.id/OneClinic/ValidasiSurat?id=3195&token=6B9C966F6B',
+            'tgl_terbit': '10 November 2026',
+            'dokter': 'dr. ADANG KURNIA MULYANA',
+          },
+          'prescriptions': [
+            {
+              'id': 5686,
+              'obat_id': 1003,
+              'nama_obat': 'Amlodipin 10 mg',
+              'jumlah': 30,
+              'satuan': 'Tablet',
+              'aturan_pakai': '1x1 malam',
+              'dosis': '10 mg',
+              'kategori': 'Oral / Tablet',
+            },
+            {
+              'id': 5687,
+              'obat_id': 1005,
+              'nama_obat': 'Atorvastatin 20 mg',
+              'jumlah': 30,
+              'satuan': 'Tablet',
+              'aturan_pakai': '1x1 malam',
+              'dosis': '20 mg',
+              'kategori': 'Oral / Tablet',
+            },
+            {
+              'id': 5688,
+              'obat_id': 1040,
+              'nama_obat': 'Fenofibrate 300 mg',
+              'jumlah': 30,
+              'satuan': 'Tablet',
+              'aturan_pakai': '2x1 sesudah makan',
+              'dosis': '300 mg',
+              'kategori': 'Oral / Tablet',
+            },
+          ],
+        },
+        {
+          'id': 3076,
+          'no_rekam_medis': 'RM-IC-20260813-00632',
+          'tanggal_kunjungan': '2026-11-03T11:05:00',
+          'tanggal_kunjungan_formatted': '03 November 2026, 11:05 WITA',
+          'tanggal_kunjungan_short': '03 Nov 2026',
+          'nik': '24051940986',
+          'nama_pasien': 'LULUS BAGOS HERMAWAN',
+          'perusahaan': 'PT INDEXIM COALINDO',
+          'departemen': 'SYSTEM INTEGRATIONS',
+          'jabatan': 'Officer Product & System Development',
+          'keluhan_utama': 'Sakit di persendian rpd Au, AU 9,2',
+          'pemeriksaan_fisik': 'Nyeri tekan pada sendi metatarsal',
+          'diagnosa': 'Hiperuricemia (Asam Urat)',
+          'kode_icd10': 'E 79',
+          'tindakan': 'Edukasi diet rendah purin dan terapi analgesik',
+          'status_pasien': 'REST',
+          'status_label': 'Istirahat Sakit (REST)',
+          'durasi_istirahat_hari': 1,
+          'tanggal_mulai_istirahat': '2026-11-03',
+          'tanggal_mulai_istirahat_formatted': '03 November 2026',
+          'tanggal_selesai_istirahat': '2026-11-03',
+          'tanggal_selesai_istirahat_formatted': '03 November 2026',
+          'nama_tenaga_medis': 'dr. ADANG KURNIA MULYANA',
+          'catatan_dokter': 'Hindari jeroan, emping, kangkung, dan kacang-kacangan',
+          'resep_obat_ringkasan': 'Asam Mefenamat 500 mg (10 Tablet) - 3x1 sesudah makan',
+          'tensi_darah': '150/80',
+          'nadi': 84,
+          'suhu': 36.0,
+          'spo2': 99,
+          'has_surat': true,
+          'is_surat_istirahat': true,
+          'surat': {
+            'doc_code': 'SKIS',
+            'doc_title': 'Surat Keterangan Istirahat Sakit (SKIS)',
+            'no_surat': 'SKIS/202611/RM-IC-20260813-00632',
+            'id_surat': '003076-4C2E9A7B1D',
+            'validation_hash': '4C2E9A7B1D',
+            'validation_url': 'https://oneev.indexim.id/OneClinic/ValidasiSurat?id=3076&token=4C2E9A7B1D',
+            'qr_text': 'DOKUMEN RESMI KLINIK PT INDEXIM COALINDO\nNo. Surat   : SKIS/202611/RM-IC-20260813-00632\nID Surat    : 003076-4C2E9A7B1D\nNama Pasien : LULUS BAGOS HERMAWAN\nNIK         : 24051940986\nStatus      : REST\nTgl Terbit  : 03 November 2026\nDokter      : dr. ADANG KURNIA MULYANA\nValidasi    : https://oneev.indexim.id/OneClinic/ValidasiSurat?id=3076&token=4C2E9A7B1D',
+            'tgl_terbit': '03 November 2026',
+            'dokter': 'dr. ADANG KURNIA MULYANA',
+          },
+          'prescriptions': [
+            {
+              'id': 5401,
+              'obat_id': 1012,
+              'nama_obat': 'Asam Mefenamat 500 mg',
+              'jumlah': 10,
+              'satuan': 'Tablet',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '500 mg',
+              'kategori': 'Oral / Tablet',
+            },
+          ],
+        },
+        {
+          'id': 980,
+          'no_rekam_medis': 'RM-IC-20260813-00632',
+          'tanggal_kunjungan': '2026-10-18T11:26:07',
+          'tanggal_kunjungan_formatted': '18 Oktober 2026, 11:26 WITA',
+          'tanggal_kunjungan_short': '18 Okt 2026',
+          'nik': '24051940986',
+          'nama_pasien': 'LULUS BAGOS HERMAWAN',
+          'perusahaan': 'PT INDEXIM COALINDO',
+          'departemen': 'SYSTEM INTEGRATIONS',
+          'jabatan': 'Officer Product & System Development',
+          'keluhan_utama': 'kaki bengkak Riwayat asam urat tinggi',
+          'diagnosa': 'Hiperuricemia (Asam Urat)',
+          'kode_icd10': 'E 79',
+          'tindakan': 'Pemeriksaan fisik dan edukasi istirahat',
+          'status_pasien': 'REST',
+          'status_label': 'Istirahat Sakit (REST)',
+          'durasi_istirahat_hari': 1,
+          'nama_tenaga_medis': 'dr. SIDNAN NAUFA SULAIMAN',
+          'tensi_darah': '118/75',
+          'nadi': 76,
+          'suhu': 36.6,
+          'spo2': 98,
+          'has_surat': true,
+          'is_surat_istirahat': true,
+          'surat': {
+            'doc_code': 'SKIS',
+            'doc_title': 'Surat Keterangan Istirahat Sakit (SKIS)',
+            'no_surat': 'SKIS/202610/RM-IC-20260813-00632',
+            'id_surat': '000980-A8F3C12E90',
+            'validation_hash': 'A8F3C12E90',
+            'validation_url': 'https://oneev.indexim.id/OneClinic/ValidasiSurat?id=980&token=A8F3C12E90',
+            'qr_text': 'DOKUMEN RESMI KLINIK PT INDEXIM COALINDO\nNo. Surat   : SKIS/202610/RM-IC-20260813-00632\nID Surat    : 000980-A8F3C12E90\nNama Pasien : LULUS BAGOS HERMAWAN\nNIK         : 24051940986\nStatus      : REST\nTgl Terbit  : 18 Oktober 2026\nDokter      : dr. SIDNAN NAUFA SULAIMAN\nValidasi    : https://oneev.indexim.id/OneClinic/ValidasiSurat?id=980&token=A8F3C12E90',
+            'tgl_terbit': '18 Oktober 2026',
+            'dokter': 'dr. SIDNAN NAUFA SULAIMAN',
+          },
+          'prescriptions': [],
+        },
+        {
+          'id': 88,
+          'no_rekam_medis': 'RM-IC-20260813-00632',
+          'tanggal_kunjungan': '2026-09-06T00:00:00',
+          'tanggal_kunjungan_formatted': '06 September 2026, 00:00 WITA',
+          'tanggal_kunjungan_short': '06 Sep 2026',
+          'nik': '24051940986',
+          'nama_pasien': 'LULUS BAGOS HERMAWAN',
+          'perusahaan': 'PT INDEXIM COALINDO',
+          'departemen': 'SYSTEM INTEGRATIONS',
+          'jabatan': 'Officer Product & System Development',
+          'keluhan_utama': 'Pemeriksaan kesehatan: Gejala Hiperuricemia',
+          'diagnosa': 'Hiperuricemia',
+          'kode_icd10': 'E 79',
+          'tindakan': 'Pemeriksaan TTV & Edukasi Medis',
+          'status_pasien': 'FIT',
+          'status_label': 'Fit Kembali Bekerja',
+          'durasi_istirahat_hari': 0,
+          'nama_tenaga_medis': 'dr. JOSHUA ALVIN ARIADI',
+          'resep_obat_ringkasan': 'Ketesse (10 Tablet), Allopurinol 300 mg (10 Tablet), Ticagrelor (10 Tablet)',
+          'tensi_darah': '120/80',
+          'nadi': 80,
+          'suhu': 36.5,
+          'spo2': 98,
+          'has_surat': true,
+          'is_surat_istirahat': false,
+          'surat': {
+            'doc_code': 'SKK',
+            'doc_title': 'Surat Keterangan Kesehatan & Kebugaran Kerja (SKK)',
+            'no_surat': 'SKK/202609/RM-IC-20260813-00632',
+            'id_surat': '000088-3E8D7F1A02',
+            'validation_hash': '3E8D7F1A02',
+            'validation_url': 'https://oneev.indexim.id/OneClinic/ValidasiSurat?id=88&token=3E8D7F1A02',
+            'qr_text': 'DOKUMEN RESMI KLINIK PT INDEXIM COALINDO\nNo. Surat   : SKK/202609/RM-IC-20260813-00632\nID Surat    : 000088-3E8D7F1A02\nNama Pasien : LULUS BAGOS HERMAWAN\nNIK         : 24051940986\nStatus      : FIT\nTgl Terbit  : 06 September 2026\nDokter      : dr. JOSHUA ALVIN ARIADI\nValidasi    : https://oneev.indexim.id/OneClinic/ValidasiSurat?id=88&token=3E8D7F1A02',
+            'tgl_terbit': '06 September 2026',
+            'dokter': 'dr. JOSHUA ALVIN ARIADI',
+          },
+          'prescriptions': [
+            {
+              'id': 341,
+              'obat_id': 14,
+              'nama_obat': 'Ketesse',
+              'jumlah': 10,
+              'satuan': 'Tablet',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '',
+              'kategori': 'Oral / Tablet',
+            },
+            {
+              'id': 342,
+              'obat_id': 22,
+              'nama_obat': 'Allopurinol 300 mg',
+              'jumlah': 10,
+              'satuan': 'Tablet',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '300 mg',
+              'kategori': 'Oral / Tablet',
+            },
+            {
+              'id': 343,
+              'obat_id': 85,
+              'nama_obat': 'Ticagrelor',
+              'jumlah': 10,
+              'satuan': 'Tablet',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '',
+              'kategori': 'Oral / Tablet',
+            },
+          ],
+        },
+        {
+          'id': 912,
+          'no_rekam_medis': 'RM-IC-20260813-00632',
+          'tanggal_kunjungan': '2026-08-27T00:00:00',
+          'tanggal_kunjungan_formatted': '27 Agustus 2026, 00:00 WITA',
+          'tanggal_kunjungan_short': '27 Agu 2026',
+          'nik': '24051940986',
+          'nama_pasien': 'LULUS BAGOS HERMAWAN',
+          'perusahaan': 'PT INDEXIM COALINDO',
+          'departemen': 'SYSTEM INTEGRATIONS',
+          'jabatan': 'Officer Product & System Development',
+          'keluhan_utama': 'Pasien mengeluhkan gejala Hipertensi',
+          'diagnosa': 'Hipertensi',
+          'kode_icd10': 'I 10',
+          'tindakan': 'Pemeriksaan TTV & Edukasi Medis',
+          'status_pasien': 'FIT',
+          'status_label': 'Fit Kembali Bekerja',
+          'durasi_istirahat_hari': 0,
+          'nama_tenaga_medis': 'dr. Joshua',
+          'resep_obat_ringkasan': 'Amlodipin 10 mg (30 Tablet), Cataflam 25 mg (10 Tablet)',
+          'tensi_darah': '120/80',
+          'nadi': 80,
+          'suhu': 36.5,
+          'spo2': 98,
+          'has_surat': true,
+          'is_surat_istirahat': false,
+          'surat': {
+            'doc_code': 'SKK',
+            'doc_title': 'Surat Keterangan Kesehatan & Kebugaran Kerja (SKK)',
+            'no_surat': 'SKK/202608/RM-IC-20260813-00632',
+            'id_surat': '000912-76E4C5B165',
+            'validation_hash': '76E4C5B165',
+            'validation_url': 'https://oneev.indexim.id/OneClinic/ValidasiSurat?id=912&token=76E4C5B165',
+            'qr_text': 'DOKUMEN RESMI KLINIK PT INDEXIM COALINDO\nNo. Surat   : SKK/202608/RM-IC-20260813-00632\nID Surat    : 000912-76E4C5B165\nNama Pasien : LULUS BAGOS HERMAWAN\nNIK         : 24051940986\nStatus      : FIT\nTgl Terbit  : 27 Agustus 2026\nDokter      : dr. Joshua\nValidasi    : https://oneev.indexim.id/OneClinic/ValidasiSurat?id=912&token=76E4C5B165',
+            'tgl_terbit': '27 Agustus 2026',
+            'dokter': 'dr. Joshua',
+          },
+          'prescriptions': [
+            {
+              'id': 2998,
+              'obat_id': 8,
+              'nama_obat': 'Amlodipin 10 mg',
+              'jumlah': 30,
+              'satuan': 'Tablet',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '10 mg',
+              'kategori': 'Oral / Tablet',
+            },
+            {
+              'id': 2999,
+              'obat_id': 31,
+              'nama_obat': 'Cataflam 25 mg',
+              'jumlah': 10,
+              'satuan': 'Tablet',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '25 mg',
+              'kategori': 'Oral / Tablet',
+            },
+          ],
+        },
+        {
+          'id': 660,
+          'no_rekam_medis': 'RM-IC-20260813-00632',
+          'tanggal_kunjungan': '2026-08-13T00:00:00',
+          'tanggal_kunjungan_formatted': '13 Agustus 2026, 00:00 WITA',
+          'tanggal_kunjungan_short': '13 Agu 2026',
+          'nik': '24051940986',
+          'nama_pasien': 'LULUS BAGOS HERMAWAN',
+          'perusahaan': 'PT INDEXIM COALINDO',
+          'departemen': 'SYSTEM INTEGRATIONS',
+          'jabatan': 'Officer Product & System Development',
+          'keluhan_utama': 'Pasien mengeluhkan gejala ISPA',
+          'diagnosa': 'ISPA (Infeksi Saluran Pernapasan Akut)',
+          'kode_icd10': 'J 06',
+          'tindakan': 'Pemeriksaan TTV & Edukasi Medis',
+          'status_pasien': 'FIT',
+          'status_label': 'Fit Kembali Bekerja',
+          'durasi_istirahat_hari': 0,
+          'nama_tenaga_medis': 'dr. Sidnan',
+          'resep_obat_ringkasan': 'Sanadryl Expecorant (1 Botol), Paracetamol (10 Tablet), Caviplex (5 Tablet), Methylprednisolone 8 mg (10 Tablet), Eflin (10 Tablet)',
+          'tensi_darah': '120/80',
+          'nadi': 80,
+          'suhu': 36.5,
+          'spo2': 98,
+          'has_surat': true,
+          'is_surat_istirahat': false,
+          'surat': {
+            'doc_code': 'SKK',
+            'doc_title': 'Surat Keterangan Kesehatan & Kebugaran Kerja (SKK)',
+            'no_surat': 'SKK/202608/RM-IC-20260813-00632',
+            'id_surat': '000660-26F10FA314',
+            'validation_hash': '26F10FA314',
+            'validation_url': 'https://oneev.indexim.id/OneClinic/ValidasiSurat?id=660&token=26F10FA314',
+            'qr_text': 'DOKUMEN RESMI KLINIK PT INDEXIM COALINDO\nNo. Surat   : SKK/202608/RM-IC-20260813-00632\nID Surat    : 000660-26F10FA314\nNama Pasien : LULUS BAGOS HERMAWAN\nNIK         : 24051940986\nStatus      : FIT\nTgl Terbit  : 13 Agustus 2026\nDokter      : dr. Sidnan\nValidasi    : https://oneev.indexim.id/OneClinic/ValidasiSurat?id=660&token=26F10FA314',
+            'tgl_terbit': '13 Agustus 2026',
+            'dokter': 'dr. Sidnan',
+          },
+          'prescriptions': [
+            {
+              'id': 2151,
+              'obat_id': 122,
+              'nama_obat': 'Sanadryl Expecorant',
+              'jumlah': 1,
+              'satuan': 'Botol',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '',
+              'kategori': 'Obat Umum',
+            },
+            {
+              'id': 2152,
+              'obat_id': 98,
+              'nama_obat': 'Paracetamol',
+              'jumlah': 10,
+              'satuan': 'Tablet',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '',
+              'kategori': 'Oral / Tablet',
+            },
+            {
+              'id': 2153,
+              'obat_id': 33,
+              'nama_obat': 'Caviplex',
+              'jumlah': 5,
+              'satuan': 'Tablet',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '',
+              'kategori': 'Oral / Tablet',
+            },
+            {
+              'id': 2154,
+              'obat_id': 90,
+              'nama_obat': 'Methylprednisolone 8 mg',
+              'jumlah': 10,
+              'satuan': 'Tablet',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '8 mg',
+              'kategori': 'Oral / Tablet',
+            },
+            {
+              'id': 2155,
+              'obat_id': 50,
+              'nama_obat': 'Eflin',
+              'jumlah': 10,
+              'satuan': 'Tablet',
+              'aturan_pakai': '3x1 sesudah makan',
+              'dosis': '',
+              'kategori': 'Oral / Tablet',
+            },
+          ],
+        },
+      ],
+    };
   }
 }

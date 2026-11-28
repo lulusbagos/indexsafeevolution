@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using Indexsafe.Api.Data;
 using Indexsafe.Api.Services;
@@ -1290,6 +1293,283 @@ namespace Indexsafe.Api.Controllers
             catch (Exception ex)
             {
                 return StatusCode(500, new { success = false, message = $"Gagal mengambil master kelurahan: {ex.Message}" });
+            }
+        }
+
+        /// <summary>
+        /// GET /api/one-ev/clinic/history
+        /// Mengambil riwayat kunjungan klinik, diagnosa ICD-10, tanda-tanda vital, resep obat & aturan minum, serta surat izin medis resmi dari OneClinic (DB_ONE).
+        /// </summary>
+        [HttpGet("clinic/history")]
+        [AllowAnonymous]
+        public async Task<IActionResult> GetClinicHistory([FromQuery] string? nik = null)
+        {
+            var targetNik = GetCallerNik(nik);
+            var callerName = GetCallerName();
+
+            try
+            {
+                var conn = _context.Database.GetDbConnection();
+                bool wasClosed = conn.State != ConnectionState.Open;
+                if (wasClosed) await conn.OpenAsync();
+
+                try
+                {
+                    // 1. Ambil data kunjungan klinik dari DB_ONE
+                    var visits = new List<Dictionary<string, object?>>();
+                    var visitIds = new List<int>();
+                    string latestErm = "";
+                    string knownDrugAllergy = "";
+                    string knownAllergy = "";
+                    string bloodType = "";
+
+                    using (var cmd = conn.CreateCommand())
+                    {
+                        cmd.CommandText = @"
+                            SELECT 
+                                k.id, k.no_rekam_medis, k.tanggal_kunjungan, k.nik, k.nama_pasien, k.perusahaan, k.departemen, k.jabatan,
+                                k.keluhan_utama, k.pemeriksaan_fisik, k.diagnosa, k.kode_icd10, k.tindakan,
+                                k.tensi_darah, k.sistol, k.diastol, k.nadi, k.suhu, k.pernapasan, k.spo2, k.berat_badan, k.tinggi_badan,
+                                k.status_pasien, k.durasi_istirahat_hari, k.tanggal_mulai_istirahat, k.tanggal_selesai_istirahat,
+                                k.nama_tenaga_medis, k.catatan_dokter, k.tujuan_rujukan, k.alasan_rujukan,
+                                k.riwayat_alergi, k.ada_alergi_obat, k.alergi_obat_nama, k.resep_obat_ringkasan
+                            FROM [DB_ONE].dbo.tbl_t_klinik_kunjungan k
+                            WHERE k.nik = @nik OR (k.nama_pasien IS NOT NULL AND @callerName != '' AND (k.nama_pasien = @callerName OR k.nama_pasien LIKE '%' + @callerName + '%'))
+                            ORDER BY k.tanggal_kunjungan DESC;
+                        ";
+                        AddParam(cmd, "@nik", targetNik);
+                        AddParam(cmd, "@callerName", callerName);
+
+                        using var reader = await cmd.ExecuteReaderAsync();
+                        var idCulture = new CultureInfo("id-ID");
+
+                        while (await reader.ReadAsync())
+                        {
+                            var id = Convert.ToInt32(reader["id"]);
+                            visitIds.Add(id);
+
+                            var erm = reader["no_rekam_medis"]?.ToString() ?? "";
+                            if (string.IsNullOrEmpty(latestErm)) latestErm = erm;
+
+                            var tgl = reader["tanggal_kunjungan"] != DBNull.Value ? Convert.ToDateTime(reader["tanggal_kunjungan"]) : DateTime.Now;
+                            var statusPasien = (reader["status_pasien"]?.ToString() ?? "FIT").Trim().ToUpperInvariant();
+                            var durasiIstirahat = reader["durasi_istirahat_hari"] != DBNull.Value ? Convert.ToInt32(reader["durasi_istirahat_hari"]) : 0;
+                            var tglMulai = reader["tanggal_mulai_istirahat"] != DBNull.Value ? Convert.ToDateTime(reader["tanggal_mulai_istirahat"]) : (DateTime?)null;
+                            var tglSelesai = reader["tanggal_selesai_istirahat"] != DBNull.Value ? Convert.ToDateTime(reader["tanggal_selesai_istirahat"]) : (DateTime?)null;
+                            var dokter = reader["nama_tenaga_medis"]?.ToString() ?? "Tim Medis PT Indexim Coalindo";
+
+                            // Cek alergi
+                            var adaAlergiObat = reader["ada_alergi_obat"]?.ToString() ?? "";
+                            var alergiObatNama = reader["alergi_obat_nama"]?.ToString() ?? "";
+                            var riwayatAlergi = reader["riwayat_alergi"]?.ToString() ?? "";
+                            if (string.IsNullOrEmpty(knownDrugAllergy) && (adaAlergiObat.Equals("Ya", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(alergiObatNama)))
+                            {
+                                knownDrugAllergy = alergiObatNama;
+                            }
+                            if (string.IsNullOrEmpty(knownAllergy) && !string.IsNullOrWhiteSpace(riwayatAlergi) && riwayatAlergi != "-" && !riwayatAlergi.Equals("tidak ada", StringComparison.OrdinalIgnoreCase))
+                            {
+                                knownAllergy = riwayatAlergi;
+                            }
+
+                            // BMI calculation
+                            decimal? bb = reader["berat_badan"] != DBNull.Value ? Convert.ToDecimal(reader["berat_badan"]) : (decimal?)null;
+                            decimal? tb = reader["tinggi_badan"] != DBNull.Value ? Convert.ToDecimal(reader["tinggi_badan"]) : (decimal?)null;
+                            decimal? bmi = null;
+                            string bmiCat = "-";
+                            if (bb.HasValue && tb.HasValue && tb.Value > 0)
+                            {
+                                var hM = tb.Value / 100m;
+                                bmi = Math.Round(bb.Value / (hM * hM), 1);
+                                if (bmi < 18.5m) bmiCat = "Berat Kurang";
+                                else if (bmi < 23.0m) bmiCat = "Normal / Ideal";
+                                else if (bmi < 25.0m) bmiCat = "Kelebihan BB";
+                                else if (bmi < 30.0m) bmiCat = "Obesitas I";
+                                else bmiCat = "Obesitas II";
+                            }
+
+                            // Dokumen Surat Medis (SKIS / SRM / SKK)
+                            var isRest = statusPasien == "REST" || durasiIstirahat > 0;
+                            var isRujuk = statusPasien == "RUJUK";
+
+                            var docCode = isRest ? "SKIS" : isRujuk ? "SRM" : "SKK";
+                            var docTitle = isRest ? "Surat Keterangan Istirahat Sakit (SKIS)"
+                                         : isRujuk ? "Surat Rujukan Medis Eksternal (SRM)"
+                                         : "Surat Keterangan Kesehatan & Kebugaran Kerja (SKK)";
+
+                            var noSurat = $"{docCode}/{tgl:yyyyMM}/{erm}";
+
+                            // Token verifikasi resmi OneClinic
+                            var rawHash = $"{id}|{erm}|{targetNik}|{tgl:yyyy-MM-dd}|{statusPasien}";
+                            string hashHex;
+                            using (var sha = SHA256.Create())
+                            {
+                                var hashBytes = sha.ComputeHash(Encoding.UTF8.GetBytes(rawHash));
+                                hashHex = BitConverter.ToString(hashBytes).Replace("-", "").Substring(0, 10);
+                            }
+                            var idSurat = $"{id:D6}-{hashHex}";
+                            var validationUrl = $"https://oneev.indexim.id/OneClinic/ValidasiSurat?id={id}&token={hashHex}";
+
+                            var qrText = $"DOKUMEN RESMI KLINIK PT INDEXIM COALINDO\n" +
+                                         $"No. Surat   : {noSurat}\n" +
+                                         $"ID Surat    : {idSurat}\n" +
+                                         $"Nama Pasien : {reader["nama_pasien"]}\n" +
+                                         $"NIK         : {targetNik}\n" +
+                                         $"Status      : {statusPasien}\n" +
+                                         $"Tgl Terbit  : {tgl.ToString("dd MMMM yyyy", idCulture)}\n" +
+                                         $"Dokter      : {dokter}\n" +
+                                         $"Validasi    : {validationUrl}";
+
+                            var vDict = new Dictionary<string, object?>
+                            {
+                                ["id"] = id,
+                                ["no_rekam_medis"] = erm,
+                                ["tanggal_kunjungan"] = tgl.ToString("yyyy-MM-ddTHH:mm:ss"),
+                                ["tanggal_kunjungan_formatted"] = tgl.ToString("dd MMMM yyyy, HH:mm", idCulture) + " WITA",
+                                ["tanggal_kunjungan_short"] = tgl.ToString("dd MMM yyyy", idCulture),
+                                ["nik"] = reader["nik"]?.ToString() ?? targetNik,
+                                ["nama_pasien"] = reader["nama_pasien"]?.ToString() ?? "",
+                                ["perusahaan"] = reader["perusahaan"]?.ToString() ?? "",
+                                ["departemen"] = reader["departemen"]?.ToString() ?? "",
+                                ["jabatan"] = reader["jabatan"]?.ToString() ?? "",
+                                ["keluhan_utama"] = reader["keluhan_utama"]?.ToString() ?? "-",
+                                ["pemeriksaan_fisik"] = reader["pemeriksaan_fisik"]?.ToString() ?? "",
+                                ["diagnosa"] = reader["diagnosa"]?.ToString() ?? "-",
+                                ["kode_icd10"] = reader["kode_icd10"]?.ToString() ?? "",
+                                ["tindakan"] = reader["tindakan"]?.ToString() ?? "-",
+                                ["status_pasien"] = statusPasien,
+                                ["status_label"] = isRest ? "Istirahat Sakit (REST)" : isRujuk ? "Rujukan Medis" : "Fit Kembali Bekerja",
+                                ["durasi_istirahat_hari"] = durasiIstirahat,
+                                ["tanggal_mulai_istirahat"] = tglMulai?.ToString("yyyy-MM-dd"),
+                                ["tanggal_mulai_istirahat_formatted"] = tglMulai?.ToString("dd MMMM yyyy", idCulture),
+                                ["tanggal_selesai_istirahat"] = tglSelesai?.ToString("yyyy-MM-dd"),
+                                ["tanggal_selesai_istirahat_formatted"] = tglSelesai?.ToString("dd MMMM yyyy", idCulture),
+                                ["nama_tenaga_medis"] = dokter,
+                                ["catatan_dokter"] = reader["catatan_dokter"]?.ToString() ?? "",
+                                ["tujuan_rujukan"] = reader["tujuan_rujukan"]?.ToString() ?? "",
+                                ["alasan_rujukan"] = reader["alasan_rujukan"]?.ToString() ?? "",
+                                ["resep_obat_ringkasan"] = reader["resep_obat_ringkasan"]?.ToString() ?? "",
+                                ["tensi_darah"] = reader["tensi_darah"]?.ToString() ?? "-",
+                                ["sistol"] = reader["sistol"] != DBNull.Value ? Convert.ToInt32(reader["sistol"]) : (int?)null,
+                                ["diastol"] = reader["diastol"] != DBNull.Value ? Convert.ToInt32(reader["diastol"]) : (int?)null,
+                                ["nadi"] = reader["nadi"] != DBNull.Value ? Convert.ToInt32(reader["nadi"]) : (int?)null,
+                                ["suhu"] = reader["suhu"] != DBNull.Value ? Convert.ToDecimal(reader["suhu"]) : (decimal?)null,
+                                ["pernapasan"] = reader["pernapasan"] != DBNull.Value ? Convert.ToInt32(reader["pernapasan"]) : (int?)null,
+                                ["spo2"] = reader["spo2"] != DBNull.Value ? Convert.ToInt32(reader["spo2"]) : (int?)null,
+                                ["berat_badan"] = bb,
+                                ["tinggi_badan"] = tb,
+                                ["bmi"] = bmi,
+                                ["bmi_category"] = bmiCat,
+                                ["buta_warna"] = "-",
+                                ["has_surat"] = true,
+                                ["is_surat_istirahat"] = isRest,
+                                ["surat"] = new Dictionary<string, object?>
+                                {
+                                    ["doc_code"] = docCode,
+                                    ["doc_title"] = docTitle,
+                                    ["no_surat"] = noSurat,
+                                    ["id_surat"] = idSurat,
+                                    ["validation_hash"] = hashHex,
+                                    ["validation_url"] = validationUrl,
+                                    ["qr_text"] = qrText,
+                                    ["tgl_terbit"] = tgl.ToString("dd MMMM yyyy", idCulture),
+                                    ["dokter"] = dokter
+                                },
+                                ["prescriptions"] = new List<Dictionary<string, object?>>()
+                            };
+
+                            visits.Add(vDict);
+                        }
+                    }
+
+                    // 2. Ambil obat / resep jika ada kunjungan
+                    if (visitIds.Count > 0)
+                    {
+                        var idsStr = string.Join(",", visitIds);
+                        using var cmdMed = conn.CreateCommand();
+                        cmdMed.CommandText = $@"
+                            SELECT 
+                                o.id, o.kunjungan_id, o.obat_id, o.kode_obat, o.nama_obat, o.jumlah, o.satuan, o.aturan_pakai,
+                                m.dosis, m.kategori
+                            FROM [DB_ONE].dbo.tbl_t_klinik_kunjungan_obat o
+                            LEFT JOIN [DB_ONE].dbo.tbl_m_klinik_obat m ON o.obat_id = m.id
+                            WHERE o.kunjungan_id IN ({idsStr})
+                            ORDER BY o.kunjungan_id DESC, o.id ASC;
+                        ";
+
+                        using var readerMed = await cmdMed.ExecuteReaderAsync();
+                        var medDict = new Dictionary<int, List<Dictionary<string, object?>>>();
+                        while (await readerMed.ReadAsync())
+                        {
+                            var kId = Convert.ToInt32(readerMed["kunjungan_id"]);
+                            if (!medDict.ContainsKey(kId)) medDict[kId] = new List<Dictionary<string, object?>>();
+
+                            medDict[kId].Add(new Dictionary<string, object?>
+                            {
+                                ["id"] = Convert.ToInt32(readerMed["id"]),
+                                ["obat_id"] = Convert.ToInt32(readerMed["obat_id"]),
+                                ["kode_obat"] = readerMed["kode_obat"]?.ToString() ?? "",
+                                ["nama_obat"] = readerMed["nama_obat"]?.ToString() ?? "",
+                                ["jumlah"] = Convert.ToInt32(readerMed["jumlah"]),
+                                ["satuan"] = readerMed["satuan"]?.ToString() ?? "Tablet",
+                                ["aturan_pakai"] = readerMed["aturan_pakai"]?.ToString() ?? "Sesuai petunjuk dokter",
+                                ["dosis"] = readerMed["dosis"]?.ToString() ?? "",
+                                ["kategori"] = readerMed["kategori"]?.ToString() ?? "Oral"
+                            });
+                        }
+
+                        // Petakan obat ke kunjungan masing-masing
+                        foreach (var v in visits)
+                        {
+                            var vId = (int)v["id"]!;
+                            if (medDict.TryGetValue(vId, out var meds))
+                            {
+                                v["prescriptions"] = meds;
+                            }
+                        }
+                    }
+
+                    // 3. Ambil golongan darah dari personal jika ada
+                    try
+                    {
+                        using var cmdBld = conn.CreateCommand();
+                        cmdBld.CommandText = "SELECT TOP 1 golongan_darah FROM [ONE_DB_MITRA].dbo.tbl_m_personal WHERE id_personal = (SELECT TOP 1 id_personal FROM [ONE_DB_MITRA].dbo.tbl_t_karyawan WHERE no_nik = @nik);";
+                        AddParam(cmdBld, "@nik", targetNik);
+                        var bldObj = await cmdBld.ExecuteScalarAsync();
+                        if (bldObj != null && bldObj != DBNull.Value) bloodType = bldObj.ToString() ?? "";
+                    }
+                    catch { }
+
+                    var hasHistory = visits.Count > 0;
+
+                    return Ok(new
+                    {
+                        success = true,
+                        has_history = hasHistory,
+                        total_visits = visits.Count,
+                        no_rekam_medis = latestErm,
+                        golongan_darah = bloodType,
+                        ada_alergi_obat = !string.IsNullOrEmpty(knownDrugAllergy),
+                        alergi_obat_nama = knownDrugAllergy,
+                        riwayat_alergi = knownAllergy,
+                        latest_visit = visits.FirstOrDefault(),
+                        visits = visits
+                    });
+                }
+                finally
+                {
+                    if (wasClosed) await conn.CloseAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    has_history = false,
+                    total_visits = 0,
+                    message = $"Gagal mengambil riwayat OneClinic: {ex.Message}",
+                    visits = new List<object>()
+                });
             }
         }
 

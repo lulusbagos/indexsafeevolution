@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../models/profile_model.dart';
 import '../../services/preference.dart';
 import '../../services/one_ev_service.dart';
+import 'one_clinic_history_page.dart';
 
 class EmployeeHubPage extends StatefulWidget {
   const EmployeeHubPage({super.key});
@@ -96,6 +97,14 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
   List<Map<String, dynamic>> _certificates = [];
   List<Map<String, dynamic>> _skillMatrix = [];
 
+  // OneClinic Rekam Medis & Riwayat Kunjungan
+  bool _hasClinicHistory = false;
+  int _clinicVisitCount = 0;
+  String _ermNumber = '';
+  int _clinicSuratCount = 0;
+  int _clinicMedCount = 0;
+  List<Map<String, dynamic>> _clinicVisits = [];
+
   // Pencarian
   String _searchQuery = '';
   final TextEditingController _searchCtrl = TextEditingController();
@@ -171,12 +180,14 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
         _oneEvService.fetchCertificates(nik: userNik),
         _oneEvService.fetchSkillMatrix(nik: userNik),
         _oneEvService.fetchSimper(nik: userNik),
+        _oneEvService.fetchClinicHistory(nik: userNik),
       ]);
 
       final profData = results[0] as Map<String, dynamic>;
       final certs = results[1] as List<Map<String, dynamic>>;
       final skills = results[2] as List<Map<String, dynamic>>;
       final simperData = results[3] as Map<String, dynamic>?;
+      final clinicData = results[4] as Map<String, dynamic>?;
 
       if (mounted) {
         setState(() {
@@ -252,6 +263,27 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
             final noSimper = simperData['nomor']?.toString() ?? '';
             final units = (simperData['units'] as List?) ?? [];
             _simperClass = noSimper.isNotEmpty ? '$noSimper (${units.length} Unit Diizinkan)' : 'Belum Terdaftar';
+          }
+
+          if (clinicData != null && (clinicData['has_history'] == true || (clinicData['visits'] as List?)?.isNotEmpty == true)) {
+            _hasClinicHistory = true;
+            final rawList = (clinicData['visits'] as List<dynamic>? ?? []);
+            _clinicVisits = rawList.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+            _clinicVisitCount = clinicData['total_visits'] ?? _clinicVisits.length;
+            _ermNumber = clinicData['no_rekam_medis'] ?? '';
+            _clinicSuratCount = _clinicVisits.where((v) {
+              final s = (v['status_pasien'] ?? '').toString().toUpperCase();
+              final d = (v['durasi_istirahat_hari'] as num?)?.toInt() ?? 0;
+              return s == 'REST' || d > 0 || v['is_surat_istirahat'] == true;
+            }).length;
+            _clinicMedCount = _clinicVisits.where((v) {
+              final m = v['prescriptions'] as List?;
+              final r = (v['resep_obat_ringkasan'] ?? '').toString().trim();
+              return (m != null && m.isNotEmpty) || (r.isNotEmpty && r != '-');
+            }).length;
+          } else {
+            _hasClinicHistory = false;
+            _clinicVisits = [];
           }
           _isLoading = false;
         });
@@ -476,6 +508,50 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
                 ),
               ],
             ),
+
+            // 5. Section 3: Layanan Medis & Rekam Kesehatan (OneClinic)
+            // KETENTUAN KHUSUS: Menu ini HANYA MUNCUL jika karyawan pernah melakukan kunjungan klinik!
+            if (_hasClinicHistory && _clinicVisits.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              _buildSectionCard(
+                title: 'Layanan Medis & Rekam Kesehatan (OneClinic)',
+                onTitleTap: () => _openClinicPage(0),
+                items: [
+                  _MenuItem(
+                    title: 'Riwayat Kunjungan',
+                    icon: Icons.local_hospital_rounded,
+                    iconColor: const Color(0xFF0D9488),
+                    bgColor: const Color(0xFFCCFBF1),
+                    badge: '$_clinicVisitCount Kunjungan',
+                    onTap: () => _openClinicPage(0),
+                  ),
+                  _MenuItem(
+                    title: 'Surat Izin Sakit',
+                    icon: Icons.description_rounded,
+                    iconColor: const Color(0xFFE11D48),
+                    bgColor: const Color(0xFFFFE4E6),
+                    badge: _clinicSuratCount > 0 ? '$_clinicSuratCount Surat' : 'SKK',
+                    onTap: () => _openClinicPage(1),
+                  ),
+                  _MenuItem(
+                    title: 'Resep Obat',
+                    icon: Icons.medication_rounded,
+                    iconColor: const Color(0xFF7C3AED),
+                    bgColor: const Color(0xFFEDE9FE),
+                    badge: '$_clinicMedCount Resep',
+                    onTap: () => _openClinicPage(2),
+                  ),
+                  _MenuItem(
+                    title: 'Rekam Medis',
+                    icon: Icons.health_and_safety_rounded,
+                    iconColor: const Color(0xFF0284C7),
+                    bgColor: const Color(0xFFE0F2FE),
+                    badge: _ermNumber.isNotEmpty ? 'ERM AKTIF' : 'TERDAFTAR',
+                    onTap: () => _openClinicPage(0),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -614,7 +690,67 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
               ],
             ),
           ),
+          if (_hasClinicHistory && _clinicVisits.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: () => _openClinicPage(0),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFF2DD4BF).withOpacity(0.4)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.health_and_safety_rounded, color: Color(0xFF2DD4BF), size: 14),
+                        const SizedBox(width: 6),
+                        Text(
+                          'ERM: ${_ermNumber.isNotEmpty ? _ermNumber : "TERDAFTAR"} • $_clinicVisitCount Kunjungan Klinik',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Row(
+                      children: [
+                        Text(
+                          'Buka OneClinic',
+                          style: TextStyle(
+                            color: Color(0xFF99F6E4),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(width: 2),
+                        Icon(Icons.chevron_right_rounded, color: Color(0xFF99F6E4), size: 14),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  void _openClinicPage(int initialTab) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => OneClinicHistoryPage(
+          initialTab: initialTab,
+          nik: _nik,
+          nama: _nama,
+        ),
       ),
     );
   }
