@@ -114,6 +114,18 @@ class NotificationService {
       );
       await androidImplementation
           .createNotificationChannel(urgentTemuanChannel);
+
+      // Channel 3: Tanda Notifikasi & Badge Pendingan Logo Aplikasi
+      const badgeChannel = AndroidNotificationChannel(
+        'indexsafe_launcher_badge_channel',
+        'Tanda Notifikasi & Pendingan Baru',
+        description: 'Menampilkan tanda notifikasi dan pendingan PJA di logo aplikasi HP',
+        importance: Importance.low,
+        enableVibration: false,
+        playSound: false,
+        showBadge: true,
+      );
+      await androidImplementation.createNotificationChannel(badgeChannel);
     }
   }
 
@@ -243,11 +255,45 @@ class NotificationService {
 
   static const int badgeNotificationId = 999901;
 
-  /// Sinkronisasi notifikasi badge sistem (dibatalkan agar tidak memunculkan popup heads-up berulang atau membajiri notification tray HP)
+  /// Sinkronisasi notifikasi badge sistem pada logo aplikasi
   static Future<void> syncLauncherBadge(int count, {String? title, String? body}) async {
     try {
-      // Selalu batalkan notifikasi ID 999901 agar tidak muncul pop up berulang & tidak membajiri notifikasi HP
-      await _localNotifications.cancel(badgeNotificationId);
+      if (count <= 0) {
+        await _localNotifications.cancel(badgeNotificationId);
+        return;
+      }
+
+      final androidDetails = AndroidNotificationDetails(
+        'indexsafe_launcher_badge_channel',
+        'Tanda Notifikasi & Pendingan Baru',
+        channelDescription: 'Menampilkan tanda notifikasi dan pendingan PJA di logo aplikasi HP',
+        importance: Importance.low,
+        priority: Priority.low,
+        channelShowBadge: true,
+        number: count,
+        onlyAlertOnce: true,
+        autoCancel: false,
+        ongoing: true,
+        silent: true,
+      );
+
+      final notificationDetails = NotificationDetails(
+        android: androidDetails,
+        iOS: DarwinNotificationDetails(
+          presentAlert: false,
+          presentBadge: true,
+          presentSound: false,
+          badgeNumber: count,
+        ),
+      );
+
+      await _localNotifications.show(
+        badgeNotificationId,
+        title ?? 'Indexsafe Evolution',
+        body ?? '$count notifikasi / pendingan PJA menunggu tindakan Anda',
+        notificationDetails,
+        payload: 'open_notif_page',
+      );
     } catch (e) {
       debugPrint('[NotificationService] Error syncLauncherBadge: $e');
     }

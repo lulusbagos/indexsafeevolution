@@ -207,6 +207,13 @@ class _HomeNotificationButton extends StatelessWidget {
                       color: const Color(0xFFEF4444),
                       borderRadius: BorderRadius.circular(99),
                       border: Border.all(color: Colors.white, width: 2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFEF4444).withValues(alpha: 0.45),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
                     ),
                     child: Text(
                       count > 99 ? '99+' : '$count',
@@ -2756,6 +2763,7 @@ class _DashboardPageState extends State<DashboardPage>
   // Approval Center State
   bool _isApprovalRegistered = false;
   int _pendingApprovalCount = 0;
+  int _pendingPjaCount = 0;
 
   // Special Permit & High Risk Alert State
   String? _lastAlertedSpecialPermitId;
@@ -2933,6 +2941,7 @@ class _DashboardPageState extends State<DashboardPage>
               _isApprovalRegistered = isReg && (isApprover || pCount > 0);
               _pendingApprovalCount = pCount;
             });
+            _fetchNotifCount();
           }
         },
       );
@@ -4469,26 +4478,48 @@ class _DashboardPageState extends State<DashboardPage>
 
   Future<void> _fetchNotifCount() async {
     try {
-      int count = 0;
-      final counts = await _api.getNotificationCounts();
-      count = counts['unread'] ?? counts['unactioned'] ?? 0;
-      final activeHazardCount =
-          (counts['active_hazard_count'] as num?)?.toInt() ?? 0;
-      final activeActionPlanCount =
-          (counts['active_action_plan_count'] as num?)?.toInt() ?? 0;
-      final unactionedCount =
-          (counts['unactioned_count'] as num?)?.toInt() ?? 0;
-      if (unactionedCount > count) count = unactionedCount;
-
-      // Unread count dari database lokal SQLite HP (langsung berkurang begitu dibuka)
+      int serverUnread = 0;
+      int serverUnactioned = 0;
       try {
-        final offlineNotifs = await DatabaseService().getOfflineUnreadNotificationCount(months: 3);
-        count = offlineNotifs;
+        final counts = await _api.getNotificationCounts();
+        serverUnread = (counts['unread'] as num?)?.toInt() ?? 0;
+        serverUnactioned = (counts['unactioned'] as num?)?.toInt() ?? 0;
+        final activeActionPlan = (counts['active_action_plan_count'] as num?)?.toInt() ?? 0;
+        if (activeActionPlan > serverUnactioned) serverUnactioned = activeActionPlan;
       } catch (_) {}
+
+      // Unread count dari database lokal SQLite HP
+      int offlineUnread = 0;
+      try {
+        offlineUnread = await DatabaseService().getOfflineUnreadNotificationCount(months: 3);
+      } catch (_) {}
+
+      // Hitung pendingan PJA lokal dari tabel action_plans
+      int offlinePjaPending = 0;
+      try {
+        final db = await DatabaseService().database;
+        final pjaRes = await db.rawQuery(
+          "SELECT count(*) as cnt FROM action_plans WHERE (status = 0 OR status IS NULL) AND deleted_at IS NULL",
+        );
+        if (pjaRes.isNotEmpty && pjaRes.first['cnt'] != null) {
+          offlinePjaPending = (pjaRes.first['cnt'] as num).toInt();
+        }
+      } catch (_) {}
+
+      final effectiveUnread = serverUnread > offlineUnread ? serverUnread : offlineUnread;
+      final effectivePja = offlinePjaPending > serverUnactioned ? offlinePjaPending : serverUnactioned;
+
+      int totalCount = effectiveUnread + effectivePja;
 
       // Tambahkan pending approval jika user memiliki permohonan persetujuan
       if (_pendingApprovalCount > 0) {
-        count += _pendingApprovalCount;
+        totalCount += _pendingApprovalCount;
+      }
+
+      // Tambahkan pending offline sync reports jika ada laporan yang belum tersinkron
+      final pendingSync = OfflineSyncService.instance.state.value.pendingCount;
+      if (pendingSync > 0) {
+        totalCount += pendingSync;
       }
 
       int spAlertCount = 0;
@@ -4499,16 +4530,17 @@ class _DashboardPageState extends State<DashboardPage>
           (spData) {
             final list = (spData['data'] as List<dynamic>?) ?? [];
             spAlertCount = list.length;
-            count += spAlertCount;
+            totalCount += spAlertCount;
           },
         );
       } catch (_) {}
 
-      await PreferenceService.setNotif(count);
-      await NotificationService.syncLauncherBadge(count);
+      await PreferenceService.setNotif(totalCount);
+      await NotificationService.syncLauncherBadge(totalCount);
       if (mounted) {
         setState(() {
-          _notifCount = count;
+          _notifCount = totalCount;
+          _pendingPjaCount = effectivePja;
         });
       }
     } catch (_) {}
@@ -5016,6 +5048,50 @@ class _DashboardPageState extends State<DashboardPage>
                       ),
                       const SizedBox(height: 8),
                       _buildSapComplianceHeroBadge(),
+                      if (_notifCount > 0) ...[
+                        const SizedBox(height: 7),
+                        InkWell(
+                          onTap: () async {
+                            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotifPage()));
+                            _fetchNotifCount();
+                          },
+                          borderRadius: BorderRadius.circular(20),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.35)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFEF4444),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  _pendingPjaCount > 0
+                                      ? '$_notifCount Notif & Pendingan PJA'
+                                      : '$_notifCount Notifikasi & Pendingan Baru',
+                                  style: const TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFDC2626),
+                                  ),
+                                ),
+                                const SizedBox(width: 3),
+                                const Icon(Icons.arrow_forward_ios_rounded, size: 9, color: Color(0xFFDC2626)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ]),
                   ),
                   Positioned(right: 48, top: 13, child: const HomeWeatherWidget()),

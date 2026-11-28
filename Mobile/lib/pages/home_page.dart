@@ -572,6 +572,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
                                       activeIcon: Icons.home_rounded,
                                       inactiveIcon: Icons.home_outlined,
                                       label: 'Beranda',
+                                      badgeCount: PreferenceService.getNotif(),
                                     ),
                                   ),
 
@@ -668,6 +669,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
     required IconData inactiveIcon,
     required String label,
     bool isProfileTab = false,
+    int badgeCount = 0,
   }) {
     final selected = _currentPage == index;
     final primaryColor = Theme.of(context).colorScheme.primary;
@@ -687,40 +689,76 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
           SizedBox(
             height: 32,
             child: Center(
-              child: AnimatedScale(
-                scale: selected ? 1.08 : 1.0,
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutBack,
-                child: (isProfileTab && _navbarProfileImage != null)
-                    ? Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: selected ? activeColor : const Color(0xFFCBD5E1),
-                            width: selected ? 1.8 : 1.0,
-                          ),
-                        ),
-                        child: ClipOval(
-                          child: Image(
-                            image: _navbarProfileImage!,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedScale(
+                    scale: selected ? 1.08 : 1.0,
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutBack,
+                    child: (isProfileTab && _navbarProfileImage != null)
+                        ? Container(
                             width: 22,
                             height: 22,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Icon(
-                              selected ? activeIcon : inactiveIcon,
-                              size: 21,
-                              color: selected ? activeColor : inactiveColor,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: selected ? activeColor : const Color(0xFFCBD5E1),
+                                width: selected ? 1.8 : 1.0,
+                              ),
                             ),
+                            child: ClipOval(
+                              child: Image(
+                                image: _navbarProfileImage!,
+                                width: 22,
+                                height: 22,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Icon(
+                                  selected ? activeIcon : inactiveIcon,
+                                  size: 21,
+                                  color: selected ? activeColor : inactiveColor,
+                                ),
+                              ),
+                            ),
+                          )
+                        : Icon(
+                            selected ? activeIcon : inactiveIcon,
+                            size: 21,
+                            color: selected ? activeColor : inactiveColor,
+                          ),
+                  ),
+                  if (badgeCount > 0)
+                    Positioned(
+                      right: -7,
+                      top: -3,
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white, width: 1.5),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFEF4444).withValues(alpha: 0.35),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          badgeCount > 99 ? '99+' : '$badgeCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w900,
+                            height: 1.0,
                           ),
                         ),
-                      )
-                    : Icon(
-                        selected ? activeIcon : inactiveIcon,
-                        size: 21,
-                        color: selected ? activeColor : inactiveColor,
                       ),
+                    ),
+                ],
               ),
             ),
           ),
