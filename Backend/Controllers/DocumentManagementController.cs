@@ -394,6 +394,62 @@ namespace Indexsafe.Api.Controllers
             return dict;
         }
 
+        private sealed class FileSecurityRule
+        {
+            public HashSet<int> AllowedRoles { get; set; } = new HashSet<int>();
+            public HashSet<int> BlockedRoles { get; set; } = new HashSet<int>();
+        }
+
+        private async Task<Dictionary<int, FileSecurityRule>> LoadFileSecurityRulesAsync(IReadOnlyCollection<int>? fileIds = null)
+        {
+            var dict = new Dictionary<int, FileSecurityRule>();
+            var conn = _context.Database.GetDbConnection();
+            bool wasClosed = conn.State != ConnectionState.Open;
+            if (wasClosed) await conn.OpenAsync();
+
+            try
+            {
+                using var cmd = conn.CreateCommand();
+                string filter = (fileIds != null && fileIds.Count > 0) ? $"WHERE file_id IN ({string.Join(",", fileIds)})" : "";
+                cmd.CommandText = $@"
+                    SELECT file_id, peran_id, can_view
+                    FROM [ONE_DB_MITRA].dbo.tbl_r_dokumen_file_role
+                    {filter};
+                ";
+                using var r = await cmd.ExecuteReaderAsync();
+                while (await r.ReadAsync())
+                {
+                    int fId = Convert.ToInt32(r["file_id"]);
+                    int roleId = Convert.ToInt32(r["peran_id"]);
+                    bool canView = r["can_view"] != DBNull.Value && Convert.ToBoolean(r["can_view"]);
+
+                    if (!dict.TryGetValue(fId, out var rule))
+                    {
+                        rule = new FileSecurityRule();
+                        dict[fId] = rule;
+                    }
+
+                    if (canView)
+                    {
+                        rule.AllowedRoles.Add(roleId);
+                    }
+                    else
+                    {
+                        rule.BlockedRoles.Add(roleId);
+                    }
+                }
+            }
+            catch
+            {
+                // Silently return empty dictionary if table not ready
+            }
+            finally
+            {
+                if (wasClosed) await conn.CloseAsync();
+            }
+            return dict;
+        }
+
         private static bool IsFolderAllowed(
             string path,
             IReadOnlySet<int> userRoleIds,
@@ -402,12 +458,23 @@ namespace Indexsafe.Api.Controllers
             bool isOwnerNoDepartment,
             int? userCompanyId = null,
             int? userDeptId = null,
-            string? userNik = null)
+            string? userNik = null,
+            string? folderCreatedBy = null)
         {
             if (isOwnerNoDepartment) return true;
 
+            var cleanNik = (userNik ?? string.Empty).Trim().TrimStart('0');
+            var creatorClean = (folderCreatedBy ?? string.Empty).Trim().TrimStart('0');
+
+            // Pembuat folder selalu memiliki hak akses ke foldernya sendiri
+            if (!string.IsNullOrWhiteSpace(folderCreatedBy) &&
+                (string.Equals(folderCreatedBy.Trim(), userNik?.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                 (!string.IsNullOrEmpty(cleanNik) && string.Equals(creatorClean, cleanNik, StringComparison.OrdinalIgnoreCase))))
+            {
+                return true;
+            }
+
             var probe = NormalizeRelativePath(path);
-            var cleanNik = (userNik ?? string.Empty).Trim();
 
             while (true)
             {
@@ -416,7 +483,8 @@ namespace Indexsafe.Api.Controllers
                 {
                     // A. Rule khusus spesifik NIK
                     var nikRule = scopes.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s.NoNik)
-                        && string.Equals(s.NoNik.Trim(), cleanNik, StringComparison.OrdinalIgnoreCase));
+                        && (string.Equals(s.NoNik.Trim(), userNik?.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(s.NoNik.Trim().TrimStart('0'), cleanNik, StringComparison.OrdinalIgnoreCase)));
                     if (nikRule != null)
                     {
                         return nikRule.CanView;
@@ -476,6 +544,56 @@ namespace Indexsafe.Api.Controllers
                 probe = lastSlash < 0 ? string.Empty : probe.Substring(0, lastSlash);
             }
 
+            // Jika sampai di root tanpa aturan yang mengizinkan:
+            // Non-owner TIDAK BOLEH mengakses folder tanpa izin eksplisit
+            return false;
+        }
+
+        private static bool IsFileAllowed(
+            int fileId,
+            string? fileCreatedBy,
+            string folderPath,
+            UserDocScope scope,
+            Dictionary<string, HashSet<int>> roleRules,
+            Dictionary<string, List<FolderScopeRule>>? scopeRules,
+            Dictionary<int, FileSecurityRule>? fileSecurityRules)
+        {
+            // 1. Owner / SuperAdmin selalu memiliki akses universal
+            if (scope.IsOwnerNoDepartment) return true;
+
+            var cleanNik = (scope.Username ?? string.Empty).Trim().TrimStart('0');
+            var creatorClean = (fileCreatedBy ?? string.Empty).Trim().TrimStart('0');
+
+            // 2. Peng-upload dokumen SELALU berhak melihat dokumen buatannya sendiri
+            bool isUploader = !string.IsNullOrWhiteSpace(fileCreatedBy) &&
+                (string.Equals(fileCreatedBy.Trim(), scope.Username.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                 (!string.IsNullOrEmpty(cleanNik) && string.Equals(creatorClean, cleanNik, StringComparison.OrdinalIgnoreCase)));
+
+            if (isUploader) return true;
+
+            // 3. Folder tempat file berada HARUS diizinkan untuk peran / scope user
+            if (!IsFolderAllowed(folderPath, scope.RoleIds, roleRules, scopeRules, scope.IsOwnerNoDepartment, scope.PerusahaanId, scope.DepartemenId, scope.Username))
+            {
+                return false;
+            }
+
+            // 4. Periksa aturan granular file (tbl_r_dokumen_file_role)
+            if (fileSecurityRules != null && fileSecurityRules.TryGetValue(fileId, out var fileRule))
+            {
+                // A. Jika role user termasuk dalam daftar BLOCKED (can_view = 0) -> DITOLAK
+                if (fileRule.BlockedRoles.Count > 0 && fileRule.BlockedRoles.Overlaps(scope.RoleIds))
+                {
+                    return false;
+                }
+
+                // B. Jika file memiliki daftar eksplisit peran yang DIIZINKAN (can_view = 1) -> HARUS COCOK
+                if (fileRule.AllowedRoles.Count > 0 && !fileRule.AllowedRoles.Overlaps(scope.RoleIds))
+                {
+                    return false;
+                }
+            }
+
+            // 5. Jika dokumen berada di folder yang diizinkan dan tidak di-exclude, dokumen dapat diakses
             return true;
         }
 
@@ -538,7 +656,7 @@ namespace Indexsafe.Api.Controllers
                 var scope = await ResolveUserDocScopeAsync(nik);
                 var roleRules = await LoadRoleRulesByPathAsync(scope.PerusahaanId);
                 var scopeRules = await LoadScopeRulesByPathAsync(scope.PerusahaanId);
-                var blockedFiles = await LoadBlockedFileIdsAsync(scope.RoleIds, scope.IsOwnerNoDepartment);
+                var fileSecurityRules = await LoadFileSecurityRulesAsync();
 
                 var conn = _context.Database.GetDbConnection();
                 bool wasClosed = conn.State != ConnectionState.Open;
@@ -593,10 +711,10 @@ namespace Indexsafe.Api.Controllers
                         {
                             int fId = Convert.ToInt32(reader["file_id"]);
                             var folderPath = reader["path_key"]?.ToString() ?? "";
+                            var createdBy = reader["created_by"]?.ToString() ?? "";
 
-                            // Terapkan filtering One EV
-                            if (blockedFiles.Contains(fId)) continue;
-                            if (!IsFolderAllowed(folderPath, scope.RoleIds, roleRules, scopeRules, scope.IsOwnerNoDepartment, scope.PerusahaanId, scope.DepartemenId, scope.Username)) continue;
+                            // Terapkan filtering One EV & File RBAC
+                            if (!IsFileAllowed(fId, createdBy, folderPath, scope, roleRules, scopeRules, fileSecurityRules)) continue;
 
                             var filePath = reader["file_path"]?.ToString() ?? "";
                             var docName = reader["nama_dokumen"]?.ToString() ?? "";
@@ -690,7 +808,7 @@ namespace Indexsafe.Api.Controllers
                     {
                         using var cmdParentCheck = conn.CreateCommand();
                         cmdParentCheck.CommandText = @"
-                            SELECT path_key FROM [ONE_DB_MITRA].dbo.tbl_m_dokumen_folder 
+                            SELECT path_key, created_by FROM [ONE_DB_MITRA].dbo.tbl_m_dokumen_folder 
                             WHERE folder_id = @pid AND is_deleted = 0;
                         ";
                         var pPid = cmdParentCheck.CreateParameter();
@@ -698,8 +816,18 @@ namespace Indexsafe.Api.Controllers
                         pPid.Value = targetParent;
                         cmdParentCheck.Parameters.Add(pPid);
 
-                        var parentPath = (await cmdParentCheck.ExecuteScalarAsync())?.ToString() ?? "";
-                        if (!IsFolderAllowed(parentPath, scope.RoleIds, roleRules, scopeRules, scope.IsOwnerNoDepartment, scope.PerusahaanId, scope.DepartemenId, scope.Username))
+                        string parentPath = "";
+                        string parentCreatedBy = "";
+                        using (var rParent = await cmdParentCheck.ExecuteReaderAsync())
+                        {
+                            if (await rParent.ReadAsync())
+                            {
+                                parentPath = rParent["path_key"]?.ToString() ?? "";
+                                parentCreatedBy = rParent["created_by"]?.ToString() ?? "";
+                            }
+                        }
+
+                        if (!IsFolderAllowed(parentPath, scope.RoleIds, roleRules, scopeRules, scope.IsOwnerNoDepartment, scope.PerusahaanId, scope.DepartemenId, scope.Username, parentCreatedBy))
                         {
                             return StatusCode(StatusCodes.Status403Forbidden, new
                             {
@@ -740,9 +868,10 @@ namespace Indexsafe.Api.Controllers
                     while (await reader.ReadAsync())
                     {
                         var folderPath = reader["path_key"]?.ToString() ?? "";
+                        var folderCreatedBy = reader["created_by"]?.ToString() ?? "";
 
                         // Filter hak akses sesuai One EV
-                        if (!IsFolderAllowed(folderPath, scope.RoleIds, roleRules, scopeRules, scope.IsOwnerNoDepartment, scope.PerusahaanId, scope.DepartemenId, scope.Username))
+                        if (!IsFolderAllowed(folderPath, scope.RoleIds, roleRules, scopeRules, scope.IsOwnerNoDepartment, scope.PerusahaanId, scope.DepartemenId, scope.Username, folderCreatedBy))
                         {
                             continue;
                         }
@@ -813,7 +942,7 @@ namespace Indexsafe.Api.Controllers
                 var scope = await ResolveUserDocScopeAsync(nik);
                 var roleRules = await LoadRoleRulesByPathAsync(scope.PerusahaanId);
                 var scopeRules = await LoadScopeRulesByPathAsync(scope.PerusahaanId);
-                var blockedFiles = await LoadBlockedFileIdsAsync(scope.RoleIds, scope.IsOwnerNoDepartment);
+                var fileSecurityRules = await LoadFileSecurityRulesAsync();
 
                 var conn = _context.Database.GetDbConnection();
                 bool wasClosed = conn.State != ConnectionState.Open;
@@ -824,7 +953,7 @@ namespace Indexsafe.Api.Controllers
                     // 1. Verifikasi hak akses folder
                     using var cmdFolderCheck = conn.CreateCommand();
                     cmdFolderCheck.CommandText = @"
-                        SELECT path_key FROM [ONE_DB_MITRA].dbo.tbl_m_dokumen_folder 
+                        SELECT path_key, created_by FROM [ONE_DB_MITRA].dbo.tbl_m_dokumen_folder 
                         WHERE folder_id = @fid AND is_deleted = 0;
                     ";
                     var pFid = cmdFolderCheck.CreateParameter();
@@ -832,8 +961,18 @@ namespace Indexsafe.Api.Controllers
                     pFid.Value = folderId;
                     cmdFolderCheck.Parameters.Add(pFid);
 
-                    var folderPath = (await cmdFolderCheck.ExecuteScalarAsync())?.ToString() ?? "";
-                    if (!IsFolderAllowed(folderPath, scope.RoleIds, roleRules, scopeRules, scope.IsOwnerNoDepartment, scope.PerusahaanId, scope.DepartemenId, scope.Username))
+                    string folderPath = "";
+                    string folderCreatedBy = "";
+                    using (var rF = await cmdFolderCheck.ExecuteReaderAsync())
+                    {
+                        if (await rF.ReadAsync())
+                        {
+                            folderPath = rF["path_key"]?.ToString() ?? "";
+                            folderCreatedBy = rF["created_by"]?.ToString() ?? "";
+                        }
+                    }
+
+                    if (!IsFolderAllowed(folderPath, scope.RoleIds, roleRules, scopeRules, scope.IsOwnerNoDepartment, scope.PerusahaanId, scope.DepartemenId, scope.Username, folderCreatedBy))
                     {
                         return StatusCode(StatusCodes.Status403Forbidden, new
                         {
@@ -865,7 +1004,13 @@ namespace Indexsafe.Api.Controllers
                     while (await reader.ReadAsync())
                     {
                         int fId = Convert.ToInt32(reader["file_id"]);
-                        if (blockedFiles.Contains(fId)) continue; // Filter role exclude file
+                        var createdBy = reader["created_by"]?.ToString() ?? "";
+
+                        // Filter RBAC ketat: jika dokumen belum diberikan role, hanya peng-upload dan Owner yang bisa melihat
+                        if (!IsFileAllowed(fId, createdBy, folderPath, scope, roleRules, scopeRules, fileSecurityRules))
+                        {
+                            continue;
+                        }
 
                         var filePath = reader["file_path"]?.ToString() ?? "";
                         var docName = reader["nama_dokumen"]?.ToString() ?? "";
@@ -936,7 +1081,7 @@ namespace Indexsafe.Api.Controllers
                 var scope = await ResolveUserDocScopeAsync(nik);
                 var roleRules = await LoadRoleRulesByPathAsync(scope.PerusahaanId);
                 var scopeRules = await LoadScopeRulesByPathAsync(scope.PerusahaanId);
-                var blockedFiles = await LoadBlockedFileIdsAsync(scope.RoleIds, scope.IsOwnerNoDepartment);
+                var fileSecurityRules = await LoadFileSecurityRulesAsync();
 
                 var conn = _context.Database.GetDbConnection();
                 bool wasClosed = conn.State != ConnectionState.Open;
@@ -972,10 +1117,14 @@ namespace Indexsafe.Api.Controllers
                     while (await reader.ReadAsync())
                     {
                         int fId = Convert.ToInt32(reader["file_id"]);
-                        if (blockedFiles.Contains(fId)) continue;
-
                         var folderPath = reader["path_key"]?.ToString() ?? "";
-                        if (!IsFolderAllowed(folderPath, scope.RoleIds, roleRules, scopeRules, scope.IsOwnerNoDepartment, scope.PerusahaanId, scope.DepartemenId, scope.Username)) continue;
+                        var createdBy = reader["created_by"]?.ToString() ?? "";
+
+                        // Filter hak akses dokumen & folder
+                        if (!IsFileAllowed(fId, createdBy, folderPath, scope, roleRules, scopeRules, fileSecurityRules))
+                        {
+                            continue;
+                        }
 
                         var filePath = reader["file_path"]?.ToString() ?? "";
                         var docName = reader["nama_dokumen"]?.ToString() ?? "";
@@ -1112,18 +1261,7 @@ namespace Indexsafe.Api.Controllers
                 var scope = await ResolveUserDocScopeAsync(nik);
                 var roleRules = await LoadRoleRulesByPathAsync(scope.PerusahaanId);
                 var scopeRules = await LoadScopeRulesByPathAsync(scope.PerusahaanId);
-                var blockedFiles = await LoadBlockedFileIdsAsync(scope.RoleIds, scope.IsOwnerNoDepartment);
-
-                // Cek apakah file ini di-exclude untuk role user
-                if (blockedFiles.Contains(fileId))
-                {
-                    return StatusCode(StatusCodes.Status403Forbidden, new
-                    {
-                        status = 403,
-                        success = false,
-                        message = "Anda tidak memiliki izin akses untuk mengunduh dokumen ini sesuai pengaturan One Evolution."
-                    });
-                }
+                var fileSecurityRules = await LoadFileSecurityRulesAsync();
 
                 var conn = _context.Database.GetDbConnection();
                 bool wasClosed = conn.State != ConnectionState.Open;
@@ -1133,12 +1271,13 @@ namespace Indexsafe.Api.Controllers
                 string docName = "";
                 string contentType = "application/pdf";
                 string folderPath = "";
+                string fileCreatedBy = "";
 
                 try
                 {
                     using var cmd = conn.CreateCommand();
                     cmd.CommandText = @"
-                        SELECT f.file_id, f.nama_dokumen, f.file_path, f.content_type, fo.path_key
+                        SELECT f.file_id, f.nama_dokumen, f.file_path, f.content_type, f.created_by, fo.path_key
                         FROM [ONE_DB_MITRA].dbo.tbl_t_dokumen_file f
                         LEFT JOIN [ONE_DB_MITRA].dbo.tbl_m_dokumen_folder fo ON f.folder_id = fo.folder_id
                         WHERE f.file_id = @id AND f.is_deleted = 0;
@@ -1155,6 +1294,7 @@ namespace Indexsafe.Api.Controllers
                         filePath = reader["file_path"]?.ToString() ?? "";
                         contentType = reader["content_type"]?.ToString() ?? "application/pdf";
                         folderPath = reader["path_key"]?.ToString() ?? "";
+                        fileCreatedBy = reader["created_by"]?.ToString() ?? "";
                     }
                     else
                     {
@@ -1166,14 +1306,14 @@ namespace Indexsafe.Api.Controllers
                     if (wasClosed) await conn.CloseAsync();
                 }
 
-                // Cek izin folder
-                if (!IsFolderAllowed(folderPath, scope.RoleIds, roleRules, scopeRules, scope.IsOwnerNoDepartment, scope.PerusahaanId, scope.DepartemenId, scope.Username))
+                // Cek izin akses dokumen & folder secara ketat
+                if (!IsFileAllowed(fileId, fileCreatedBy, folderPath, scope, roleRules, scopeRules, fileSecurityRules))
                 {
                     return StatusCode(StatusCodes.Status403Forbidden, new
                     {
                         status = 403,
                         success = false,
-                        message = "Folder dokumen ini dibatasi dan tidak dapat diakses oleh akun Anda."
+                        message = "Anda tidak memiliki izin akses untuk mengunduh dokumen ini sesuai hak akses peran Anda di One Evolution."
                     });
                 }
 
