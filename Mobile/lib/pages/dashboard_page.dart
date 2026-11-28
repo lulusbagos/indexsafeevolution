@@ -49,6 +49,8 @@ class _HomeModuleCard extends StatefulWidget {
     required this.onTap,
     this.iconHeight = 68,
     this.width,
+    this.parallaxOffset = 0.0,
+    this.depthFactor = 0.0,
   });
 
   final String title;
@@ -57,6 +59,8 @@ class _HomeModuleCard extends StatefulWidget {
   final VoidCallback onTap;
   final double iconHeight;
   final double? width;
+  final double parallaxOffset;
+  final double depthFactor;
 
   @override
   State<_HomeModuleCard> createState() => _HomeModuleCardState();
@@ -67,13 +71,15 @@ class _HomeModuleCardState extends State<_HomeModuleCard> {
 
   @override
   Widget build(BuildContext context) {
+    final activeFocus = (1.0 - widget.depthFactor.abs()).clamp(0.0, 1.0);
+
     Widget cardContent = AnimatedScale(
-      scale: _isPressed ? 0.94 : 1.0,
+      scale: _isPressed ? 0.93 : 1.0,
       duration: const Duration(milliseconds: 140),
       curve: Curves.easeOutCubic,
       child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
         child: InkWell(
           onTap: () {
             HapticFeedback.lightImpact();
@@ -84,24 +90,43 @@ class _HomeModuleCardState extends State<_HomeModuleCard> {
               setState(() => _isPressed = highlighted);
             }
           },
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
           child: Container(
-            height: 126,
+            height: 128,
             width: widget.width,
             padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
             decoration: BoxDecoration(
+              color: Colors.white,
+              gradient: LinearGradient(
+                colors: [
+                  Colors.white,
+                  Colors.white,
+                  widget.labelColor.withOpacity(0.04),
+                ],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
               border: Border.all(
                 color: _isPressed
-                    ? widget.labelColor.withOpacity(0.5)
-                    : const Color(0xFFD9E1F2),
-                width: _isPressed ? 1.4 : 1.0,
+                    ? widget.labelColor.withOpacity(0.6)
+                    : Color.lerp(
+                        const Color(0xFFD9E1F2),
+                        widget.labelColor.withOpacity(0.4),
+                        activeFocus * 0.45,
+                      )!,
+                width: _isPressed ? 1.5 : 1.1,
               ),
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
-                  color: widget.labelColor.withOpacity(_isPressed ? 0.14 : 0.06),
-                  blurRadius: _isPressed ? 6 : 10,
-                  offset: Offset(0, _isPressed ? 2 : 4),
+                  color: widget.labelColor.withOpacity(
+                    _isPressed ? 0.20 : (0.05 + activeFocus * 0.08),
+                  ),
+                  blurRadius: _isPressed ? 6 : (10 + activeFocus * 6),
+                  offset: Offset(
+                    -widget.parallaxOffset * 4.0,
+                    _isPressed ? 2 : (4 + activeFocus * 2),
+                  ),
                 ),
                 BoxShadow(
                   color: Colors.black.withOpacity(0.03),
@@ -114,12 +139,16 @@ class _HomeModuleCardState extends State<_HomeModuleCard> {
               children: [
                 Expanded(
                   child: Center(
-                    child: Image.asset(
-                      widget.imagePath,
-                      height: widget.iconHeight,
-                      width: 82,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
+                    child: Transform.translate(
+                      // Parallax floating icon inside card: shifts opposite to scroll
+                      offset: Offset(-widget.parallaxOffset * 16.0, 0),
+                      child: Image.asset(
+                        widget.imagePath,
+                        height: widget.iconHeight,
+                        width: 82,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      ),
                     ),
                   ),
                 ),
@@ -5395,7 +5424,7 @@ class _DashboardPageState extends State<DashboardPage>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(
-                      height: 136,
+                      height: 142,
                       child: PageView.builder(
                         controller: _modulePageController,
                         itemCount: 2,
@@ -5417,120 +5446,158 @@ class _DashboardPageState extends State<DashboardPage>
                                 page = _currentModulePage.toDouble();
                               }
                               final diff = pageIndex - page;
-                              final scale = (1.0 - (diff.abs() * 0.08)).clamp(0.92, 1.0);
-                              final opacity = (1.0 - (diff.abs() * 0.35)).clamp(0.65, 1.0);
+                              final absDiff = diff.abs().clamp(0.0, 1.0);
+                              final opacity = (1.0 - (absDiff * 0.35)).clamp(0.65, 1.0);
 
-                              return Transform.scale(
-                                scale: scale,
-                                child: Opacity(
-                                  opacity: opacity,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Transform.translate(
-                                            offset: Offset(diff * 20.0, 0),
-                                            child: pageIndex == 0
-                                                ? _HomeModuleCard(
-                                                    title: 'SAP',
-                                                    imagePath: 'assets/images/home-sap.png',
-                                                    labelColor: const Color(0xFF174B83),
-                                                    iconHeight: 70,
-                                                    onTap: () {
-                                                      Navigator.of(context).push(
-                                                        MaterialPageRoute(
-                                                          fullscreenDialog: true,
-                                                          builder: (context) => const SapPage(),
-                                                        ),
-                                                      );
-                                                    },
-                                                  )
-                                                : _HomeModuleCard(
-                                                    title: 'DOKUMEN\nMANAGEMENT',
-                                                    imagePath: 'assets/images/home-doc-management.png',
-                                                    labelColor: const Color(0xFF0284C7),
-                                                    iconHeight: 70,
-                                                    onTap: () {
-                                                      Navigator.of(context).push(
-                                                        MaterialPageRoute(
-                                                          builder: (context) => const DocumentManagementPage(),
-                                                        ),
-                                                      );
-                                                    },
-                                                  ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Transform.translate(
-                                            offset: Offset(0, 0),
-                                            child: pageIndex == 0
-                                                ? _HomeModuleCard(
-                                                    title: 'OHS',
-                                                    imagePath: 'assets/images/home-ohs.png',
-                                                    labelColor: const Color(0xFF0F9F8F),
-                                                    iconHeight: 72,
-                                                    onTap: () {
-                                                      Navigator.of(context).push(
-                                                        MaterialPageRoute(
-                                                          fullscreenDialog: true,
-                                                          builder: (context) => const OhsPage(),
-                                                        ),
-                                                      );
-                                                    },
-                                                  )
-                                                : _HomeModuleCard(
-                                                    title: 'X MINE',
-                                                    imagePath: 'assets/images/home-mining-ops.png',
-                                                    labelColor: const Color(0xFFD97706),
-                                                    iconHeight: 70,
-                                                    onTap: () {
-                                                      Navigator.of(context).push(
-                                                        MaterialPageRoute(
-                                                          builder: (context) => const MiningHubPage(),
-                                                        ),
-                                                      );
-                                                    },
-                                                  ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Transform.translate(
-                                            offset: Offset(-diff * 20.0, 0),
-                                            child: pageIndex == 0
-                                                ? _HomeModuleCard(
-                                                    title: 'PERFORMANCE\nHUB',
-                                                    imagePath: 'assets/images/home-performance-hub.png',
-                                                    labelColor: const Color(0xFFF08A00),
-                                                    iconHeight: 66,
-                                                    onTap: () {
-                                                      Navigator.of(context).push(
-                                                        MaterialPageRoute(
-                                                          fullscreenDialog: true,
-                                                          builder: (context) => const ExtraPage(),
-                                                        ),
-                                                      );
-                                                    },
-                                                  )
-                                                : _HomeModuleCard(
-                                                    title: 'ONE EV',
-                                                    imagePath: 'assets/images/home-employee-hub.png',
-                                                    labelColor: const Color(0xFF6366F1),
-                                                    iconHeight: 70,
-                                                    onTap: () {
-                                                      Navigator.of(context).push(
-                                                        MaterialPageRoute(
-                                                          builder: (context) => const EmployeeHubPage(),
-                                                        ),
-                                                      );
-                                                    },
-                                                  ),
-                                          ),
-                                        ),
-                                      ],
+                              // PS5 3D Parallax Staggered Stack Card Builder
+                              Widget buildPs5Card({
+                                required int colIndex,
+                                required String title,
+                                required String imagePath,
+                                required Color labelColor,
+                                required double iconHeight,
+                                required VoidCallback onTap,
+                              }) {
+                                // 1. Staggered Horizontal Cascade (Bertumpuk Parallax)
+                                final staggerX = colIndex == 0
+                                    ? diff * 36.0
+                                    : colIndex == 1
+                                        ? diff * 14.0
+                                        : -diff * 8.0;
+
+                                // 2. 3D Y-Axis Tilt (PS5 Cover Flow / Cockpit Angle)
+                                final tiltY = colIndex == 0
+                                    ? diff * 0.16
+                                    : colIndex == 1
+                                        ? diff * 0.07
+                                        : -diff * 0.02;
+
+                                // 3. Scale with focal peak
+                                final cardScale = colIndex == 1
+                                    ? (1.0 - (absDiff * 0.06) + (1.0 - absDiff) * 0.03).clamp(0.92, 1.03)
+                                    : (1.0 - (absDiff * 0.08)).clamp(0.90, 1.0);
+
+                                // 4. Z-Depth Recession
+                                final zDepth = -absDiff * 36.0;
+
+                                // 5. Vertical Floating Lift for center card
+                                final liftY = colIndex == 1 ? -(1.0 - absDiff) * 3.5 : 0.0;
+
+                                return Expanded(
+                                  child: Transform(
+                                    alignment: colIndex == 0
+                                        ? Alignment.centerRight
+                                        : colIndex == 2
+                                            ? Alignment.centerLeft
+                                            : Alignment.center,
+                                    transform: Matrix4.identity()
+                                      ..setEntry(3, 2, 0.0012)
+                                      ..translate(staggerX, liftY, zDepth)
+                                      ..rotateY(tiltY)
+                                      ..scale(cardScale),
+                                    child: _HomeModuleCard(
+                                      title: title,
+                                      imagePath: imagePath,
+                                      labelColor: labelColor,
+                                      iconHeight: iconHeight,
+                                      parallaxOffset: diff,
+                                      depthFactor: absDiff,
+                                      onTap: onTap,
                                     ),
+                                  ),
+                                );
+                              }
+
+                              return Opacity(
+                                opacity: opacity,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                                  child: Row(
+                                    children: [
+                                      buildPs5Card(
+                                        colIndex: 0,
+                                        title: pageIndex == 0 ? 'SAP' : 'DOKUMEN\nMANAGEMENT',
+                                        imagePath: pageIndex == 0
+                                            ? 'assets/images/home-sap.png'
+                                            : 'assets/images/home-doc-management.png',
+                                        labelColor: pageIndex == 0
+                                            ? const Color(0xFF174B83)
+                                            : const Color(0xFF0284C7),
+                                        iconHeight: 70,
+                                        onTap: () {
+                                          if (pageIndex == 0) {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                fullscreenDialog: true,
+                                                builder: (context) => const SapPage(),
+                                              ),
+                                            );
+                                          } else {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (context) => const DocumentManagementPage(),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      ),
+                                      const SizedBox(width: 12),
+                                      buildPs5Card(
+                                        colIndex: 1,
+                                        title: pageIndex == 0 ? 'OHS' : 'X MINE',
+                                        imagePath: pageIndex == 0
+                                            ? 'assets/images/home-ohs.png'
+                                            : 'assets/images/home-mining-ops.png',
+                                        labelColor: pageIndex == 0
+                                            ? const Color(0xFF0F9F8F)
+                                            : const Color(0xFFD97706),
+                                        iconHeight: 70,
+                                        onTap: () {
+                                          if (pageIndex == 0) {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                fullscreenDialog: true,
+                                                builder: (context) => const OhsPage(),
+                                              ),
+                                            );
+                                          } else {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (context) => const MiningHubPage(),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      ),
+                                      const SizedBox(width: 12),
+                                      buildPs5Card(
+                                        colIndex: 2,
+                                        title: pageIndex == 0 ? 'PERFORMANCE\nHUB' : 'ONE EV',
+                                        imagePath: pageIndex == 0
+                                            ? 'assets/images/home-performance-hub.png'
+                                            : 'assets/images/home-employee-hub.png',
+                                        labelColor: pageIndex == 0
+                                            ? const Color(0xFFF08A00)
+                                            : const Color(0xFF6366F1),
+                                        iconHeight: pageIndex == 0 ? 66 : 70,
+                                        onTap: () {
+                                          if (pageIndex == 0) {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                fullscreenDialog: true,
+                                                builder: (context) => const ExtraPage(),
+                                              ),
+                                            );
+                                          } else {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (context) => const EmployeeHubPage(),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ],
                                   ),
                                 ),
                               );
@@ -5540,47 +5607,63 @@ class _DashboardPageState extends State<DashboardPage>
                       ),
                     ),
                     const SizedBox(height: 8),
+                    // PS5 Smooth Morphing Realtime Indicator Pill
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: List.generate(2, (idx) {
-                        final isCurrent = idx == _currentModulePage;
-                        return GestureDetector(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            _modulePageController.animateToPage(
-                              idx,
-                              duration: const Duration(milliseconds: 400),
-                              curve: Curves.easeOutCubic,
+                        return AnimatedBuilder(
+                          animation: _modulePageController,
+                          builder: (context, _) {
+                            double page = 0.0;
+                            if (_modulePageController.position.haveDimensions &&
+                                _modulePageController.page != null) {
+                              page = _modulePageController.page!;
+                            } else {
+                              page = _currentModulePage.toDouble();
+                            }
+                            final progress = (1.0 - (page - idx).abs()).clamp(0.0, 1.0);
+                            final dotWidth = 6.0 + (progress * 20.0);
+                            final dotColor = Color.lerp(
+                              const Color(0xFFCBD5E1),
+                              const Color(0xFF1D4ED8),
+                              progress,
+                            )!;
+
+                            return GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                _modulePageController.animateToPage(
+                                  idx,
+                                  duration: const Duration(milliseconds: 400),
+                                  curve: Curves.easeOutCubic,
+                                );
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    vertical: 4, horizontal: 2),
+                                color: Colors.transparent,
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                                  width: dotWidth,
+                                  height: 4.5,
+                                  decoration: BoxDecoration(
+                                    color: dotColor,
+                                    borderRadius: BorderRadius.circular(99),
+                                    boxShadow: progress > 0.4
+                                        ? [
+                                            BoxShadow(
+                                              color: const Color(0xFF1D4ED8)
+                                                  .withOpacity(0.35 * progress),
+                                              blurRadius: 5,
+                                              offset: const Offset(0, 1.5),
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                ),
+                              ),
                             );
                           },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 4, horizontal: 2),
-                            color: Colors.transparent,
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 280),
-                              curve: Curves.easeOutCubic,
-                              margin: const EdgeInsets.symmetric(horizontal: 3),
-                              width: isCurrent ? 22 : 6,
-                              height: 4.5,
-                              decoration: BoxDecoration(
-                                color: isCurrent
-                                    ? const Color(0xFF1D4ED8)
-                                    : const Color(0xFFCBD5E1),
-                                borderRadius: BorderRadius.circular(99),
-                                boxShadow: isCurrent
-                                    ? [
-                                        BoxShadow(
-                                          color: const Color(0xFF1D4ED8)
-                                              .withOpacity(0.35),
-                                          blurRadius: 5,
-                                          offset: const Offset(0, 1.5),
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                            ),
-                          ),
                         );
                       }),
                     ),
