@@ -150,23 +150,9 @@ class BirthdayService {
         }
 
         isBirthdayDialogOpen = false;
-
-        // Setelah menutup ucapan pribadi, jika ada rekan serumpun yang juga ultah, tampilkan ucapan untuk rekan
-        if (data.hasColleagueBirthday && context.mounted) {
-          isBirthdayDialogOpen = true;
-          await showColleaguesBirthdayDialog(context, data);
-          isBirthdayDialogOpen = false;
-        }
-      } else if (data.hasColleagueBirthday) {
-        await prefs.setBool(sessionKey, true);
-        isBirthdayDialogOpen = true;
-
-        if (context.mounted) {
-          await showColleaguesBirthdayDialog(context, data);
-        }
-
-        isBirthdayDialogOpen = false;
       }
+      // Catatan: Info ulang tahun rekan kerja tidak dimunculkan sebagai popup otomatis saat login
+      // agar tidak mengganggu, melainkan ditampilkan secara rapi dan profesional di halaman Notifikasi/Aktivitas.
     } catch (e) {
       debugPrint('Error showing birthday dialog: $e');
       isBirthdayDialogOpen = false;

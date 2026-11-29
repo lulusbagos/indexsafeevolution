@@ -33,6 +33,9 @@ import 'menu/extra_page.dart';
 import 'menu/ohs_page.dart';
 import 'menu/sap_page.dart';
 import 'notif_page.dart';
+import '../models/birthday_model.dart';
+import '../services/birthday_service.dart';
+import '../widgets/birthday_celebration_dialog.dart';
 import 'safety_updates_page.dart';
 import 'special_permit/special_permit_followup_page.dart';
 import 'special_permit/special_permit_list_page.dart';
@@ -2801,6 +2804,9 @@ class _DashboardPageState extends State<DashboardPage>
   // Daftar hazard belum closed (30 hari terakhir)
   late List<MapHazardItem> _unclosedHazards;
 
+  // Data Ulang Tahun Hari Ini
+  TodayBirthdayData? _todayBirthday;
+
   void _openFullscreenHazardHunter(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -2854,6 +2860,11 @@ class _DashboardPageState extends State<DashboardPage>
     } else {
       _unclosedHazards = [];
     }
+
+    // Ambil data ulang tahun hari ini untuk menampilkan ucapan resmi di Home
+    BirthdayService.instance.getTodayBirthdays().then((bData) {
+      if (mounted) setState(() => _todayBirthday = bData);
+    });
 
     _hazardMapCtrl
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -4714,6 +4725,162 @@ class _DashboardPageState extends State<DashboardPage>
     );
   }
 
+  Widget _buildPersonalBirthdayHomeBanner() {
+    final b = _todayBirthday;
+    if (b == null) return const SizedBox.shrink();
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF0F172A), // Dark Midnight Navy
+            Color(0xFF1E293B),
+            Color(0xFF0B192C),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: const Color(0xFFF59E0B),
+          width: 1.6,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.22),
+            blurRadius: 18,
+            offset: const Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.15),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => showCompanyBirthdayWishDialog(context, b),
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                // Badge Logo Emas PT INDEXIM COALINDO
+                Container(
+                  width: 48,
+                  height: 48,
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                    border: Border.all(
+                      color: const Color(0xFFF59E0B),
+                      width: 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                  child: Image.asset(
+                    'assets/images/logo_indexim_pdf.png',
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Text('🎂', style: TextStyle(fontSize: 22)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 13),
+
+                // Teks Ucapan Resmi PT INDEXIM COALINDO
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFFD97706), Color(0xFFF59E0B)],
+                              ),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'PT INDEXIM COALINDO',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            '🎉 Hari Ulang Tahun Anda',
+                            style: TextStyle(
+                              color: Color(0xFFFDE68A),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Selamat Ulang Tahun, ${b.myName.toUpperCase()}!',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Doa terbaik dari Direksi & Manajemen: Sehat, Selamat & Terus Berprestasi!',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w400,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+
+                // Panah Masuk
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.chevron_right_rounded,
+                    color: Color(0xFFF59E0B),
+                    size: 20,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildHomeBannerSection() {
     if (_isLoadingBanners && _homeBanners.isEmpty) {
       return _buildHomeBannerSkeleton();
@@ -5468,6 +5635,8 @@ class _DashboardPageState extends State<DashboardPage>
                   ],
                 ),
               ),
+              if (_todayBirthday?.isMyBirthday == true)
+                _buildPersonalBirthdayHomeBanner(),
               _buildHomeBannerSection(),
               Padding(
                 padding: const EdgeInsets.only(top: 14, bottom: 8),

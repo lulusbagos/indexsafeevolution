@@ -31,6 +31,7 @@ import 'roster_settings_page.dart';
 import '../models/birthday_model.dart';
 import '../services/birthday_service.dart';
 import '../widgets/birthday_celebration_dialog.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'hazard/hazard_hub_page.dart';
 
@@ -3233,70 +3234,222 @@ class _NotifPageState extends State<NotifPage> {
 
     if (b.hasColleagueBirthday) {
       return Container(
-        margin: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF064E3B), Color(0xFF059669)],
-          ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF34D399), width: 1.2),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFF6EE7B7), width: 1.2),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF059669).withOpacity(0.2),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
+              color: const Color(0xFF059669).withValues(alpha: 0.10),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
-        child: InkWell(
-          onTap: () => showColleaguesBirthdayDialog(context, b),
-          borderRadius: BorderRadius.circular(16),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFECFDF5),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Center(
+                    child: Text('🎂', style: TextStyle(fontSize: 20)),
+                  ),
                 ),
-                child: const Center(
-                  child: Text('🎂', style: TextStyle(fontSize: 22)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${b.colleagues.length} Rekan Kerja Ultah Hari Ini!',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12.5,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFD1FAE5),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'ULANG TAHUN REKAN KERJA',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF047857),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${b.colleagues.length} Rekan Tim',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: Colors.grey[600],
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Departemen ${b.myDepartment} • Beri ucapan selamat',
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.85),
-                        fontSize: 11,
+                      const SizedBox(height: 2),
+                      Text(
+                        'Departemen ${b.myDepartment} • ${b.myCompany}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF0F172A),
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Ucapkan selamat ulang tahun ke rekan kerja Anda yang sedang merayakan hari bahagianya hari ini:',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: Colors.grey[700],
+                height: 1.35,
               ),
-              const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 16),
-            ],
-          ),
+            ),
+            const SizedBox(height: 10),
+            ...b.colleagues.map((col) => _buildColleagueNotifRow(col)),
+          ],
         ),
       );
     }
 
     return const SizedBox.shrink();
+  }
+
+  Widget _buildColleagueNotifRow(BirthdayColleagueItem col) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [Color(0xFF059669), Color(0xFF10B981)],
+              ),
+            ),
+            child: ClipOval(
+              child: col.foto != null && col.foto!.isNotEmpty
+                  ? Image.network(
+                      col.foto!.startsWith('http')
+                          ? col.foto!
+                          : '${ApiService().baseUrl}/image/${col.foto}',
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _buildAvatarInitial(col.namaLengkap),
+                    )
+                  : _buildAvatarInitial(col.namaLengkap),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  col.namaLengkap,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1E293B),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  col.jabatan,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: Colors.grey[600],
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          ElevatedButton.icon(
+            onPressed: () => _openWhatsAppGreeting(col),
+            icon: const Icon(Icons.chat_rounded, size: 14),
+            label: const Text('Beri Selamat', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF25D366), // WhatsApp Green
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: const Size(0, 32),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              elevation: 1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAvatarInitial(String name) {
+    final initials = name.trim().split(' ').take(2).map((e) => e.isNotEmpty ? e[0] : '').join();
+    return Center(
+      child: Text(
+        initials.isNotEmpty ? initials.toUpperCase() : '🎂',
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+          fontSize: 13,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openWhatsAppGreeting(BirthdayColleagueItem item) async {
+    final cleanPhone = (item.hp ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+    var targetPhone = cleanPhone;
+    if (targetPhone.startsWith('0')) {
+      targetPhone = '62${targetPhone.substring(1)}';
+    }
+
+    final message = 'Halo Rekan ${item.namaLengkap}, Selamat Ulang Tahun ya! 🎉🎂 Semoga panjang umur, sehat selalu, dilancarkan rezekinya, dan makin sukses berprestasi bersama tim ${item.departemen} PT Indexim Coalindo. Salam hangat!';
+    final encodedMsg = Uri.encodeComponent(message);
+
+    final url = targetPhone.isNotEmpty
+        ? Uri.parse('https://wa.me/$targetPhone?text=$encodedMsg')
+        : Uri.parse('whatsapp://send?text=$encodedMsg');
+
+    try {
+      if (await canLaunchUrl(url)) {
+        await launchUrl(url, mode: LaunchMode.externalApplication);
+      } else {
+        await launchUrl(Uri.parse('https://wa.me/?text=$encodedMsg'), mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Tidak dapat membuka aplikasi WhatsApp.')),
+        );
+      }
+    }
   }
 
   Widget _buildActivitySummary(int visibleCount) {
