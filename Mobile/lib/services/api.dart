@@ -138,7 +138,7 @@ class ApiService {
 
 
 
-  static bool get _allowInsecureDevelopment => true;
+  static bool get _allowInsecureDevelopment => false;
 
 
 

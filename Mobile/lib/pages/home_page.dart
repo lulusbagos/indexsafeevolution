@@ -9,9 +9,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import '../services/database.dart';
 import '../services/security_check_service.dart';
 import '../services/preference.dart';
 import '../services/startup_popup_coordinator.dart';
+import '../services/sync.dart';
 import '../utils/globals.dart' as globals;
 import 'dashboard_page.dart';
 import 'hazard/hazard_create_page.dart';
@@ -28,6 +30,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin, WidgetsBindingObserver {
   final _api = ApiService();
+  final _db = DatabaseService();
   final _profile = PreferenceService.getProfile();
   int _currentPage = (globals.currentPage == 2) ? 0 : globals.currentPage;
   late int _previousPage = _currentPage;
@@ -121,6 +124,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
       if (mounted) {
         StartupPopupCoordinator.runSequentialPopups(context);
       }
+
+      // Background sync riwayat transaksi pengguna secara silent & non-blocking
+      Future.delayed(const Duration(seconds: 3), () {
+        if (mounted) {
+          syncUserHistoricalData(db: _db, api: _api);
+        }
+      });
     });
   }
 

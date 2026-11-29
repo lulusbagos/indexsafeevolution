@@ -247,6 +247,22 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
             }
           });
         } catch (_) {}
+
+        // Unduh riwayat keselamatan awal pengguna agar menu terbuka instan & offline ready
+        try {
+          await syncUserHistoricalData(
+            db: _db,
+            api: _api,
+            onProgress: (status, percent) {
+              if (mounted) {
+                setState(() {
+                  _syncProgress = 0.90 + (percent / 100.0) * 0.09;
+                  _syncStatus = status;
+                });
+              }
+            },
+          );
+        } catch (_) {}
       }
 
       if (mounted) {

@@ -1,10 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../models/hazard_hub_model.dart';
 import '../../services/api.dart';
 import '../../services/database.dart';
 import '../../services/offline_sync_service.dart';
-import '../../utils/enums.dart';
+import '../../services/preference.dart';
 import '../../widgets/sap_module_ui.dart';
 import '../../widgets/snackbar_msg.dart';
 import '../../widgets/top_bar.dart';
@@ -33,7 +34,17 @@ class _HazardPageState extends State<HazardPage> {
   }
 
   Future<void> _loadSummary() async {
-    setState(() => _isLoading = true);
+    // 1. Coba load summary dari cache lokal terlebih dahulu agar UI instan tanpa blocking spinner
+    final cached = PreferenceService.prefs?.getString('cached_hazard_summary');
+    if (cached != null && cached.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(cached);
+        if (decoded is Map) {
+          _summary = HazardSummary.fromJson(Map<String, dynamic>.from(decoded));
+          _isLoading = false;
+        }
+      } catch (_) {}
+    }
 
     // Hitung data lokal yang belum tersinkron
     try {
@@ -58,6 +69,7 @@ class _HazardPageState extends State<HazardPage> {
       (_) {},
       (data) {
         if (data['summary'] is Map) {
+          PreferenceService.prefs?.setString('cached_hazard_summary', jsonEncode(data['summary']));
           setState(() {
             _summary = HazardSummary.fromJson(
               Map<String, dynamic>.from(data['summary'] as Map),

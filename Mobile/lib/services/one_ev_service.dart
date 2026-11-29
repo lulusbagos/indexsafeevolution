@@ -134,7 +134,7 @@ class OneEvService {
     final raw = PreferenceService.prefs?.getString('$_prefClinicKey$nik');
     if (raw != null && raw.isNotEmpty) {
       try {
-        _cachedClinicHistory = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        _cachedClinicHistory = _sanitizeClinicData(Map<String, dynamic>.from(jsonDecode(raw) as Map));
         return _cachedClinicHistory;
       } catch (e) {
         debugPrint('[OneEvService] Gagal membaca local clinic history: $e');
@@ -144,11 +144,43 @@ class OneEvService {
   }
 
   Future<void> saveLocalClinicHistory(String nik, Map<String, dynamic> data) async {
-    _cachedClinicHistory = data;
+    final sanitized = _sanitizeClinicData(data);
+    _cachedClinicHistory = sanitized;
     try {
-      await PreferenceService.prefs?.setString('$_prefClinicKey$nik', jsonEncode(data));
+      await PreferenceService.prefs?.setString('$_prefClinicKey$nik', jsonEncode(sanitized));
     } catch (e) {
       debugPrint('[OneEvService] Gagal menyimpan local clinic history: $e');
+    }
+  }
+
+  Map<String, dynamic> _sanitizeClinicData(Map<String, dynamic> raw) {
+    try {
+      final sanitized = Map<String, dynamic>.from(raw);
+      if (sanitized['visits'] is List) {
+        final list = (sanitized['visits'] as List).map((item) {
+          if (item is! Map) return item;
+          final visit = Map<String, dynamic>.from(item);
+          final status = (visit['status_pasien'] ?? 'FIT').toString().toUpperCase();
+          if (status == 'FIT' || status == 'SEHAT') {
+            visit['is_surat_istirahat'] = false;
+            visit['durasi_istirahat_hari'] = 0;
+            visit['status_label'] = 'Fit Kembali Bekerja';
+            if (visit['surat'] is Map) {
+              final surat = Map<String, dynamic>.from(visit['surat'] as Map);
+              if (surat['doc_code'] == 'SKIS' || (surat['doc_title'] ?? '').toString().contains('Istirahat')) {
+                surat['doc_code'] = 'SKK';
+                surat['doc_title'] = 'Surat Keterangan Kesehatan & Kebugaran Kerja (SKK)';
+                visit['surat'] = surat;
+              }
+            }
+          }
+          return visit;
+        }).toList();
+        sanitized['visits'] = list;
+      }
+      return sanitized;
+    } catch (_) {
+      return raw;
     }
   }
 

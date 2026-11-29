@@ -1,5 +1,6 @@
 import '../../services/preference.dart';
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../../services/api.dart';
 import '../../services/database.dart';
@@ -78,19 +79,20 @@ class _CoachingPageState extends State<CoachingPage> {
 
     final profile = PreferenceService.getProfile();
     final myNik = (profile?.noNik ?? PreferenceService.getOfflineNik())?.trim() ?? '';
-    final myName = (profile?.namaLengkap ?? '').trim().toLowerCase();
 
     // 2. Fetch server items if online
     List<Map<String, dynamic>> serverItems = [];
     try {
-      final res = await _api.getTran(myNik.isNotEmpty ? 'coaching?nik=$myNik&limit=2500' : 'coaching?limit=2500');
+      final res = await _api.getTran(myNik.isNotEmpty ? 'coaching?nik=$myNik&limit=100' : 'coaching?limit=100');
       await res.fold((_) async {}, (r) async {
         if (r['data'] is List && (r['data'] as List).isNotEmpty) {
+          final sqldb = await _db.database;
+          final existingCols = await DatabaseService.instance.getTableColumns('coaching_trans');
+          final batch = sqldb.batch();
           for (var raw in (r['data'] as List)) {
             if (raw is! Map) continue;
             final map = Map<String, dynamic>.from(raw);
             final itemNik = (map['nik'] ?? map['coach_nik'] ?? '').toString().trim();
-            final itemCoach = (map['nama'] ?? map['coach_name'] ?? '').toString().trim().toLowerCase();
 
             // Filter to user's coaching only (coach or participant)
             if (myNik.isNotEmpty && itemNik.isNotEmpty && itemNik != myNik) {
@@ -127,13 +129,10 @@ class _CoachingPageState extends State<CoachingPage> {
                 'image': map['foto'] ?? map['image'] ?? '',
                 'employee_id': profile?.id ?? 0,
               };
-              final existing = await _db.rawQuery('SELECT id FROM coaching_trans WHERE sync_id = $sId OR id = $sId LIMIT 1');
-              if (existing.isEmpty) {
-                await _db.insert('coaching_trans', row);
-              } else {
-                final localId = existing.first['id'] as int;
-                await _db.update('coaching_trans', row, localId);
+              if (existingCols.isNotEmpty) {
+                row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.insert('coaching_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
 
             serverItems.add({

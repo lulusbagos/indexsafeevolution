@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -16,7 +17,7 @@ class _ApprovalCenterPageState extends State<ApprovalCenterPage>
   final ApiService _api = ApiService();
 
   late TabController _tabController;
-  bool _isLoadingStatus = true;
+  bool _isLoadingStatus = false;
   bool _isLoadingPending = false;
   bool _isLoadingSubmissions = false;
 
@@ -44,7 +45,38 @@ class _ApprovalCenterPageState extends State<ApprovalCenterPage>
         });
       }
     });
-    _loadAllData();
+    _loadFromCacheSync();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadAllData();
+    });
+  }
+
+  void _loadFromCacheSync() {
+    try {
+      final statusStr = PreferenceService.prefs?.getString('cached_approval_status');
+      if (statusStr != null && statusStr.isNotEmpty) {
+        _userBima = jsonDecode(statusStr) as Map<String, dynamic>?;
+      } else {
+        final prof = PreferenceService.getProfile();
+        if (prof != null) {
+          _userBima = {
+            'nama_lengkap': prof.namaLengkap,
+            'role_name': 'Approver',
+            'department': prof.depart,
+            'perusahaan': prof.company,
+            'pending_count': 0,
+          };
+        }
+      }
+
+      final pendingStr = PreferenceService.prefs?.getString('cached_approval_pending') ?? '[]';
+      _pendingList = (jsonDecode(pendingStr) as List<dynamic>?) ?? [];
+
+      final submissionsStr = PreferenceService.prefs?.getString('cached_approval_submissions') ?? '[]';
+      _submissionList = (jsonDecode(submissionsStr) as List<dynamic>?) ?? [];
+    } catch (e) {
+      debugPrint('[ApprovalCenter] cache parse error: $e');
+    }
   }
 
   @override
@@ -65,58 +97,60 @@ class _ApprovalCenterPageState extends State<ApprovalCenterPage>
   }
 
   Future<void> _loadStatus() async {
-    setState(() => _isLoadingStatus = true);
     final res = await _api.checkApprovalCenterStatus();
+    if (!mounted) return;
     res.fold(
-      (err) {
-        if (mounted) setState(() => _isLoadingStatus = false);
-      },
+      (err) {},
       (data) {
-        if (mounted) {
+        final map = data['data'] as Map<String, dynamic>?;
+        if (map != null) {
           setState(() {
-            _userBima = data['data'] as Map<String, dynamic>?;
+            _userBima = map;
             _isLoadingStatus = false;
           });
+          PreferenceService.prefs?.setString('cached_approval_status', jsonEncode(map));
         }
       },
     );
   }
 
   Future<void> _loadPending() async {
-    setState(() => _isLoadingPending = true);
     final res = await _api.getPendingApprovals(
       module: _selectedModule,
     );
+    if (!mounted) return;
+    setState(() => _isLoadingPending = false);
     res.fold(
-      (err) {
-        if (mounted) setState(() => _isLoadingPending = false);
-      },
+      (err) {},
       (data) {
-        if (mounted) {
-          setState(() {
-            _pendingList = (data['data'] as List<dynamic>?) ?? [];
-            _isLoadingPending = false;
-          });
+        final list = (data['data'] as List<dynamic>?) ?? [];
+        setState(() {
+          _pendingList = list;
+          _isLoadingPending = false;
+        });
+        if (_selectedModule == 'ALL') {
+          PreferenceService.prefs?.setString('cached_approval_pending', jsonEncode(list));
         }
       },
     );
   }
 
   Future<void> _loadSubmissions() async {
-    setState(() => _isLoadingSubmissions = true);
     final res = await _api.getMySubmissions(
       module: _selectedModule,
     );
+    if (!mounted) return;
+    setState(() => _isLoadingSubmissions = false);
     res.fold(
-      (err) {
-        if (mounted) setState(() => _isLoadingSubmissions = false);
-      },
+      (err) {},
       (data) {
-        if (mounted) {
-          setState(() {
-            _submissionList = (data['data'] as List<dynamic>?) ?? [];
-            _isLoadingSubmissions = false;
-          });
+        final list = (data['data'] as List<dynamic>?) ?? [];
+        setState(() {
+          _submissionList = list;
+          _isLoadingSubmissions = false;
+        });
+        if (_selectedModule == 'ALL') {
+          PreferenceService.prefs?.setString('cached_approval_submissions', jsonEncode(list));
         }
       },
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../../services/api.dart';
 import '../../services/database.dart';
@@ -99,9 +100,12 @@ class _SafetyTalkPageState extends State<SafetyTalkPage> {
 
     // 1. Fetch server items directly from REST API (scoped strictly to current user's NIK across 3 periods)
     try {
-      final res = await _api.getTran(myNik.isNotEmpty ? 'safety?nik=$myNik&limit=2500' : 'safety?limit=2500');
+      final res = await _api.getTran(myNik.isNotEmpty ? 'safety?nik=$myNik&limit=100' : 'safety?limit=100');
       await res.fold((_) async {}, (r) async {
         if (r['data'] is List && (r['data'] as List).isNotEmpty) {
+          final sqldb = await _db.database;
+          final existingCols = await DatabaseService.instance.getTableColumns('safety_trans');
+          final batch = sqldb.batch();
           for (var item in (r['data'] as List)) {
             if (item is! Map) continue;
             final map = Map<String, dynamic>.from(item);
@@ -140,15 +144,13 @@ class _SafetyTalkPageState extends State<SafetyTalkPage> {
                 'status': 1,
                 'employee_id': profileId,
               };
-              final existing = await _db.rawQuery('SELECT id FROM safety_trans WHERE sync_id = $sId OR id = $sId LIMIT 1');
-              if (existing.isEmpty) {
-                await _db.insert('safety_trans', row);
-              } else {
-                final localId = existing.first['id'] as int;
-                await _db.update('safety_trans', row, localId);
+              if (existingCols.isNotEmpty) {
+                row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.insert('safety_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
           }
+          await batch.commit(noResult: true);
         }
       });
     } catch (_) {}
@@ -184,63 +186,6 @@ class _SafetyTalkPageState extends State<SafetyTalkPage> {
       _talks = items;
       _loading = false;
     });
-  }
-
-  Future<void> _enrichServerItems(List<Map<String, dynamic>> items) async {
-    final profile = PreferenceService.getProfile();
-    final myNik = (profile?.noNik ?? PreferenceService.getOfflineNik())?.trim() ?? '';
-    final myName = (profile?.namaLengkap ?? '').trim().toLowerCase();
-
-    final toEnrich = items
-        .where((s) => s['tanggal'] == null || s['tanggal'].toString().isEmpty)
-        .take(15)
-        .toList();
-
-    if (toEnrich.isEmpty) return;
-
-    bool changed = false;
-    await Future.wait(toEnrich.map((item) async {
-      final id = item['id'] as int?;
-      if (id != null && id > 0) {
-        try {
-          final detail = await _api.getSafetyTalk(id);
-          if (detail != null) {
-            item['tanggal'] = detail['tanggal'] ?? detail['date'];
-            item['date'] = detail['tanggal'] ?? detail['date'];
-            item['waktu'] = detail['waktu'] ?? detail['time'];
-            item['time'] = detail['waktu'] ?? detail['time'];
-            if (detail['keterangan'] != null) item['keterangan'] = detail['keterangan'];
-            if (detail['remark'] != null) item['remark'] = detail['remark'];
-            if (detail['nama'] != null) item['nama'] = detail['nama'];
-            if (detail['nik'] != null) item['nik'] = detail['nik'];
-            if (detail['departemen'] != null) item['departemen'] = detail['departemen'];
-            if (detail['area'] != null && detail['area'].toString().isNotEmpty) item['area'] = detail['area'];
-            if (detail['lokasi'] != null && detail['lokasi'].toString().isNotEmpty) item['lokasi'] = detail['lokasi'];
-            if (detail['fotoDiri'] != null) item['foto_diri'] = detail['fotoDiri'];
-            if (detail['fotoKegiatan'] != null) item['foto_kegiatan'] = detail['fotoKegiatan'];
-            changed = true;
-          }
-        } catch (_) {}
-      }
-    }));
-
-    // Remove any items that belong to someone else:
-    if (myNik.isNotEmpty) {
-      final beforeCount = _talks.length;
-      _talks.removeWhere((t) {
-        if (t['is_local'] == true) return false;
-        final itemNik = (t['nik'] ?? '').toString().trim();
-        final itemSpeaker = (t['nama'] ?? t['speaker'] ?? '').toString().trim().toLowerCase();
-        if (itemNik.isNotEmpty && itemNik != myNik) return true;
-        if (itemNik.isEmpty && myName.isNotEmpty && itemSpeaker.isNotEmpty && itemSpeaker != myName) return true;
-        return false;
-      });
-      if (_talks.length != beforeCount) changed = true;
-    }
-
-    if (changed && mounted) {
-      setState(() {});
-    }
   }
 
   Future<void> _openDetail(Map<String, dynamic> item) async {

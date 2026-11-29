@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../../services/api.dart';
 import '../../services/database.dart';
@@ -72,7 +73,9 @@ class _HistoryPageState extends State<HistoryPage> {
   void initState() {
     super.initState();
     _getData();
-    _fetchAndRefresh();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _fetchAndRefresh();
+    });
   }
 
   @override
@@ -82,461 +85,434 @@ class _HistoryPageState extends State<HistoryPage> {
 
   Future<void> _fetchAndRefresh() async {
     final isOnline = OfflineSyncService.instance.state.value.isOnline;
-    if (isOnline) {
-      final userNik = _profile?.noNik?.trim() ?? '';
-      final profileId = _profile?.id ?? 0;
-      final myName = (_profile?.namaLengkap ?? '').trim().toUpperCase();
+    if (!isOnline || !mounted) return;
 
-      if (widget.history == History.summary && widget.module == Module.hazard) {
-        try {
-          final tranRes = await _api.getTran('hazard?nik=$userNik&limit=2500');
-          await tranRes.fold((_) async {}, (res) async {
-            if (res['data'] is List) {
-              for (var raw in (res['data'] as List)) {
-                if (raw is Map) {
-                  final item = Map<String, dynamic>.from(raw);
-                  final id = item['id'];
-                  if (id is int) {
-                    final remark = (item['remark'] ?? item['title'] ?? '').toString().toLowerCase();
-                    if (remark.contains('ceceran oli & solar tebal') || id == 8207491 || id == 8207463 || id == 8205037) {
-                      continue;
-                    }
-                    final itemNik = (item['nik'] ?? '').toString().trim();
-                    final itemNama = (item['nama'] ?? '').toString().trim().toUpperCase();
-                    final isReporter = (userNik.isNotEmpty && itemNik == userNik) ||
-                                       (myName.isNotEmpty && itemNama.isNotEmpty && itemNama == myName);
-                    final isPja = (userNik.isNotEmpty && (item['nik_pja'] ?? '').toString().trim() == userNik);
-                    if (userNik.isNotEmpty && !isReporter && !isPja) continue;
+    final userNik = _profile?.noNik?.trim() ?? '';
+    final profileId = _profile?.id ?? 0;
+    final myName = (_profile?.namaLengkap ?? '').trim().toUpperCase();
+    final sqldb = await _db.database;
 
-                    final row = <String, dynamic>{
-                      'id': id,
-                      'code': item['code'] ?? 'HZ-$id',
-                      'title': item['title'] ?? item['remark'] ?? 'Laporan Bahaya',
-                      'location_detail': item['location_detail'] ?? item['lokasi'] ?? '',
-                      'date': item['date'] ?? '',
-                      'time': item['time'] ?? '',
-                      'remark': item['remark'] ?? '',
-                      'image': item['image'] ?? item['foto_temuan'],
-                      'status': item['status'] is int ? item['status'] : 0,
-                      'repair': item['repair'] is int ? item['repair'] : 0,
-                      'repair_remark': item['repair_remark'] ?? item['perbaikan'],
-                      'repair_image': item['repair_image'] ?? item['foto_perbaikan'],
-                      'pja_id': isPja ? profileId : (item['pja_id'] ?? 0),
-                      'employee_id': isReporter ? profileId : (item['employee_id'] ?? profileId),
-                      'nik': item['nik'] ?? userNik,
-                      'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
-                      'nik_pja': item['nik_pja'] ?? '',
-                      'pja': item['pja'] ?? '',
-                      'area': item['area'] ?? '',
-                      'lokasi': item['lokasi'] ?? '',
-                      'area_name': item['area_name'] ?? item['area'] ?? '-',
-                      'location_name': item['location_name'] ?? item['lokasi'] ?? '-',
-                      'kategori_bahaya': item['kategori_bahaya'] ?? '',
-                      'jenis_bahaya': item['jenis_bahaya'] ?? '',
-                      'tingkat_resiko': item['tingkat_resiko'] ?? '',
-                      'sync_id': id,
-                      'created_at': item['created_at'] ?? DateTime.now().toString(),
-                    };
-                    final existing = await _db.get('hazard_trans', id);
-                    if (existing == null) {
-                      await _db.insert('hazard_trans', row);
-                    } else {
-                      await _db.update('hazard_trans', row, id);
-                    }
-                  }
-                }
+    if (widget.history == History.summary && widget.module == Module.hazard) {
+      try {
+        final tranRes = await _api.getTran('hazard?nik=$userNik&limit=100');
+        await tranRes.fold((_) async {}, (res) async {
+          if (res['data'] is List && (res['data'] as List).isNotEmpty) {
+            final existingCols = await DatabaseService.instance.getTableColumns('hazard_trans');
+            final batch = sqldb.batch();
+            for (var raw in (res['data'] as List)) {
+              if (raw is! Map) continue;
+              final item = Map<String, dynamic>.from(raw);
+              final id = item['id'];
+              if (id is! int) continue;
+              final remark = (item['remark'] ?? item['title'] ?? '').toString().toLowerCase();
+              if (remark.contains('ceceran oli & solar tebal') || id == 8207491 || id == 8207463 || id == 8205037) {
+                continue;
               }
-            }
-          });
-        } catch (_) {}
-      } else if (widget.history == History.summary && widget.module == Module.p2h) {
-        try {
-          final tranRes = await _api.getTran('p2h?nik=$userNik&limit=2500');
-          await tranRes.fold((_) async {}, (res) async {
-            if (res['data'] is List) {
-              for (var raw in (res['data'] as List)) {
-                if (raw is Map) {
-                  final item = Map<String, dynamic>.from(raw);
-                  final id = item['id'];
-                  if (id is int) {
-                    final itemNik = (item['nik'] ?? '').toString().trim();
-                    if (userNik.isNotEmpty && itemNik.isNotEmpty && itemNik != userNik) continue;
+              final itemNik = (item['nik'] ?? '').toString().trim();
+              final itemNama = (item['nama'] ?? '').toString().trim().toUpperCase();
+              final isReporter = (userNik.isNotEmpty && itemNik == userNik) ||
+                                 (myName.isNotEmpty && itemNama.isNotEmpty && itemNama == myName);
+              final isPja = (userNik.isNotEmpty && (item['nik_pja'] ?? '').toString().trim() == userNik);
+              if (userNik.isNotEmpty && !isReporter && !isPja) continue;
 
-                    final row = <String, dynamic>{
-                      'id': id,
-                      'code': item['code'] ?? 'P2H-$id',
-                      'title': 'P2H Unit ${item['noLambung'] ?? item['no_lambung'] ?? ''}',
-                      'date': item['tanggal'] ?? item['date'] ?? '',
-                      'time': item['waktu'] ?? item['time'] ?? '',
-                      'no_lambung': item['noLambung'] ?? item['no_lambung'] ?? '',
-                      'jenis_kendaraan': item['jenisKendaraan'] ?? item['jenis_kendaraan'] ?? '',
-                      'merek': item['merek'] ?? '',
-                      'km': item['kilometer'] ?? item['km'] ?? 0,
-                      'simper_kimper': item['simperKimper'] ?? item['simper_kimper'] ?? 'YA',
-                      'simper': (item['simperKimper'] == 'YA' || item['simper_kimper'] == 'YA') ? 1 : 0,
-                      'image': item['fotoSpeedometer'] ?? item['image'],
-                      'foto_speedometer': item['fotoSpeedometer'] ?? item['foto_speedometer'] ?? item['image'],
-                      'gol_a_json': item['golA'] ?? item['gol_a_json'],
-                      'gol_b_json': item['golB'] ?? item['gol_b_json'],
-                      'gol_c_json': item['golC'] ?? item['gol_c_json'],
-                      'sync_id': id,
-                      'employee_id': profileId,
-                      'nik': item['nik'] ?? userNik,
-                      'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
-                      'created_at': item['createdAt'] ?? item['created_at'] ?? DateTime.now().toString(),
-                    };
-                    final existing = await _db.rawQuery('SELECT id FROM p2h_trans WHERE sync_id = $id OR id = $id LIMIT 1');
-                    if (existing.isEmpty) {
-                      await _db.insert('p2h_trans', row);
-                    } else {
-                      final localId = existing.first['id'] as int;
-                      await _db.update('p2h_trans', row, localId);
-                    }
-                  }
-                }
+              final row = <String, dynamic>{
+                'id': id,
+                'code': item['code'] ?? 'HZ-$id',
+                'title': item['title'] ?? item['remark'] ?? 'Laporan Bahaya',
+                'location_detail': item['location_detail'] ?? item['lokasi'] ?? '',
+                'date': item['date'] ?? '',
+                'time': item['time'] ?? '',
+                'remark': item['remark'] ?? '',
+                'image': item['image'] ?? item['foto_temuan'],
+                'status': item['status'] is int ? item['status'] : 0,
+                'repair': item['repair'] is int ? item['repair'] : 0,
+                'repair_remark': item['repair_remark'] ?? item['perbaikan'],
+                'repair_image': item['repair_image'] ?? item['foto_perbaikan'],
+                'pja_id': isPja ? profileId : (item['pja_id'] ?? 0),
+                'employee_id': isReporter ? profileId : (item['employee_id'] ?? profileId),
+                'nik': item['nik'] ?? userNik,
+                'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
+                'nik_pja': item['nik_pja'] ?? '',
+                'pja': item['pja'] ?? '',
+                'area': item['area'] ?? '',
+                'lokasi': item['lokasi'] ?? '',
+                'area_name': item['area_name'] ?? item['area'] ?? '-',
+                'location_name': item['location_name'] ?? item['lokasi'] ?? '-',
+                'kategori_bahaya': item['kategori_bahaya'] ?? '',
+                'jenis_bahaya': item['jenis_bahaya'] ?? '',
+                'tingkat_resiko': item['tingkat_resiko'] ?? '',
+                'sync_id': id,
+                'created_at': item['created_at'] ?? DateTime.now().toString(),
+              };
+              if (existingCols.isNotEmpty) {
+                row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.insert('hazard_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
-          });
-        } catch (_) {}
+            await batch.commit(noResult: true);
+          }
+        });
+      } catch (_) {}
+    } else if (widget.history == History.summary && widget.module == Module.p2h) {
+      try {
+        final tranRes = await _api.getTran('p2h?nik=$userNik&limit=100');
+        await tranRes.fold((_) async {}, (res) async {
+          if (res['data'] is List && (res['data'] as List).isNotEmpty) {
+            final existingCols = await DatabaseService.instance.getTableColumns('p2h_trans');
+            final batch = sqldb.batch();
+            for (var raw in (res['data'] as List)) {
+              if (raw is! Map) continue;
+              final item = Map<String, dynamic>.from(raw);
+              final id = item['id'];
+              if (id is! int) continue;
+              final itemNik = (item['nik'] ?? '').toString().trim();
+              if (userNik.isNotEmpty && itemNik.isNotEmpty && itemNik != userNik) continue;
+
+              final row = <String, dynamic>{
+                'id': id,
+                'code': item['code'] ?? 'P2H-$id',
+                'title': 'P2H Unit ${item['noLambung'] ?? item['no_lambung'] ?? ''}',
+                'date': item['tanggal'] ?? item['date'] ?? '',
+                'time': item['waktu'] ?? item['time'] ?? '',
+                'no_lambung': item['noLambung'] ?? item['no_lambung'] ?? '',
+                'jenis_kendaraan': item['jenisKendaraan'] ?? item['jenis_kendaraan'] ?? '',
+                'merek': item['merek'] ?? '',
+                'km': item['kilometer'] ?? item['km'] ?? 0,
+                'simper_kimper': item['simperKimper'] ?? item['simper_kimper'] ?? 'YA',
+                'simper': (item['simperKimper'] == 'YA' || item['simper_kimper'] == 'YA') ? 1 : 0,
+                'image': item['fotoSpeedometer'] ?? item['image'],
+                'foto_speedometer': item['fotoSpeedometer'] ?? item['foto_speedometer'] ?? item['image'],
+                'gol_a_json': item['golA'] ?? item['gol_a_json'],
+                'gol_b_json': item['golB'] ?? item['gol_b_json'],
+                'gol_c_json': item['golC'] ?? item['gol_c_json'],
+                'sync_id': id,
+                'employee_id': profileId,
+                'nik': item['nik'] ?? userNik,
+                'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
+                'created_at': item['createdAt'] ?? item['created_at'] ?? DateTime.now().toString(),
+              };
+              if (existingCols.isNotEmpty) {
+                row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
+              }
+              batch.insert('p2h_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+            }
+            await batch.commit(noResult: true);
+          }
+        });
+      } catch (_) {}
       } else if (widget.history == History.summary &&
-          widget.module == Module.observation) {
-        try {
-          final tranRes = await _api.getTran('observation?nik=$userNik&limit=2500');
-          await tranRes.fold((_) async {}, (res) async {
-            if (res['data'] is List) {
-              for (final raw in (res['data'] as List)) {
-                if (raw is! Map) continue;
-                final item = Map<String, dynamic>.from(raw);
-                final serverId = int.tryParse(item['id'].toString());
-                if (serverId == null) continue;
+        widget.module == Module.observation) {
+      try {
+        final tranRes = await _api.getTran('observation?nik=$userNik&limit=100');
+        await tranRes.fold((_) async {}, (res) async {
+          if (res['data'] is List && (res['data'] as List).isNotEmpty) {
+            final existingCols = await DatabaseService.instance.getTableColumns('observation_trans');
+            final batch = sqldb.batch();
+            for (final raw in (res['data'] as List)) {
+              if (raw is! Map) continue;
+              final item = Map<String, dynamic>.from(raw);
+              final serverId = int.tryParse(item['id'].toString());
+              if (serverId == null) continue;
 
-                final itemNik = (item['nik'] ?? '').toString().trim();
-                final itemNama = (item['nama'] ?? '').toString().trim().toUpperCase();
+              final itemNik = (item['nik'] ?? '').toString().trim();
+              final itemNama = (item['nama'] ?? '').toString().trim().toUpperCase();
 
-                final isMine = (userNik.isNotEmpty && itemNik == userNik) ||
-                               (myName.isNotEmpty && itemNama.isNotEmpty && itemNama == myName);
-                if (userNik.isNotEmpty && !isMine) continue;
+              final isMine = (userNik.isNotEmpty && itemNik == userNik) ||
+                             (myName.isNotEmpty && itemNama.isNotEmpty && itemNama == myName);
+              if (userNik.isNotEmpty && !isMine) continue;
 
-                final row = <String, dynamic>{
-                  'id': serverId,
-                  'code': 'OBS-$serverId',
-                  'title': item['kegiatanYangDiamati'] ?? item['title'] ?? item['activity'] ?? 'Observasi Lapangan',
-                  'date': item['date']?.toString().split('T').first ?? item['tanggal']?.toString().split('T').first ?? '',
-                  'time': item['time'] ?? item['waktu'] ?? '',
-                  'area': item['area'] ?? '',
-                  'lokasi': item['lokasi'] ?? '',
-                  'location_detail': item['detilLokasi'] ?? item['location_detail'] ?? item['detil_lokasi'] ?? '',
-                  'area_name': item['area'] ?? '-',
-                  'location_name': item['lokasi'] ?? '-',
-                  'company_id': item['perusahaanId'] ?? item['company_id'],
-                  'company_name': item['perusahaanYangDiamati'] ?? item['company_name'] ?? '',
-                  'dept_name': item['departemenYangDiamati'] ?? item['dept_name'] ?? '',
-                  'doc_name': item['dokumenPendukung'] ?? item['doc_name'] ?? '',
-                  'risk_name': item['resikoKritis'] ?? item['risk_name'] ?? '',
-                  'risk_level': item['tingkatResiko'] ?? item['risk_level'] ?? '',
-                  'remark': item['keterangan'] ?? item['remark'] ?? '',
-                  'perihal': item['perihalYangDiamati'] ?? item['perihal'] ?? '',
-                  'hasil': item['hasilObservasi'] ?? item['hasil'] ?? '',
-                  'photo_url': item['fotoUrl'] ?? item['photo_url'] ?? item['image'] ?? '',
-                  'image': item['fotoUrl'] ?? item['photo_url'] ?? item['image'] ?? '',
-                  'employee_id': profileId,
-                  'sync_id': serverId,
-                  'nik': itemNik.isNotEmpty ? itemNik : userNik,
-                  'nama': itemNama.isNotEmpty ? itemNama : (_profile?.namaLengkap ?? ''),
-                  'created_at': item['createdAt'] ?? item['created_at'] ?? DateTime.now().toString(),
-                };
-                final existing = await _db.rawQuery(
-                    'SELECT id FROM observation_trans WHERE sync_id = ? OR id = ? LIMIT 1',
-                    [serverId, serverId]);
-                int localId;
-                if (existing.isEmpty) {
-                  await _db.insert('observation_trans', row);
-                  localId = serverId;
-                } else {
-                  localId = existing.first['id'] as int;
-                  await _db.update('observation_trans', row, localId);
-                }
-                final found = await _db.rawQuery(
-                    'select id from observation_details where tran_id=? and (ref_id=? or sync_id=?)',
-                    [localId, serverId, serverId]);
-                if (found.isEmpty) {
-                  await _db.insert('observation_details', {
-                    'name': item['perihalYangDiamati'] ?? item['perihal'] ?? '',
-                    'point': item['perihalYangDiamati'] ?? item['perihal'] ?? '',
-                    'type': item['hasilObservasi'] ?? item['hasil'] ?? '',
-                    'remark': item['keterangan'] ?? item['remark'] ?? '',
-                    'image': item['fotoUrl'] ?? item['image'] ?? '',
-                    'tran_id': localId,
-                    'ref_id': serverId,
-                    'sync_id': serverId,
-                  });
-                }
+              final row = <String, dynamic>{
+                'id': serverId,
+                'code': 'OBS-$serverId',
+                'title': item['kegiatanYangDiamati'] ?? item['title'] ?? item['activity'] ?? 'Observasi Lapangan',
+                'date': item['date']?.toString().split('T').first ?? item['tanggal']?.toString().split('T').first ?? '',
+                'time': item['time'] ?? item['waktu'] ?? '',
+                'area': item['area'] ?? '',
+                'lokasi': item['lokasi'] ?? '',
+                'location_detail': item['detilLokasi'] ?? item['location_detail'] ?? item['detil_lokasi'] ?? '',
+                'area_name': item['area'] ?? '-',
+                'location_name': item['lokasi'] ?? '-',
+                'company_id': item['perusahaanId'] ?? item['company_id'],
+                'company_name': item['perusahaanYangDiamati'] ?? item['company_name'] ?? '',
+                'dept_name': item['departemenYangDiamati'] ?? item['dept_name'] ?? '',
+                'doc_name': item['dokumenPendukung'] ?? item['doc_name'] ?? '',
+                'risk_name': item['resikoKritis'] ?? item['risk_name'] ?? '',
+                'risk_level': item['tingkatResiko'] ?? item['risk_level'] ?? '',
+                'remark': item['keterangan'] ?? item['remark'] ?? '',
+                'perihal': item['perihalYangDiamati'] ?? item['perihal'] ?? '',
+                'hasil': item['hasilObservasi'] ?? item['hasil'] ?? '',
+                'photo_url': item['fotoUrl'] ?? item['photo_url'] ?? item['image'] ?? '',
+                'image': item['fotoUrl'] ?? item['photo_url'] ?? item['image'] ?? '',
+                'employee_id': profileId,
+                'sync_id': serverId,
+                'nik': itemNik.isNotEmpty ? itemNik : userNik,
+                'nama': itemNama.isNotEmpty ? itemNama : (_profile?.namaLengkap ?? ''),
+                'created_at': item['createdAt'] ?? item['created_at'] ?? DateTime.now().toString(),
+              };
+              if (existingCols.isNotEmpty) {
+                row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.insert('observation_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
-          });
-        } catch (_) {}
-      } else if (widget.history == History.summary && widget.module == Module.p5m) {
-        try {
-          final tranRes = await _api.getTran('p5m?nik=$userNik&limit=2500');
-          await tranRes.fold((_) async {}, (res) async {
-            if (res['data'] is List) {
-              for (var raw in (res['data'] as List)) {
-                if (raw is Map) {
-                  final item = Map<String, dynamic>.from(raw);
-                  final id = item['id'];
-                  if (id is int) {
-                    final itemNik = (item['nik'] ?? '').toString().trim();
-                    if (userNik.isNotEmpty && itemNik.isNotEmpty && itemNik != userNik) continue;
+            await batch.commit(noResult: true);
+          }
+        });
+      } catch (_) {}
+    } else if (widget.history == History.summary && widget.module == Module.p5m) {
+      try {
+        final tranRes = await _api.getTran('p5m?nik=$userNik&limit=100');
+        await tranRes.fold((_) async {}, (res) async {
+          if (res['data'] is List && (res['data'] as List).isNotEmpty) {
+            final existingCols = await DatabaseService.instance.getTableColumns('p5m_trans');
+            final batch = sqldb.batch();
+            for (var raw in (res['data'] as List)) {
+              if (raw is! Map) continue;
+              final item = Map<String, dynamic>.from(raw);
+              final id = item['id'];
+              if (id is! int) continue;
+              final itemNik = (item['nik'] ?? '').toString().trim();
+              if (userNik.isNotEmpty && itemNik.isNotEmpty && itemNik != userNik) continue;
 
-                    final row = <String, dynamic>{
-                      'id': id,
-                      'code': item['code'] ?? 'P5M-$id',
-                      'title': item['title'] ?? item['judul'] ?? 'P5M & Fit to Work',
-                      'date': item['date'] ?? item['tanggal'] ?? '',
-                      'time': item['time'] ?? item['waktu'] ?? '',
-                      'area': item['area'] ?? '',
-                      'lokasi': item['lokasi'] ?? '',
-                      'detil_lokasi': item['detil_lokasi'] ?? item['location_detail'] ?? '',
-                      'area_name': item['area'] ?? '-',
-                      'location_name': item['lokasi'] ?? '-',
-                      'topik': item['topik'] ?? '',
-                      'judul': item['judul'] ?? item['title'] ?? '',
-                      'catatan': item['catatan'] ?? item['remark'] ?? '',
-                      'remark': item['catatan'] ?? item['remark'] ?? '',
-                      'foto_kegiatan': item['foto_kegiatan'] ?? item['image'],
-                      'image': item['foto_kegiatan'] ?? item['image'],
-                      'fit_status': item['fit_status'] ?? 'FIT TO WORK',
-                      'pja_nik': item['pja_nik'],
-                      'pja_nama': item['pja_nama'],
-                      'pja_id': item['pja_id'],
-                      'pja_departemen': item['pja_departemen'],
-                      'is_pekerja_lapangan': item['is_pekerja_lapangan'] == true || item['is_pekerja_lapangan'] == 1 ? 1 : 0,
-                      'fatigue_json': item['fatigue_json'],
-                      'questions_json': (item['checklist'] != null) ? jsonEncode((item['checklist'] as List).map((e) => e['question']).toList()) : null,
-                      'answers_json': (item['checklist'] != null) ? jsonEncode((item['checklist'] as List).map((e) => e['answer']).toList()) : null,
-                      'sync_id': id,
-                      'employee_id': profileId,
-                      'nik': item['nik'] ?? userNik,
-                      'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
-                      'created_at': item['created_at'] ?? DateTime.now().toString(),
-                    };
-                    final existing = await _db.rawQuery('SELECT id FROM p5m_trans WHERE sync_id = $id OR id = $id LIMIT 1');
-                    if (existing.isEmpty) {
-                      await _db.insert('p5m_trans', row);
-                    } else {
-                      final localId = existing.first['id'] as int;
-                      await _db.update('p5m_trans', row, localId);
-                    }
-                  }
-                }
+              final row = <String, dynamic>{
+                'id': id,
+                'code': item['code'] ?? 'P5M-$id',
+                'title': item['title'] ?? item['judul'] ?? 'P5M & Fit to Work',
+                'date': item['date'] ?? item['tanggal'] ?? '',
+                'time': item['time'] ?? item['waktu'] ?? '',
+                'area': item['area'] ?? '',
+                'lokasi': item['lokasi'] ?? '',
+                'detil_lokasi': item['detil_lokasi'] ?? item['location_detail'] ?? '',
+                'area_name': item['area'] ?? '-',
+                'location_name': item['lokasi'] ?? '-',
+                'topik': item['topik'] ?? '',
+                'judul': item['judul'] ?? item['title'] ?? '',
+                'catatan': item['catatan'] ?? item['remark'] ?? '',
+                'remark': item['catatan'] ?? item['remark'] ?? '',
+                'foto_kegiatan': item['foto_kegiatan'] ?? item['image'],
+                'image': item['foto_kegiatan'] ?? item['image'],
+                'fit_status': item['fit_status'] ?? 'FIT TO WORK',
+                'pja_nik': item['pja_nik'],
+                'pja_nama': item['pja_nama'],
+                'pja_id': item['pja_id'],
+                'pja_departemen': item['pja_departemen'],
+                'is_pekerja_lapangan': item['is_pekerja_lapangan'] == true || item['is_pekerja_lapangan'] == 1 ? 1 : 0,
+                'fatigue_json': item['fatigue_json'],
+                'questions_json': (item['checklist'] != null) ? jsonEncode((item['checklist'] as List).map((e) => e['question']).toList()) : null,
+                'answers_json': (item['checklist'] != null) ? jsonEncode((item['checklist'] as List).map((e) => e['answer']).toList()) : null,
+                'sync_id': id,
+                'employee_id': profileId,
+                'nik': item['nik'] ?? userNik,
+                'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
+                'created_at': item['created_at'] ?? DateTime.now().toString(),
+              };
+              if (existingCols.isNotEmpty) {
+                row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.insert('p5m_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
-          });
-        } catch (_) {}
-      } else if (widget.history == History.summary && widget.module == Module.coaching) {
-        try {
-          final tranRes = await _api.getTran('coaching?nik=$userNik&limit=2500');
-          await tranRes.fold((_) async {}, (res) async {
-            if (res['data'] is List) {
-              for (var raw in (res['data'] as List)) {
-                if (raw is Map) {
-                  final item = Map<String, dynamic>.from(raw);
-                  final id = item['id'];
-                  if (id is int) {
-                    final itemNik = (item['nik'] ?? item['coach_nik'] ?? '').toString().trim();
-                    if (userNik.isNotEmpty && itemNik.isNotEmpty && itemNik != userNik) continue;
+            await batch.commit(noResult: true);
+          }
+        });
+      } catch (_) {}
+    } else if (widget.history == History.summary && widget.module == Module.coaching) {
+      try {
+        final tranRes = await _api.getTran('coaching?nik=$userNik&limit=100');
+        await tranRes.fold((_) async {}, (res) async {
+          if (res['data'] is List && (res['data'] as List).isNotEmpty) {
+            final existingCols = await DatabaseService.instance.getTableColumns('coaching_trans');
+            final batch = sqldb.batch();
+            for (var raw in (res['data'] as List)) {
+              if (raw is! Map) continue;
+              final item = Map<String, dynamic>.from(raw);
+              final id = item['id'];
+              if (id is! int) continue;
+              final itemNik = (item['nik'] ?? item['coach_nik'] ?? '').toString().trim();
+              if (userNik.isNotEmpty && itemNik.isNotEmpty && itemNik != userNik) continue;
 
-                    final row = <String, dynamic>{
-                      'id': id,
-                      'sync_id': id,
-                      'code': item['code'] ?? 'COACH-$id',
-                      'title': item['title'] ?? item['tema'] ?? 'Safety Coaching',
-                      'tema': item['tema'] ?? item['title'] ?? 'Safety Coaching',
-                      'purpose': item['purpose'] ?? item['tema'] ?? '',
-                      'feedback': item['feedback'] ?? item['remark'] ?? '',
-                      'komitmen': item['komitmen'] ?? '',
-                      'date': item['date'] ?? item['tanggal'] ?? '',
-                      'time': item['time'] ?? item['waktu'] ?? '',
-                      'area': item['area'] ?? '',
-                      'lokasi': item['lokasi'] ?? '',
-                      'location_detail': item['location_detail'] ?? item['detil_lokasi'] ?? '',
-                      'area_name': item['area_name'] ?? item['area'] ?? '-',
-                      'location_name': item['location_name'] ?? item['lokasi'] ?? '-',
-                      'nik': item['nik'] ?? userNik,
-                      'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
-                      'foto': item['foto'] ?? item['image'] ?? '',
-                      'image': item['foto'] ?? item['image'] ?? '',
-                      'employee_id': profileId,
-                      'created_at': item['created_at'] ?? DateTime.now().toString(),
-                    };
-                    final existing = await _db.rawQuery('SELECT id FROM coaching_trans WHERE sync_id = $id OR id = $id LIMIT 1');
-                    if (existing.isEmpty) {
-                      await _db.insert('coaching_trans', row);
-                    } else {
-                      final localId = existing.first['id'] as int;
-                      await _db.update('coaching_trans', row, localId);
-                    }
-                  }
-                }
+              final row = <String, dynamic>{
+                'id': id,
+                'sync_id': id,
+                'code': item['code'] ?? 'COACH-$id',
+                'title': item['title'] ?? item['tema'] ?? 'Safety Coaching',
+                'tema': item['tema'] ?? item['title'] ?? 'Safety Coaching',
+                'purpose': item['purpose'] ?? item['tema'] ?? '',
+                'feedback': item['feedback'] ?? item['remark'] ?? '',
+                'komitmen': item['komitmen'] ?? '',
+                'date': item['date'] ?? item['tanggal'] ?? '',
+                'time': item['time'] ?? item['waktu'] ?? '',
+                'area': item['area'] ?? '',
+                'lokasi': item['lokasi'] ?? '',
+                'location_detail': item['location_detail'] ?? item['detil_lokasi'] ?? '',
+                'area_name': item['area_name'] ?? item['area'] ?? '-',
+                'location_name': item['location_name'] ?? item['lokasi'] ?? '-',
+                'nik': item['nik'] ?? userNik,
+                'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
+                'foto': item['foto'] ?? item['image'] ?? '',
+                'image': item['foto'] ?? item['image'] ?? '',
+                'employee_id': profileId,
+                'created_at': item['created_at'] ?? DateTime.now().toString(),
+              };
+              if (existingCols.isNotEmpty) {
+                row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.insert('coaching_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
-          });
-        } catch (_) {}
-      } else if (widget.history == History.summary && (widget.module == Module.simama || widget.module == Module.inspection || widget.module == Module.inspectionDaily || widget.module == Module.inspectionWeekly)) {
-        try {
-          final ep = widget.module == Module.simama ? 'simama' : 'inspection';
-          final tranRes = await _api.getTran('$ep?nik=$userNik&limit=2500');
-          await tranRes.fold((_) async {}, (res) async {
-            if (res['data'] is List) {
-              for (var raw in (res['data'] as List)) {
-                if (raw is Map) {
-                  final item = Map<String, dynamic>.from(raw);
-                  final id = item['id'];
-                  if (id is int) {
-                    final itemNik = (item['nik'] ?? item['Nik'] ?? '').toString().trim();
-                    final itemPjaNik = (item['nik_pja'] ?? item['nikPja'] ?? item['NikPja'] ?? '').toString().trim();
-                    if (userNik.isNotEmpty && itemNik.isNotEmpty && itemNik != userNik && itemPjaNik != userNik) continue;
+            await batch.commit(noResult: true);
+          }
+        });
+      } catch (_) {}
+    } else if (widget.history == History.summary && (widget.module == Module.simama || widget.module == Module.inspection || widget.module == Module.inspectionDaily || widget.module == Module.inspectionWeekly)) {
+      try {
+        final ep = widget.module == Module.simama ? 'simama' : 'inspection';
+        final tranRes = await _api.getTran('$ep?nik=$userNik&limit=100');
+        await tranRes.fold((_) async {}, (res) async {
+          if (res['data'] is List && (res['data'] as List).isNotEmpty) {
+            final existingCols = await DatabaseService.instance.getTableColumns('inspection_trans');
+            final batch = sqldb.batch();
+            for (var raw in (res['data'] as List)) {
+              if (raw is! Map) continue;
+              final item = Map<String, dynamic>.from(raw);
+              final id = item['id'];
+              if (id is! int) continue;
+              final itemNik = (item['nik'] ?? item['Nik'] ?? '').toString().trim();
+              final itemPjaNik = (item['nik_pja'] ?? item['nikPja'] ?? item['NikPja'] ?? '').toString().trim();
+              if (userNik.isNotEmpty && itemNik.isNotEmpty && itemNik != userNik && itemPjaNik != userNik) continue;
 
-                    final row = <String, dynamic>{
-                      'id': id,
-                      'sync_id': id,
-                      'code': item['code'] ?? 'INSP-$id',
-                      'category': widget.module.name,
-                      'title': item['jenisInspeksi'] ?? item['jenis_inspeksi'] ?? item['catatan'] ?? item['remark'] ?? 'Inspeksi K3',
-                      'date': item['tanggal']?.toString().split('T').first ?? item['date']?.toString().split('T').first ?? '',
-                      'time': item['waktu']?.toString() ?? item['time']?.toString() ?? '',
-                      'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
-                      'nik': itemNik.isNotEmpty ? itemNik : userNik,
-                      'area': item['area'] ?? '',
-                      'lokasi': item['lokasi'] ?? '',
-                      'location_detail': item['detilLokasi'] ?? item['detil_lokasi'] ?? item['location_detail'] ?? '',
-                      'area_name': item['area_name'] ?? item['area'] ?? '-',
-                      'location_name': item['location_name'] ?? item['lokasi'] ?? '-',
-                      'jenis_inspeksi': item['jenisInspeksi'] ?? item['jenis_inspeksi'] ?? 'Rutin',
-                      'pja': item['pja'] ?? '',
-                      'nik_pja': itemPjaNik,
-                      'departemen_pja': item['departemenPja'] ?? item['departemen_pja'] ?? '',
-                      'employee_id': (itemNik == userNik) ? profileId : 0,
-                      'pja_id': (itemPjaNik == userNik) ? profileId : 0,
-                      'catatan': item['catatan'] ?? item['remark'] ?? '',
-                      'image': (item['image'] ?? item['lampiran_json'] ?? item['lampiranJson'])?.toString(),
-                    };
-                    final existing = await _db.rawQuery('SELECT id FROM inspection_trans WHERE sync_id = $id OR id = $id LIMIT 1');
-                    if (existing.isEmpty) {
-                      await _db.insert('inspection_trans', row);
-                    } else {
-                      final localId = existing.first['id'] as int;
-                      await _db.update('inspection_trans', row, localId);
-                    }
-                  }
-                }
+              final row = <String, dynamic>{
+                'id': id,
+                'sync_id': id,
+                'code': item['code'] ?? 'INSP-$id',
+                'category': widget.module.name,
+                'title': item['jenisInspeksi'] ?? item['jenis_inspeksi'] ?? item['catatan'] ?? item['remark'] ?? 'Inspeksi K3',
+                'date': item['tanggal']?.toString().split('T').first ?? item['date']?.toString().split('T').first ?? '',
+                'time': item['waktu']?.toString() ?? item['time']?.toString() ?? '',
+                'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
+                'nik': itemNik.isNotEmpty ? itemNik : userNik,
+                'area': item['area'] ?? '',
+                'lokasi': item['lokasi'] ?? '',
+                'location_detail': item['detilLokasi'] ?? item['detil_lokasi'] ?? item['location_detail'] ?? '',
+                'area_name': item['area_name'] ?? item['area'] ?? '-',
+                'location_name': item['location_name'] ?? item['lokasi'] ?? '-',
+                'jenis_inspeksi': item['jenisInspeksi'] ?? item['jenis_inspeksi'] ?? 'Rutin',
+                'pja': item['pja'] ?? '',
+                'nik_pja': itemPjaNik,
+                'departemen_pja': item['departemenPja'] ?? item['departemen_pja'] ?? '',
+                'employee_id': (itemNik == userNik) ? profileId : 0,
+                'pja_id': (itemPjaNik == userNik) ? profileId : 0,
+                'catatan': item['catatan'] ?? item['remark'] ?? '',
+                'image': (item['image'] ?? item['lampiran_json'] ?? item['lampiranJson'])?.toString(),
+              };
+              if (existingCols.isNotEmpty) {
+                row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.insert('inspection_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
-          });
-        } catch (_) {}
-      } else if (widget.history == History.summary && widget.module == Module.safety) {
-        try {
-          final tranRes = await _api.getTran('safety?nik=$userNik&limit=2500');
-          await tranRes.fold((_) async {}, (res) async {
-            if (res['data'] is List) {
-              for (var raw in (res['data'] as List)) {
-                if (raw is Map) {
-                  final item = Map<String, dynamic>.from(raw);
-                  final id = item['id'];
-                  if (id is int) {
-                    final itemNik = (item['nik'] ?? '').toString().trim();
-                    if (userNik.isNotEmpty && itemNik.isNotEmpty && itemNik != userNik) continue;
+            await batch.commit(noResult: true);
+          }
+        });
+      } catch (_) {}
+    } else if (widget.history == History.summary && widget.module == Module.safety) {
+      try {
+        final tranRes = await _api.getTran('safety?nik=$userNik&limit=100');
+        await tranRes.fold((_) async {}, (res) async {
+          if (res['data'] is List && (res['data'] as List).isNotEmpty) {
+            final existingCols = await DatabaseService.instance.getTableColumns('safety_trans');
+            final batch = sqldb.batch();
+            for (var raw in (res['data'] as List)) {
+              if (raw is! Map) continue;
+              final item = Map<String, dynamic>.from(raw);
+              final id = item['id'];
+              if (id is! int) continue;
+              final itemNik = (item['nik'] ?? '').toString().trim();
+              if (userNik.isNotEmpty && itemNik.isNotEmpty && itemNik != userNik) continue;
 
-                    final row = <String, dynamic>{
-                      'id': id,
-                      'sync_id': id,
-                      'code': item['code'] ?? 'ST-$id',
-                      'judul': item['judul'] ?? item['title'] ?? 'Safety Talk',
-                      'title': item['judul'] ?? item['title'] ?? 'Safety Talk',
-                      'date': item['tanggal']?.toString().split('T').first ?? item['date']?.toString().split('T').first ?? '',
-                      'tanggal': item['tanggal']?.toString().split('T').first ?? item['date']?.toString().split('T').first ?? '',
-                      'time': item['waktu']?.toString() ?? item['time']?.toString() ?? '',
-                      'waktu': item['waktu']?.toString() ?? item['time']?.toString() ?? '',
-                      'area': item['area'] ?? '',
-                      'lokasi': item['lokasi'] ?? '',
-                      'detil_lokasi': item['detilLokasi'] ?? item['detil_lokasi'] ?? '',
-                      'area_name': item['area'] ?? '-',
-                      'location_name': item['lokasi'] ?? '-',
-                      'keterangan': item['keterangan'] ?? item['remark'] ?? '',
-                      'remark': item['keterangan'] ?? item['remark'] ?? '',
-                      'foto_diri': item['fotoDiri'] ?? item['foto_diri'],
-                      'foto_kegiatan': item['fotoKegiatan'] ?? item['foto_kegiatan'],
-                      'nik': item['nik'] ?? userNik,
-                      'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
-                      'status': 1,
-                      'employee_id': profileId,
-                      'created_at': item['createdAt'] ?? item['created_at'] ?? DateTime.now().toString(),
-                    };
-                    final existing = await _db.rawQuery('SELECT id FROM safety_trans WHERE sync_id = $id OR id = $id LIMIT 1');
-                    if (existing.isEmpty) {
-                      await _db.insert('safety_trans', row);
-                    } else {
-                      final localId = existing.first['id'] as int;
-                      await _db.update('safety_trans', row, localId);
-                    }
-                  }
-                }
+              final row = <String, dynamic>{
+                'id': id,
+                'sync_id': id,
+                'code': item['code'] ?? 'ST-$id',
+                'judul': item['judul'] ?? item['title'] ?? 'Safety Talk',
+                'title': item['judul'] ?? item['title'] ?? 'Safety Talk',
+                'date': item['tanggal']?.toString().split('T').first ?? item['date']?.toString().split('T').first ?? '',
+                'tanggal': item['tanggal']?.toString().split('T').first ?? item['date']?.toString().split('T').first ?? '',
+                'time': item['waktu']?.toString() ?? item['time']?.toString() ?? '',
+                'waktu': item['waktu']?.toString() ?? item['time']?.toString() ?? '',
+                'area': item['area'] ?? '',
+                'lokasi': item['lokasi'] ?? '',
+                'detil_lokasi': item['detilLokasi'] ?? item['detil_lokasi'] ?? '',
+                'area_name': item['area'] ?? '-',
+                'location_name': item['lokasi'] ?? '-',
+                'keterangan': item['keterangan'] ?? item['remark'] ?? '',
+                'remark': item['keterangan'] ?? item['remark'] ?? '',
+                'foto_diri': item['fotoDiri'] ?? item['foto_diri'],
+                'foto_kegiatan': item['fotoKegiatan'] ?? item['foto_kegiatan'],
+                'nik': item['nik'] ?? userNik,
+                'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
+                'status': 1,
+                'employee_id': profileId,
+                'created_at': item['createdAt'] ?? item['created_at'] ?? DateTime.now().toString(),
+              };
+              if (existingCols.isNotEmpty) {
+                row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.insert('safety_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
-          });
-        } catch (_) {}
-      } else if (widget.history == History.action || widget.history == History.monitoring) {
-        try {
-          final actionRes = await _api.getAction(widget.module.name);
-          await actionRes.fold((_) async {}, (response) async {
-            final list = response['data'];
-            if (list is List) {
-              for (var raw in list) {
-                if (raw is Map) {
-                  final item = Map<String, dynamic>.from(raw);
-                  final id = item['id'];
-                  if (id is int) {
-                    final row = <String, dynamic>{
-                      'id': id,
-                      'code': item['code'] ?? 'AP-$id',
-                      'title': item['title'] ?? item['detilTemuan'] ?? item['kategoriTemuan'] ?? 'Action',
-                      'location_detail': item['location_detail'] ?? item['detilLokasi'] ?? item['lokasi'] ?? '',
-                      'date': item['date'] ?? item['tanggal'] ?? '',
-                      'time': item['time'] ?? item['waktu'] ?? '',
-                      'remark': item['remark'] ?? item['detilTemuan'] ?? '',
-                      'image': item['image'] ?? item['fotoTemuan'],
-                      'status': item['status'] is int ? item['status'] : 0,
-                      'pja_id': (item['nik_pja'] == userNik || item['nikPja'] == userNik) ? profileId : (item['pja_id'] ?? 0),
-                      'pic_id': (item['nik_pic'] == userNik || item['nikPic'] == userNik) ? profileId : (item['pic_id'] ?? 0),
-                      'employee_id': (item['nik'] == userNik) ? profileId : (item['employee_id'] ?? 0),
-                      'nik': item['nik'] ?? userNik,
-                      'nik_pja': item['nik_pja'] ?? item['nikPja'] ?? '',
-                      'nik_pic': item['nik_pic'] ?? item['nikPic'] ?? '',
-                      'plan': item['plan'] ?? item['rencanaPerbaikan'],
-                      'plan_date': item['plan_date'] ?? item['tanggalRencanaPerbaikan'],
-                      'action': item['action'] ?? item['perbaikan'],
-                      'action_date': item['action_date'] ?? item['tanggalPerbaikan'],
-                      'action_image': item['action_image'] ?? item['fotoPerbaikan'],
-                      'table': widget.module.name,
-                      'category': widget.module.name,
-                      'created_at': item['created_at'] ?? DateTime.now().toString(),
-                      'updated_at': DateTime.now().toString(),
-                    };
-                    final existing = await _db.get('action_plans', id);
-                    if (existing == null) {
-                      await _db.insert('action_plans', row);
-                    } else {
-                      await _db.update('action_plans', row, id);
-                    }
-                  }
-                }
+            await batch.commit(noResult: true);
+          }
+        });
+      } catch (_) {}
+    } else if (widget.history == History.action || widget.history == History.monitoring) {
+      try {
+        final actionRes = await _api.getAction(widget.module.name);
+        await actionRes.fold((_) async {}, (response) async {
+          final list = response['data'];
+          if (list is List && list.isNotEmpty) {
+            final existingCols = await DatabaseService.instance.getTableColumns('action_plans');
+            final batch = sqldb.batch();
+            for (var raw in list) {
+              if (raw is! Map) continue;
+              final item = Map<String, dynamic>.from(raw);
+              final id = item['id'];
+              if (id is! int) continue;
+              final row = <String, dynamic>{
+                'id': id,
+                'code': item['code'] ?? 'AP-$id',
+                'title': item['title'] ?? item['detilTemuan'] ?? item['kategoriTemuan'] ?? 'Action',
+                'location_detail': item['location_detail'] ?? item['detilLokasi'] ?? item['lokasi'] ?? '',
+                'date': item['date'] ?? item['tanggal'] ?? '',
+                'time': item['time'] ?? item['waktu'] ?? '',
+                'remark': item['remark'] ?? item['detilTemuan'] ?? '',
+                'image': item['image'] ?? item['fotoTemuan'],
+                'status': item['status'] is int ? item['status'] : 0,
+                'pja_id': (item['nik_pja'] == userNik || item['nikPja'] == userNik) ? profileId : (item['pja_id'] ?? 0),
+                'pic_id': (item['nik_pic'] == userNik || item['nikPic'] == userNik) ? profileId : (item['pic_id'] ?? 0),
+                'employee_id': (item['nik'] == userNik) ? profileId : (item['employee_id'] ?? 0),
+                'nik': item['nik'] ?? userNik,
+                'nik_pja': item['nik_pja'] ?? item['nikPja'] ?? '',
+                'nik_pic': item['nik_pic'] ?? item['nikPic'] ?? '',
+                'plan': item['plan'] ?? item['rencanaPerbaikan'],
+                'plan_date': item['plan_date'] ?? item['tanggalRencanaPerbaikan'],
+                'action': item['action'] ?? item['perbaikan'],
+                'action_date': item['action_date'] ?? item['tanggalPerbaikan'],
+                'action_image': item['action_image'] ?? item['fotoPerbaikan'],
+                'table': widget.module.name,
+                'category': widget.module.name,
+                'created_at': item['created_at'] ?? DateTime.now().toString(),
+                'updated_at': DateTime.now().toString(),
+              };
+              if (existingCols.isNotEmpty) {
+                row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.insert('action_plans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
-          });
-        } catch (_) {}
-      }
+            await batch.commit(noResult: true);
+          }
+        });
+      } catch (_) {}
     }
-    _getData();
+
+    if (mounted) {
+      _getData();
+    }
   }
 
 

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../../services/api.dart';
 import '../../services/database.dart';
@@ -284,9 +285,12 @@ class _OptionPageState extends State<OptionPage> {
       // 3. Unduh riwayat transaksi (misal: hazard_trans) dari server dan simpan ke SQLite
       if (widget.module == Module.hazard) {
         try {
-          final tranRes = await _api.getTran(userNik.isNotEmpty ? 'hazard?nik=$userNik&limit=2500' : 'hazard?limit=2500');
+          final tranRes = await _api.getTran(userNik.isNotEmpty ? 'hazard?nik=$userNik&limit=100' : 'hazard?limit=100');
           final Map? res = tranRes.fold((l) => null, (r) => r);
           if (res != null && res['data'] is List) {
+            final sqldb = await _db.database;
+            final existingCols = await DatabaseService.instance.getTableColumns('hazard_trans');
+            final batch = sqldb.batch();
             for (var raw in (res['data'] as List)) {
               if (raw is Map) {
                 final item = Map<String, dynamic>.from(raw);
@@ -325,15 +329,14 @@ class _OptionPageState extends State<OptionPage> {
                         item['created_at'] ?? DateTime.now().toString(),
                   };
 
-                  final existing = await _db.get('hazard_trans', id);
-                  if (existing == null) {
-                    await _db.insert('hazard_trans', row);
-                  } else {
-                    await _db.update('hazard_trans', row, id);
+                  if (existingCols.isNotEmpty) {
+                    row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
                   }
+                  batch.insert('hazard_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
                 }
               }
             }
+            await batch.commit(noResult: true);
           }
         } catch (e) {
           debugPrint('[OptionPage] Error fetching hazard_trans: $e');
@@ -343,9 +346,12 @@ class _OptionPageState extends State<OptionPage> {
         try {
           final isSimama = widget.module == Module.simama;
           final epName = isSimama ? 'simama' : 'inspection';
-          final tranRes = await _api.getTran(userNik.isNotEmpty ? '$epName?nik=$userNik&limit=2500' : '$epName?limit=2500');
+          final tranRes = await _api.getTran(userNik.isNotEmpty ? '$epName?nik=$userNik&limit=100' : '$epName?limit=100');
           final Map? res = tranRes.fold((l) => null, (r) => r);
           if (res != null && res['data'] is List) {
+            final sqldb = await _db.database;
+            final existingCols = await DatabaseService.instance.getTableColumns('inspection_trans');
+            final batch = sqldb.batch();
             for (var raw in (res['data'] as List)) {
               if (raw is Map) {
                 final item = Map<String, dynamic>.from(raw);
@@ -393,24 +399,26 @@ class _OptionPageState extends State<OptionPage> {
                         item['createdAt'] ?? DateTime.now().toString(),
                   };
 
-                  final existing = await _db.get('inspection_trans', id);
-                  if (existing == null) {
-                    await _db.insert('inspection_trans', row);
-                  } else {
-                    await _db.update('inspection_trans', row, id);
+                  if (existingCols.isNotEmpty) {
+                    row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
                   }
+                  batch.insert('inspection_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
                 }
               }
             }
+            await batch.commit(noResult: true);
           }
         } catch (e) {
           debugPrint('[OptionPage] Error fetching inspection_trans: $e');
         }
       } else if (widget.module == Module.p5m) {
         try {
-          final tranRes = await _api.getTran(userNik.isNotEmpty ? 'p5m?nik=$userNik&limit=2500' : 'p5m?limit=2500');
+          final tranRes = await _api.getTran(userNik.isNotEmpty ? 'p5m?nik=$userNik&limit=100' : 'p5m?limit=100');
           final Map? res = tranRes.fold((l) => null, (r) => r);
           if (res != null && res['data'] is List) {
+            final sqldb = await _db.database;
+            final existingCols = await DatabaseService.instance.getTableColumns('p5m_trans');
+            final batch = sqldb.batch();
             for (var raw in (res['data'] as List)) {
               if (raw is Map) {
                 final item = Map<String, dynamic>.from(raw);
@@ -449,24 +457,19 @@ class _OptionPageState extends State<OptionPage> {
                         : null,
                     'sync_id': id,
                     'employee_id': profileId,
-                    'nik': item['nik'] ?? userNik,
-                    'nama': item['nama'] ?? _profile?.namaLengkap ?? '',
                     'created_at':
                         item['created_at'] ?? DateTime.now().toString(),
                   };
-                  final existing = await _db.rawQuery(
-                      'SELECT id FROM p5m_trans WHERE sync_id = $id OR id = $id LIMIT 1');
-                  if (existing.isEmpty) {
                     row['id'] = id;
-                    await _db.insert('p5m_trans', row);
-                  } else {
-                    final localId = existing.first['id'] as int;
-                    await _db.update('p5m_trans', row, localId);
+                    if (existingCols.isNotEmpty) {
+                      row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
+                    }
+                    batch.insert('p5m_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
                   }
                 }
               }
+              await batch.commit(noResult: true);
             }
-          }
         } catch (e) {
           debugPrint('[OptionPage] Error fetching p5m_trans: $e');
         }

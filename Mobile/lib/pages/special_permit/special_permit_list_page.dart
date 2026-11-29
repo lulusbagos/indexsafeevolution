@@ -16,7 +16,7 @@ class SpecialPermitListPage extends StatefulWidget {
 class _SpecialPermitListPageState extends State<SpecialPermitListPage> {
   final ApiService _api = ApiService();
 
-  bool _isLoading = true;
+  bool _isLoading = false;
   List<dynamic> _permits = [];
   String _selectedFilter = 'ALL'; // ALL, WAITING_INSPECTION, INSPECTED
   String _searchQuery = '';
@@ -25,24 +25,21 @@ class _SpecialPermitListPageState extends State<SpecialPermitListPage> {
   @override
   void initState() {
     super.initState();
-    _loadPermits();
-  }
-
-  Future<void> _loadPermits() async {
-    // 1. Load instantly from local cache
+    // 1. Instantly hydrate from local cache synchronously before first build
     final cached = PreferenceService.prefs?.getString('cached_special_permits');
-    if (cached != null && cached.isNotEmpty && _permits.isEmpty) {
+    if (cached != null && cached.isNotEmpty) {
       try {
         final list = (jsonDecode(cached) as List<dynamic>?) ?? [];
         _permits = list;
-        _isLoading = false;
       } catch (_) {}
-    } else {
-      if (_permits.isEmpty) {
-        setState(() => _isLoading = true);
-      }
     }
+    // 2. Refresh silently in background
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadPermits();
+    });
+  }
 
+  Future<void> _loadPermits() async {
     final res = await _api.getSpecialPermits(
       search: _searchQuery,
     );

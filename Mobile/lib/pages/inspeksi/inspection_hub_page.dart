@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../../models/inspection_hub_model.dart';
 import '../../services/api.dart';
@@ -72,56 +73,54 @@ class _InspectionHubPageState extends State<InspectionHubPage> {
       try {
         final isOnline = OfflineSyncService.instance.state.value.isOnline;
         if (isOnline) {
-          final res = await _api.getTran(userNik.isNotEmpty ? 'inspection?nik=$userNik&limit=2500' : 'inspection?limit=2500');
+          final res = await _api.getTran(userNik.isNotEmpty ? 'inspection?nik=$userNik&limit=100' : 'inspection?limit=100');
           await res.fold((_) async {}, (r) async {
             if (r['data'] is List && (r['data'] as List).isNotEmpty) {
+              final existingCols = await DatabaseService.instance.getTableColumns('inspection_trans');
+              final batch = db.batch();
               for (var raw in (r['data'] as List)) {
-                if (raw is Map) {
-                  final map = Map<String, dynamic>.from(raw);
-                  final sId = map['id'];
-                  if (sId is int) {
-                    final itemNik = (map['nik'] ?? '').toString().trim();
-                    final itemPjaNik = (map['nik_pja'] ?? '').toString().trim();
+                if (raw is! Map) continue;
+                final map = Map<String, dynamic>.from(raw);
+                final sId = map['id'];
+                if (sId is! int) continue;
+                final itemNik = (map['nik'] ?? '').toString().trim();
+                final itemPjaNik = (map['nik_pja'] ?? '').toString().trim();
 
-                    final itemNikVal = itemNik.isNotEmpty ? itemNik : userNik;
-                    final itemPjaVal = itemPjaNik;
-                    final row = <String, dynamic>{
-                      'id': sId,
-                      'sync_id': sId,
-                      'code': 'INSP-$sId',
-                      'category': 'inspection',
-                      'title': map['jenisInspeksi'] ?? map['jenis_inspeksi'] ?? map['catatan'] ?? map['remark'] ?? 'Inspeksi K3',
-                      'date': map['tanggal']?.toString().split('T').first ?? map['date']?.toString().split('T').first ?? '',
-                      'time': map['waktu']?.toString() ?? map['time']?.toString() ?? '',
-                      'nama': map['nama'] ?? _profile?.namaLengkap ?? '',
-                      'nik': itemNikVal,
-                      'area': map['area'] ?? '',
-                      'lokasi': map['lokasi'] ?? '',
-                      'location_detail': map['detilLokasi'] ?? map['detil_lokasi'] ?? map['location_detail'] ?? '',
-                      'jenis_inspeksi': map['jenisInspeksi'] ?? map['jenis_inspeksi'] ?? 'Rutin',
-                      'pja': map['pja'] ?? '',
-                      'nik_pja': itemPjaVal,
-                      'departemen_pja': map['departemenPja'] ?? map['departemen_pja'] ?? '',
-                      'employee_id': (itemNikVal == userNik) ? profileId : 0,
-                      'pja_id': (itemPjaVal == userNik) ? profileId : 0,
-                      'catatan': map['catatan'] ?? map['remark'] ?? '',
-                      'image': (map['image'] ?? map['lampiran_json'] ?? map['lampiranJson'])?.toString(),
-                      'q1_1': map['q1_1'] ?? 1, 'q1_2': map['q1_2'] ?? 1, 'q1_3': map['q1_3'] ?? 1,
-                      'q2_1': map['q2_1'] ?? 1, 'q2_2': map['q2_2'] ?? 1, 'q2_3': map['q2_3'] ?? 1,
-                      'q3_1': map['q3_1'] ?? 1, 'q3_2': map['q3_2'] ?? 1, 'q3_3': map['q3_3'] ?? 1,
-                      'q4_1': map['q4_1'] ?? 1, 'q4_2': map['q4_2'] ?? 1, 'q4_3': map['q4_3'] ?? 1,
-                      'q5_1': map['q5_1'] ?? 1, 'q5_2': map['q5_2'] ?? 1, 'q5_3': map['q5_3'] ?? 1,
-                    };
-                    final existing = await db.rawQuery('SELECT id FROM inspection_trans WHERE sync_id = $sId OR id = $sId LIMIT 1');
-                    if (existing.isEmpty) {
-                      await _db.insert('inspection_trans', row);
-                    } else {
-                      final lId = existing.first['id'] as int;
-                      await _db.update('inspection_trans', row, lId);
-                    }
-                  }
+                final itemNikVal = itemNik.isNotEmpty ? itemNik : userNik;
+                final itemPjaVal = itemPjaNik;
+                final row = <String, dynamic>{
+                  'id': sId,
+                  'sync_id': sId,
+                  'code': 'INSP-$sId',
+                  'category': 'inspection',
+                  'title': map['jenisInspeksi'] ?? map['jenis_inspeksi'] ?? map['catatan'] ?? map['remark'] ?? 'Inspeksi K3',
+                  'date': map['tanggal']?.toString().split('T').first ?? map['date']?.toString().split('T').first ?? '',
+                  'time': map['waktu']?.toString() ?? map['time']?.toString() ?? '',
+                  'nama': map['nama'] ?? _profile?.namaLengkap ?? '',
+                  'nik': itemNikVal,
+                  'area': map['area'] ?? '',
+                  'lokasi': map['lokasi'] ?? '',
+                  'location_detail': map['detilLokasi'] ?? map['detil_lokasi'] ?? map['location_detail'] ?? '',
+                  'jenis_inspeksi': map['jenisInspeksi'] ?? map['jenis_inspeksi'] ?? 'Rutin',
+                  'pja': map['pja'] ?? '',
+                  'nik_pja': itemPjaVal,
+                  'departemen_pja': map['departemenPja'] ?? map['departemen_pja'] ?? '',
+                  'employee_id': (itemNikVal == userNik) ? profileId : 0,
+                  'pja_id': (itemPjaVal == userNik) ? profileId : 0,
+                  'catatan': map['catatan'] ?? map['remark'] ?? '',
+                  'image': (map['image'] ?? map['lampiran_json'] ?? map['lampiranJson'])?.toString(),
+                  'q1_1': map['q1_1'] ?? 1, 'q1_2': map['q1_2'] ?? 1, 'q1_3': map['q1_3'] ?? 1,
+                  'q2_1': map['q2_1'] ?? 1, 'q2_2': map['q2_2'] ?? 1, 'q2_3': map['q2_3'] ?? 1,
+                  'q3_1': map['q3_1'] ?? 1, 'q3_2': map['q3_2'] ?? 1, 'q3_3': map['q3_3'] ?? 1,
+                  'q4_1': map['q4_1'] ?? 1, 'q4_2': map['q4_2'] ?? 1, 'q4_3': map['q4_3'] ?? 1,
+                  'q5_1': map['q5_1'] ?? 1, 'q5_2': map['q5_2'] ?? 1, 'q5_3': map['q5_3'] ?? 1,
+                };
+                if (existingCols.isNotEmpty) {
+                  row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
                 }
+                batch.insert('inspection_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
               }
+              await batch.commit(noResult: true);
             }
           });
         }

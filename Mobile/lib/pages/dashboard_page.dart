@@ -385,7 +385,7 @@ Widget buildSafeMapWebView(WebViewController controller) {
     params = AndroidWebViewWidgetCreationParams
         .fromPlatformWebViewWidgetCreationParams(
       params,
-      displayWithHybridComposition: true,
+      displayWithHybridComposition: false,
     );
   }
 

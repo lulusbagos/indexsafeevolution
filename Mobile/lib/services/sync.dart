@@ -1190,3 +1190,375 @@ Future<bool> syncAllMasterData({
     return false;
   }
 }
+
+/// Unduh riwayat transaksi keselamatan pengguna di awal aplikasi
+/// agar seluruh menu (Fit to Work P5M, P2H, Hazard, Inspeksi, SiMaMa, Observation, Coaching, Safety Talk, Special Permit)
+/// langsung terbuka instan (smoot) tanpa blocking spinner dan 100% siap dalam mode offline.
+Future<bool> syncUserHistoricalData({
+  required DatabaseService db,
+  required ApiService api,
+  Function(String status, int percent)? onProgress,
+}) async {
+  try {
+    final con = await Connectivity().checkConnectivity();
+    final isOnline = con.contains(ConnectivityResult.wifi) ||
+        con.contains(ConnectivityResult.mobile) ||
+        con.contains(ConnectivityResult.ethernet) ||
+        con.contains(ConnectivityResult.vpn);
+    if (!isOnline) {
+      debugPrint('[syncUserHistoricalData] Perangkat offline, melewati sinkronisasi riwayat awal.');
+      return false;
+    }
+
+    final profile = PreferenceService.getProfile();
+    final myNik = (profile?.noNik ?? PreferenceService.getOfflineNik())?.trim() ?? '';
+    final profileId = profile?.id ?? 0;
+    if (myNik.isEmpty && profileId == 0) return false;
+
+    final sqldb = await db.database;
+
+    // 1. Hazard Trans
+    onProgress?.call('Sinkronisasi Laporan Hazard...', 12);
+    try {
+      final res = await api.getTran('hazard?nik=$myNik&limit=150');
+      await res.fold((_) async {}, (data) async {
+        if (data['data'] is List && (data['data'] as List).isNotEmpty) {
+          final existingCols = await DatabaseService.instance.getTableColumns('hazard_trans');
+          final batch = sqldb.batch();
+          for (var raw in (data['data'] as List)) {
+            if (raw is! Map) continue;
+            final item = Map<String, dynamic>.from(raw);
+            final id = item['id'];
+            if (id is! int) continue;
+            final row = <String, dynamic>{
+              'id': id,
+              'code': item['code'] ?? 'HZ-$id',
+              'title': item['title'] ?? item['remark'] ?? 'Laporan Bahaya',
+              'location_detail': item['location_detail'] ?? item['lokasi'] ?? '',
+              'date': item['date'] ?? '',
+              'time': item['time'] ?? '',
+              'remark': item['remark'] ?? '',
+              'image': item['image'] ?? item['foto_temuan'],
+              'status': item['status'] is int ? item['status'] : 0,
+              'repair': item['repair'] is int ? item['repair'] : 0,
+              'repair_remark': item['repair_remark'] ?? item['perbaikan'],
+              'repair_image': item['repair_image'] ?? item['foto_perbaikan'],
+              'pja_id': (item['nik_pja'] == myNik) ? profileId : (item['pja_id'] ?? 0),
+              'employee_id': (item['nik'] == myNik) ? profileId : (item['employee_id'] ?? profileId),
+              'nik': item['nik'] ?? myNik,
+              'nama': item['nama'] ?? profile?.namaLengkap ?? '',
+              'nik_pja': item['nik_pja'] ?? '',
+              'pja': item['pja'] ?? '',
+              'area': item['area'] ?? '',
+              'lokasi': item['lokasi'] ?? '',
+              'area_name': item['area_name'] ?? item['area'] ?? '-',
+              'location_name': item['location_name'] ?? item['lokasi'] ?? '-',
+              'kategori_bahaya': item['kategori_bahaya'] ?? '',
+              'jenis_bahaya': item['jenis_bahaya'] ?? '',
+              'tingkat_resiko': item['tingkat_resiko'] ?? '',
+              'sync_id': id,
+              'created_at': item['created_at'] ?? DateTime.now().toString(),
+            };
+            if (existingCols.isNotEmpty) {
+              row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
+            }
+            batch.insert('hazard_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          await batch.commit(noResult: true);
+        }
+      });
+    } catch (e) {
+      debugPrint('[syncUserHistoricalData] Hazard error: $e');
+    }
+
+    // 2. P5M Trans
+    onProgress?.call('Sinkronisasi Fit to Work & P5M...', 25);
+    try {
+      final res = await api.getTran('p5m?nik=$myNik&limit=150');
+      await res.fold((_) async {}, (data) async {
+        if (data['data'] is List && (data['data'] as List).isNotEmpty) {
+          final existingCols = await DatabaseService.instance.getTableColumns('p5m_trans');
+          final batch = sqldb.batch();
+          for (var raw in (data['data'] as List)) {
+            if (raw is! Map) continue;
+            final item = Map<String, dynamic>.from(raw);
+            final id = item['id'];
+            if (id is! int) continue;
+            final row = <String, dynamic>{
+              'id': id,
+              'code': item['code'] ?? 'P5M-$id',
+              'sync_id': id,
+              'employee_id': profileId,
+              'nik': item['nik'] ?? myNik,
+              'nama': item['nama'] ?? profile?.namaLengkap ?? '',
+              'topik': item['topik'] ?? item['judul'] ?? 'P5M & Fit to Work',
+              'judul': item['judul'] ?? item['topik'] ?? 'P5M & Fit to Work',
+              'area': item['area'] ?? '',
+              'lokasi': item['lokasi'] ?? '',
+              'location_detail': item['detil_lokasi'] ?? item['location_detail'] ?? '',
+              'date': item['tanggal']?.toString().split('T').first ?? item['date']?.toString().split('T').first ?? '',
+              'time': item['waktu'] ?? item['time'] ?? '',
+              'created_at': item['created_at'] ?? DateTime.now().toString(),
+            };
+            if (existingCols.isNotEmpty) {
+              row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
+            }
+            batch.insert('p5m_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          await batch.commit(noResult: true);
+        }
+      });
+    } catch (e) {
+      debugPrint('[syncUserHistoricalData] P5M error: $e');
+    }
+
+    // 3. P2H Trans
+    onProgress?.call('Sinkronisasi Pemeriksaan Harian Unit P2H...', 38);
+    try {
+      final res = await api.getTran('p2h?nik=$myNik&limit=150');
+      await res.fold((_) async {}, (data) async {
+        if (data['data'] is List && (data['data'] as List).isNotEmpty) {
+          final existingCols = await DatabaseService.instance.getTableColumns('p2h_trans');
+          final batch = sqldb.batch();
+          for (var raw in (data['data'] as List)) {
+            if (raw is! Map) continue;
+            final item = Map<String, dynamic>.from(raw);
+            final id = item['id'];
+            if (id is! int) continue;
+            final row = <String, dynamic>{
+              'id': id,
+              'code': item['code'] ?? 'P2H-$id',
+              'title': 'P2H Unit ${item['noLambung'] ?? item['no_lambung'] ?? ''}',
+              'date': item['tanggal'] ?? item['date'] ?? '',
+              'time': item['waktu'] ?? item['time'] ?? '',
+              'no_lambung': item['noLambung'] ?? item['no_lambung'] ?? '',
+              'jenis_kendaraan': item['jenisKendaraan'] ?? item['jenis_kendaraan'] ?? '',
+              'merek': item['merek'] ?? '',
+              'km': item['kilometer'] ?? item['km'] ?? 0,
+              'simper_kimper': item['simperKimper'] ?? item['simper_kimper'] ?? 'YA',
+              'simper': (item['simperKimper'] == 'YA' || item['simper_kimper'] == 'YA') ? 1 : 0,
+              'image': item['fotoSpeedometer'] ?? item['image'],
+              'foto_speedometer': item['fotoSpeedometer'] ?? item['foto_speedometer'] ?? item['image'],
+              'gol_a_json': item['golA'] ?? item['gol_a_json'],
+              'gol_b_json': item['golB'] ?? item['gol_b_json'],
+              'gol_c_json': item['golC'] ?? item['gol_c_json'],
+              'sync_id': id,
+              'employee_id': profileId,
+              'nik': item['nik'] ?? myNik,
+              'nama': item['nama'] ?? profile?.namaLengkap ?? '',
+              'created_at': item['createdAt'] ?? item['created_at'] ?? DateTime.now().toString(),
+            };
+            if (existingCols.isNotEmpty) {
+              row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
+            }
+            batch.insert('p2h_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          await batch.commit(noResult: true);
+        }
+      });
+    } catch (e) {
+      debugPrint('[syncUserHistoricalData] P2H error: $e');
+    }
+
+    // 4. Observation Trans
+    onProgress?.call('Sinkronisasi Observasi Lapangan...', 50);
+    try {
+      final res = await api.getTran('observation?nik=$myNik&limit=150');
+      await res.fold((_) async {}, (data) async {
+        if (data['data'] is List && (data['data'] as List).isNotEmpty) {
+          final existingCols = await DatabaseService.instance.getTableColumns('observation_trans');
+          final batch = sqldb.batch();
+          for (var raw in (data['data'] as List)) {
+            if (raw is! Map) continue;
+            final item = Map<String, dynamic>.from(raw);
+            final id = item['id'];
+            if (id is! int) continue;
+            final row = <String, dynamic>{
+              'id': id,
+              'code': 'OBS-$id',
+              'title': item['kegiatanYangDiamati'] ?? item['title'] ?? item['activity'] ?? 'Observasi Lapangan',
+              'date': item['date']?.toString().split('T').first ?? item['tanggal']?.toString().split('T').first ?? '',
+              'time': item['time'] ?? item['waktu'] ?? '',
+              'area': item['area'] ?? '',
+              'lokasi': item['lokasi'] ?? '',
+              'location_detail': item['detilLokasi'] ?? item['location_detail'] ?? item['detil_lokasi'] ?? '',
+              'area_name': item['area'] ?? '-',
+              'location_name': item['lokasi'] ?? '-',
+              'employee_id': profileId,
+              'nik': item['nik'] ?? myNik,
+              'nama': item['nama'] ?? profile?.namaLengkap ?? '',
+              'sync_id': id,
+              'created_at': item['createdAt'] ?? item['created_at'] ?? DateTime.now().toString(),
+            };
+            if (existingCols.isNotEmpty) {
+              row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
+            }
+            batch.insert('observation_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          await batch.commit(noResult: true);
+        }
+      });
+    } catch (e) {
+      debugPrint('[syncUserHistoricalData] Observation error: $e');
+    }
+
+    // 5. Inspection Trans
+    onProgress?.call('Sinkronisasi Riwayat Inspeksi Tambang...', 62);
+    try {
+      final res = await api.getTran('inspection?nik=$myNik&limit=150');
+      await res.fold((_) async {}, (data) async {
+        if (data['data'] is List && (data['data'] as List).isNotEmpty) {
+          final existingCols = await DatabaseService.instance.getTableColumns('inspection_trans');
+          final batch = sqldb.batch();
+          for (var raw in (data['data'] as List)) {
+            if (raw is! Map) continue;
+            final map = Map<String, dynamic>.from(raw);
+            final sId = map['id'];
+            if (sId is! int) continue;
+            final itemNik = (map['nik'] ?? '').toString().trim();
+            final itemPjaNik = (map['nik_pja'] ?? '').toString().trim();
+            final row = <String, dynamic>{
+              'id': sId,
+              'sync_id': sId,
+              'code': 'INSP-$sId',
+              'category': 'inspection',
+              'title': map['jenisInspeksi'] ?? map['jenis_inspeksi'] ?? map['catatan'] ?? map['remark'] ?? 'Inspeksi K3',
+              'date': map['tanggal']?.toString().split('T').first ?? map['date']?.toString().split('T').first ?? '',
+              'time': map['waktu']?.toString() ?? map['time']?.toString() ?? '',
+              'nama': map['nama'] ?? profile?.namaLengkap ?? '',
+              'nik': itemNik.isNotEmpty ? itemNik : myNik,
+              'area': map['area'] ?? '',
+              'lokasi': map['lokasi'] ?? '',
+              'location_detail': map['detilLokasi'] ?? map['detil_lokasi'] ?? map['location_detail'] ?? '',
+              'jenis_inspeksi': map['jenisInspeksi'] ?? map['jenis_inspeksi'] ?? 'Rutin',
+              'pja': map['pja'] ?? '',
+              'nik_pja': itemPjaNik,
+              'employee_id': (itemNik == myNik) ? profileId : 0,
+              'pja_id': (itemPjaNik == myNik) ? profileId : 0,
+              'catatan': map['catatan'] ?? map['remark'] ?? '',
+              'image': (map['image'] ?? map['lampiran_json'] ?? map['lampiranJson'])?.toString(),
+            };
+            if (existingCols.isNotEmpty) {
+              row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
+            }
+            batch.insert('inspection_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          await batch.commit(noResult: true);
+        }
+      });
+    } catch (e) {
+      debugPrint('[syncUserHistoricalData] Inspection error: $e');
+    }
+
+    // 6. Coaching & Safety Talk Trans
+    onProgress?.call('Sinkronisasi Coaching & Safety Talk...', 75);
+    try {
+      final res = await api.getTran('coaching?nik=$myNik&limit=100');
+      await res.fold((_) async {}, (data) async {
+        if (data['data'] is List && (data['data'] as List).isNotEmpty) {
+          final existingCols = await DatabaseService.instance.getTableColumns('coaching_trans');
+          final batch = sqldb.batch();
+          for (var raw in (data['data'] as List)) {
+            if (raw is! Map) continue;
+            final map = Map<String, dynamic>.from(raw);
+            final sId = map['id'];
+            if (sId is! int) continue;
+            final row = <String, dynamic>{
+              'id': sId,
+              'sync_id': sId,
+              'code': map['code'] ?? 'COACH-$sId',
+              'tema': map['tema'] ?? map['title'] ?? 'Safety Coaching',
+              'title': map['tema'] ?? map['title'] ?? 'Safety Coaching',
+              'area': map['area'] ?? map['area_name'] ?? '',
+              'lokasi': map['lokasi'] ?? map['location_name'] ?? '',
+              'location_detail': map['detil_lokasi'] ?? map['location_detail'] ?? '',
+              'date': map['date'] ?? map['tanggal'] ?? '',
+              'time': map['time'] ?? map['waktu'] ?? '',
+              'nik': map['nik'] ?? myNik,
+              'nama': map['nama'] ?? profile?.namaLengkap ?? '',
+              'employee_id': profileId,
+            };
+            if (existingCols.isNotEmpty) {
+              row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
+            }
+            batch.insert('coaching_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          await batch.commit(noResult: true);
+        }
+      });
+    } catch (_) {}
+
+    try {
+      final res = await api.getTran('safety?nik=$myNik&limit=100');
+      await res.fold((_) async {}, (data) async {
+        if (data['data'] is List && (data['data'] as List).isNotEmpty) {
+          final existingCols = await DatabaseService.instance.getTableColumns('safety_trans');
+          final batch = sqldb.batch();
+          for (var raw in (data['data'] as List)) {
+            if (raw is! Map) continue;
+            final map = Map<String, dynamic>.from(raw);
+            final sId = map['id'];
+            if (sId is! int) continue;
+            final row = <String, dynamic>{
+              'id': sId,
+              'sync_id': sId,
+              'code': map['code'] ?? 'ST-$sId',
+              'judul': map['judul'] ?? map['title'] ?? 'Safety Talk',
+              'title': map['judul'] ?? map['title'] ?? 'Safety Talk',
+              'area': map['area'] ?? map['lokasi'] ?? '',
+              'lokasi': map['lokasi'] ?? map['area'] ?? '',
+              'detil_lokasi': map['detilLokasi'] ?? map['detil_lokasi'] ?? '',
+              'tanggal': map['tanggal']?.toString().split('T').first ?? map['date']?.toString().split('T').first ?? '',
+              'date': map['tanggal']?.toString().split('T').first ?? map['date']?.toString().split('T').first ?? '',
+              'waktu': map['waktu']?.toString() ?? map['time']?.toString() ?? '',
+              'time': map['waktu']?.toString() ?? map['time']?.toString() ?? '',
+              'nama': map['nama'] ?? profile?.namaLengkap ?? '',
+              'nik': map['nik'] ?? myNik,
+              'status': 1,
+              'employee_id': profileId,
+              'created_at': map['createdAt'] ?? map['created_at'] ?? DateTime.now().toString(),
+            };
+            if (existingCols.isNotEmpty) {
+              row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
+            }
+            batch.insert('safety_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          await batch.commit(noResult: true);
+        }
+      });
+    } catch (_) {}
+
+    // 7. Special Permit & Approval Center Pre-cache
+    onProgress?.call('Sinkronisasi Status Persetujuan & Izin Kerja...', 90);
+    try {
+      final spRes = await api.getSpecialPermits();
+      spRes.fold((_) {}, (data) {
+        try {
+          final list = (data['data'] as List<dynamic>?) ?? [];
+          PreferenceService.prefs?.setString('cached_special_permits', jsonEncode(list));
+        } catch (_) {}
+      });
+    } catch (_) {}
+
+    try {
+      await Future.wait([
+        api.checkApprovalCenterStatus(),
+        api.getPendingApprovals(),
+        api.getMySubmissions(),
+        api.getHazardHub().then((res) {
+          res.fold((_) {}, (data) {
+            if (data['summary'] is Map) {
+              PreferenceService.prefs?.setString('cached_hazard_summary', jsonEncode(data['summary']));
+            }
+          });
+        }),
+      ]);
+    } catch (_) {}
+
+    onProgress?.call('Data siap!', 100);
+    return true;
+  } catch (e) {
+    debugPrint('[syncUserHistoricalData] General error: $e');
+    return false;
+  }
+}
