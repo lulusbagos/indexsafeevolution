@@ -1004,17 +1004,18 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                 controller: _tabController,
                 indicator: BoxDecoration(
                   borderRadius: BorderRadius.circular(10),
-                  color: const Color(0xFF0F172A),
-                  boxShadow: [
+                  color: Colors.white,
+                  boxShadow: const [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
+                      color: Color(0x0E000000),
+                      blurRadius: 4,
+                      offset: Offset(0, 2),
                     ),
                   ],
                 ),
                 indicatorSize: TabBarIndicatorSize.tab,
-                labelColor: Colors.white,
+                dividerColor: Colors.transparent,
+                labelColor: const Color(0xFF0F172A),
                 unselectedLabelColor: const Color(0xFF64748B),
                 labelStyle:
                     const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
@@ -1261,20 +1262,16 @@ class _AchievementSapPageState extends State<AchievementSapPage>
               width: double.infinity,
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(22),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF0F172A).withValues(alpha: 0.35),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                    blurRadius: 14,
+                    offset: const Offset(0, 4),
                   ),
                 ],
-                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1295,8 +1292,7 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                                       .clamp(0.0, 1.0)
                                   : 1.0,
                               strokeWidth: 8,
-                              backgroundColor:
-                                  Colors.white.withValues(alpha: 0.12),
+                              backgroundColor: const Color(0xFFE2E8F0),
                               valueColor:
                                   AlwaysStoppedAnimation<Color>(statusColor),
                             ),
@@ -1309,7 +1305,7 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                                 style: const TextStyle(
                                   fontSize: 19,
                                   fontWeight: FontWeight.w900,
-                                  color: Colors.white,
+                                  color: Color(0xFF0F172A),
                                   letterSpacing: -0.5,
                                 ),
                               ),
@@ -1318,7 +1314,7 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                                 style: TextStyle(
                                   fontSize: 7.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF94A3B8),
+                                  color: Color(0xFF64748B),
                                   letterSpacing: 0.8,
                                 ),
                               ),
@@ -1335,10 +1331,14 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 3.5),
                               decoration: BoxDecoration(
-                                color: statusColor.withValues(alpha: 0.22),
+                                color: isCompliant
+                                    ? const Color(0xFFECFDF5)
+                                    : const Color(0xFFFFFBEB),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                    color: statusColor.withValues(alpha: 0.45)),
+                                    color: isCompliant
+                                        ? const Color(0xFFA7F3D0)
+                                        : const Color(0xFFFDE68A)),
                               ),
                               child: Text(
                                 isCompliant
@@ -1347,7 +1347,9 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
-                                  color: statusColor,
+                                  color: isCompliant
+                                      ? const Color(0xFF059669)
+                                      : const Color(0xFFD97706),
                                   letterSpacing: 0.4,
                                 ),
                               ),
@@ -1358,7 +1360,7 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.white,
+                                color: Color(0xFF0F172A),
                               ),
                             ),
                             const SizedBox(height: 3),
@@ -1367,7 +1369,7 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w500,
-                                color: Color(0xFF94A3B8),
+                                color: Color(0xFF64748B),
                               ),
                             ),
                           ],
@@ -1386,7 +1388,7 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                           ? (totalActualCapped / totalTarget).clamp(0.0, 1.0)
                           : 1.0,
                       minHeight: 7,
-                      backgroundColor: Colors.white.withValues(alpha: 0.1),
+                      backgroundColor: const Color(0xFFE2E8F0),
                       valueColor: AlwaysStoppedAnimation<Color>(statusColor),
                     ),
                   ),
@@ -1401,7 +1403,7 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                           label: 'Total Target',
                           value: '$totalTarget',
                           unit: 'SAP',
-                          color: const Color(0xFF38BDF8),
+                          color: const Color(0xFF0284C7),
                           icon: Icons.flag_rounded,
                         ),
                       ),
@@ -1411,7 +1413,7 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                           label: 'Realisasi',
                           value: '$totalActualCapped',
                           unit: 'SAP',
-                          color: const Color(0xFF34D399),
+                          color: const Color(0xFF059669),
                           icon: Icons.check_circle_outline_rounded,
                         ),
                       ),
@@ -1422,8 +1424,8 @@ class _AchievementSapPageState extends State<AchievementSapPage>
                           value: '$sisaTarget',
                           unit: 'SAP',
                           color: sisaTarget == 0
-                              ? const Color(0xFF34D399)
-                              : const Color(0xFFFBBF24),
+                              ? const Color(0xFF059669)
+                              : const Color(0xFFD97706),
                           icon: Icons.hourglass_bottom_rounded,
                         ),
                       ),
@@ -2931,9 +2933,9 @@ class _AchievementSapPageState extends State<AchievementSapPage>
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -2947,7 +2949,7 @@ class _AchievementSapPageState extends State<AchievementSapPage>
             style: const TextStyle(
               fontSize: 9.5,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF94A3B8),
+              color: Color(0xFF64748B),
             ),
           ),
           const SizedBox(height: 2),
