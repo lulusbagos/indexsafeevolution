@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/preference.dart';
+import 'imora_early_warning_page.dart';
 
 class MiningHubPage extends StatefulWidget {
   const MiningHubPage({super.key});
@@ -1207,6 +1208,17 @@ class _MiningHubPageState extends State<MiningHubPage> {
     if (_matchesTab(5)) {
       final items = [
         MiningMenuItem(
+          title: 'IMORA - Early Warning',
+          categoryLabel: 'PIT TO PORT • 5. ENVIRO',
+          icon: Icons.radar_rounded,
+          gradientStart: const Color(0xFF0284C7),
+          gradientEnd: const Color(0xFF0D9488),
+          badge: 'LIVE',
+          description:
+              'Sistem peringatan dini cuaca, telemetri curah hujan (mm/jam), probabilitas presipitasi & radar pantau 19 stasiun operasional PT Indexim Coalindo.',
+          iotFeatures: ['19 Stasiun Pantau Tambang', 'Radar Curah Hujan Real-time', 'Early Warning Alert System'],
+        ),
+        MiningMenuItem(
           title: 'Settling Pond',
           categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.waves_rounded,
@@ -1261,23 +1273,18 @@ class _MiningHubPageState extends State<MiningHubPage> {
               'Monitoring progres penatagunaan lahan bekas tambang, penyebaran tanah pucuk (topsoil), dan persemaian bibit nursery.',
           iotFeatures: ['Drone Multispectral NDVI', 'Topsoil Layer Profiler', 'Seedling Survival Counter'],
         ),
-        MiningMenuItem(
-          title: 'Rainfall & AWS Weather',
-          categoryLabel: 'PIT TO PORT • 5. ENVIRO',
-          icon: Icons.cloud_queue_rounded,
-          gradientStart: const Color(0xFF475569),
-          gradientEnd: const Color(0xFF64748B),
-          badge: 'SOON',
-          description:
-              'Stasiun cuaca telemetri curah hujan (AWS), perhitungan debit limpasan air hujan, dan kapasitas saluran diversi keliling pit.',
-          iotFeatures: ['Tipping Bucket Rain Gauge', 'Catchment Basin Modeler', 'Drainage Channel Sensor'],
-        ),
       ];
       final filtered = _filterItems(items);
       if (filtered.isNotEmpty) {
+        // Feature Banner for IMORA Early Warning
+        if (_searchQuery.isEmpty || 'imora early warning cuaca hujan'.contains(_searchQuery.toLowerCase())) {
+          sections.add(_buildImoraFeaturedBanner());
+          sections.add(const SizedBox(height: 14));
+        }
+
         sections.add(_buildGoPaySectionCard(
           title: '5. Enviro (Lingkungan, Kualitas Air & Reklamasi)',
-          subtitle: 'Kolam sedimen, pompa dewatering, sensor SPARING KLHK & reklamasi nursery',
+          subtitle: 'Kolam sedimen, pompa dewatering, sensor SPARING KLHK & telemetri IMORA',
           imageAsset: 'assets/images/xmine-enviro.png',
           icon: Icons.forest_rounded,
           accentColor: const Color(0xFF059669),
@@ -1422,16 +1429,24 @@ class _MiningHubPageState extends State<MiningHubPage> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7),
+                    color: items.any((it) => it.badge == 'LIVE')
+                        ? const Color(0xFFDCFCE7)
+                        : const Color(0xFFFEF3C7),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
+                    border: Border.all(
+                      color: items.any((it) => it.badge == 'LIVE')
+                          ? const Color(0xFF86EFAC)
+                          : const Color(0xFFFDE68A),
+                    ),
                   ),
-                  child: const Text(
-                    'COMING SOON',
+                  child: Text(
+                    items.any((it) => it.badge == 'LIVE') ? '1 MODUL LIVE' : 'COMING SOON',
                     style: TextStyle(
                       fontSize: 8.5,
                       fontWeight: FontWeight.w900,
-                      color: Color(0xFFB45309),
+                      color: items.any((it) => it.badge == 'LIVE')
+                          ? const Color(0xFF15803D)
+                          : const Color(0xFFB45309),
                       letterSpacing: 0.5,
                     ),
                   ),
@@ -1463,10 +1478,158 @@ class _MiningHubPageState extends State<MiningHubPage> {
     );
   }
 
+  // Feature Banner for IMORA
+  Widget _buildImoraFeaturedBanner() {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0C4A6E), Color(0xFF0369A1), Color(0xFF0D9488)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0284C7).withValues(alpha: 0.35),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const ImoraEarlyWarningPage()),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                  ),
+                  child: const Center(
+                    child: Icon(Icons.radar_rounded, color: Colors.white, size: 28),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF10B981),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.circle, color: Colors.white, size: 6),
+                                SizedBox(width: 4),
+                                Text(
+                                  'MODUL LIVE',
+                                  style: TextStyle(
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.white,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            '19 STASIUN PANTAU',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFBAE6FD),
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      const Text(
+                        'IMORA - Early Warning System',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Telemetri curah hujan (mm/jam) & radar cuaca operasional.',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFFE0F2FE),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.15),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: const Center(
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      color: Color(0xFF0369A1),
+                      size: 18,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // Cool GoPay Style Icon Tile with Rounded Squircle, Gradient & SOON Badge
   Widget _buildGoPayItemTile(MiningMenuItem item) {
+    final isLive = item.badge == 'LIVE';
     return InkWell(
-      onTap: () => _showComingSoonModal(item),
+      onTap: () {
+        if (item.title.toLowerCase().contains('imora')) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const ImoraEarlyWarningPage()),
+          );
+        } else {
+          _showComingSoonModal(item);
+        }
+      },
       borderRadius: BorderRadius.circular(14),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.start,
@@ -1488,8 +1651,8 @@ class _MiningHubPageState extends State<MiningHubPage> {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: item.gradientStart.withValues(alpha: 0.28),
-                      blurRadius: 8,
+                      color: item.gradientStart.withValues(alpha: isLive ? 0.38 : 0.28),
+                      blurRadius: isLive ? 10 : 8,
                       offset: const Offset(0, 3),
                     ),
                   ],
@@ -1503,7 +1666,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
                 ),
               ),
 
-              // SOON badge
+              // SOON / LIVE badge
               Positioned(
                 bottom: -4,
                 left: 0,
@@ -1512,7 +1675,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFD97706),
+                      color: isLive ? const Color(0xFF059669) : const Color(0xFFD97706),
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(color: Colors.white, width: 1),
                       boxShadow: const [
@@ -1545,10 +1708,10 @@ class _MiningHubPageState extends State<MiningHubPage> {
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF1E293B),
+              fontWeight: isLive ? FontWeight.w800 : FontWeight.w600,
+              color: isLive ? const Color(0xFF0F172A) : const Color(0xFF1E293B),
               height: 1.22,
             ),
           ),

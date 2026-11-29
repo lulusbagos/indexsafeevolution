@@ -37,6 +37,8 @@ import '../pages/safetytalk/safetytalk_page.dart';
 import '../pages/sap_report_page.dart';
 import '../pages/simama/simama_form_page.dart';
 import '../pages/simama/simama_page.dart';
+import '../pages/mining/imora_early_warning_page.dart';
+import '../pages/mining/mining_hub_page.dart';
 import 'enums.dart';
 
 void routePage(BuildContext ctx, String route, {String? title}) {
@@ -509,6 +511,22 @@ void routePage(BuildContext ctx, String route, {String? title}) {
       ctx,
       MaterialPageRoute(
         builder: (context) => const SpecialPermitListPage(),
+      ),
+    );
+  }
+  if (route == '/imora' || route == '/early_warning') {
+    Navigator.push(
+      ctx,
+      MaterialPageRoute(
+        builder: (context) => const ImoraEarlyWarningPage(),
+      ),
+    );
+  }
+  if (route == '/xmine' || route == '/mining_hub') {
+    Navigator.push(
+      ctx,
+      MaterialPageRoute(
+        builder: (context) => const MiningHubPage(),
       ),
     );
   }
