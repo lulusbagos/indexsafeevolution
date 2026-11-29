@@ -749,8 +749,8 @@ class _FullscreenHazardMapPageState extends State<_FullscreenHazardMapPage>
 
       _posSub = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 8,
+          accuracy: LocationAccuracy.medium, // Hemat baterai & menjaga suhu HP tetap dingin
+          distanceFilter: 15, // Update hanya saat berpindah minimal 15 meter
         ),
       ).listen(
         (pos) {

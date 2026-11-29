@@ -115,9 +115,10 @@ class SecurityCheckService {
       if (pos != null) {
         return pos.isMocked;
       }
+      // Prioritaskan cached location agar tidak memicu pemanasan chip GPS
       final lastPos = await Geolocator.getLastKnownPosition();
-      if (lastPos != null && lastPos.isMocked) {
-        return true;
+      if (lastPos != null) {
+        return lastPos.isMocked;
       }
       final currentPos = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.low,

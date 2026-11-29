@@ -153,9 +153,27 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted && !SecurityCheckService.isDialogOpen) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      // Hentikan timer polling saat app diminimize agar hemat baterai dan HP tetap dingin
+      _securityCheckTimer?.cancel();
+      _securityCheckTimer = null;
+    } else if (state == AppLifecycleState.resumed && mounted && !SecurityCheckService.isDialogOpen) {
+      // Periksa keamanan saat user kembali ke app, lalu mulai kembali timer hemat daya
       SecurityCheckService.checkAndShowIfViolation(context);
+      _startSecurityWatcherTimer();
     }
+  }
+
+  void _startSecurityWatcherTimer() {
+    _securityCheckTimer?.cancel();
+    // Polling hemat daya setiap 60 detik (efisien, tidak memicu overheating GPS)
+    _securityCheckTimer = Timer.periodic(const Duration(seconds: 60), (_) async {
+      if (!mounted || SecurityCheckService.isDialogOpen) return;
+      final status = await SecurityCheckService.instance.runFullAudit();
+      if (status.hasViolation && mounted) {
+        SecurityCheckService.checkAndShowIfViolation(context);
+      }
+    });
   }
 
   void _initSecurityWatcher() {
@@ -176,14 +194,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
       });
     } catch (_) {}
 
-    // 3. Polling berkala setiap 5 detik untuk mendeteksi Fake GPS atau VPN yang aktif di background
-    _securityCheckTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
-      if (!mounted || SecurityCheckService.isDialogOpen) return;
-      final status = await SecurityCheckService.instance.runFullAudit();
-      if (status.hasViolation && mounted) {
-        SecurityCheckService.checkAndShowIfViolation(context);
-      }
-    });
+    // 3. Mulai timer berkala hemat daya (setiap 60 detik)
+    _startSecurityWatcherTimer();
   }
 
   void _onProfilePhotoChanged() {
