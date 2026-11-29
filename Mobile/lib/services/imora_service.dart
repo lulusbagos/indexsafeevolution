@@ -9,6 +9,16 @@ class ImoraPoint {
   final double longitude;
   final bool isOffice;
 
+  String get areaType {
+    final n = name.toUpperCase();
+    if (n.contains('IPD') || n.contains('IN-PIT')) return 'In-Pit Dump';
+    if (n.contains('WD') || n.contains('DISPOSAL')) return 'Disposal';
+    if (n.contains('OFFICE')) return 'Office';
+    return 'Pit';
+  }
+
+  String get description => '$areaType • PT Indexim Coalindo';
+
   ImoraPoint({
     required this.name,
     required this.latitude,
@@ -36,6 +46,7 @@ class ImoraHourlyData {
   final double windGusts; // km/h
   final int weatherCode;
   final String weatherDesc;
+  String get weatherDescription => weatherDesc;
   final IconData weatherIcon;
   final Color weatherColor;
 
@@ -415,8 +426,11 @@ class ImoraService {
           'time': time,
           'hourStr': '${time.hour.toString().padLeft(2, '0')}:00',
           'maxRain': maxRain,
+          'precipitation': maxRain,
           'maxProb': maxProb,
+          'precipitation_probability': maxProb,
           'maxGust': maxGust,
+          'weather_code': dominantCode,
           'desc': wmo['desc'],
           'icon': wmo['icon'],
           'color': wmo['color'],

@@ -1211,8 +1211,9 @@ class _MiningHubPageState extends State<MiningHubPage> {
           title: 'IMORA - Early Warning',
           categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.radar_rounded,
-          gradientStart: const Color(0xFF0284C7),
-          gradientEnd: const Color(0xFF0D9488),
+          imageAsset: 'assets/images/imora-logo.png',
+          gradientStart: const Color(0xFF0B192C),
+          gradientEnd: const Color(0xFF1E3E62),
           badge: 'LIVE',
           description:
               'Sistem peringatan dini cuaca, telemetri curah hujan (mm/jam), probabilitas presipitasi & radar pantau 19 stasiun operasional PT Indexim Coalindo.',
@@ -1276,12 +1277,6 @@ class _MiningHubPageState extends State<MiningHubPage> {
       ];
       final filtered = _filterItems(items);
       if (filtered.isNotEmpty) {
-        // Feature Banner for IMORA Early Warning
-        if (_searchQuery.isEmpty || 'imora early warning cuaca hujan'.contains(_searchQuery.toLowerCase())) {
-          sections.add(_buildImoraFeaturedBanner());
-          sections.add(const SizedBox(height: 14));
-        }
-
         sections.add(_buildGoPaySectionCard(
           title: '5. Enviro (Lingkungan, Kualitas Air & Reklamasi)',
           subtitle: 'Kolam sedimen, pompa dewatering, sensor SPARING KLHK & telemetri IMORA',
@@ -1478,144 +1473,6 @@ class _MiningHubPageState extends State<MiningHubPage> {
     );
   }
 
-  // Feature Banner for IMORA
-  Widget _buildImoraFeaturedBanner() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0C4A6E), Color(0xFF0369A1), Color(0xFF0D9488)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0284C7).withValues(alpha: 0.35),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const ImoraEarlyWarningPage()),
-            );
-          },
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-                  ),
-                  child: const Center(
-                    child: Icon(Icons.radar_rounded, color: Colors.white, size: 28),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.circle, color: Colors.white, size: 6),
-                                SizedBox(width: 4),
-                                Text(
-                                  'MODUL LIVE',
-                                  style: TextStyle(
-                                    fontSize: 8.5,
-                                    fontWeight: FontWeight.w900,
-                                    color: Colors.white,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Text(
-                            '19 STASIUN PANTAU',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFFBAE6FD),
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 5),
-                      const Text(
-                        'IMORA - Early Warning System',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Telemetri curah hujan (mm/jam) & radar cuaca operasional.',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFFE0F2FE),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.15),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.arrow_forward_rounded,
-                      color: Color(0xFF0369A1),
-                      size: 18,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   // Cool GoPay Style Icon Tile with Rounded Squircle, Gradient & SOON Badge
   Widget _buildGoPayItemTile(MiningMenuItem item) {
     final isLive = item.badge == 'LIVE';
@@ -1658,11 +1515,19 @@ class _MiningHubPageState extends State<MiningHubPage> {
                   ],
                 ),
                 child: Center(
-                  child: Icon(
-                    item.icon,
-                    color: Colors.white,
-                    size: 26,
-                  ),
+                  child: item.imageAsset != null
+                      ? Padding(
+                          padding: const EdgeInsets.all(7),
+                          child: Image.asset(
+                            item.imageAsset!,
+                            fit: BoxFit.contain,
+                          ),
+                        )
+                      : Icon(
+                          item.icon,
+                          color: Colors.white,
+                          size: 26,
+                        ),
                 ),
               ),
 
@@ -1787,6 +1652,7 @@ class MiningMenuItem {
   final String title;
   final String categoryLabel;
   final IconData icon;
+  final String? imageAsset;
   final Color gradientStart;
   final Color gradientEnd;
   final String badge;
@@ -1797,6 +1663,7 @@ class MiningMenuItem {
     required this.title,
     required this.categoryLabel,
     required this.icon,
+    this.imageAsset,
     required this.gradientStart,
     required this.gradientEnd,
     required this.badge,
