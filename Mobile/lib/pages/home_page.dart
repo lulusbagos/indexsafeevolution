@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import '../services/birthday_service.dart';
 import '../services/database.dart';
 import '../services/security_check_service.dart';
 import '../services/preference.dart';
@@ -182,6 +183,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
       await Future.delayed(const Duration(milliseconds: 600));
       if (mounted) {
         SecurityCheckService.checkAndShowIfViolation(context);
+      }
+      // Pengecekan Ucapan Ulang Tahun Resmi PT INDEXIM COALINDO & Rekan Kerja
+      await Future.delayed(const Duration(milliseconds: 900));
+      if (mounted) {
+        BirthdayService.checkAndShowBirthdays(context);
       }
     });
 

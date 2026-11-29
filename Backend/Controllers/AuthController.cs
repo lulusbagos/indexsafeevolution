@@ -382,7 +382,8 @@ namespace Indexsafe.Api.Controllers
                     Jabatan = finalJabatan,
                     Foto = overridePwd?.ProfilePicture ?? karyawanAktif?.PathFoto,
                     Role = role,
-                    QrCode = await GetEmployeeQrCodeAsync(nrp)
+                    QrCode = await GetEmployeeQrCodeAsync(nrp),
+                    TglLahir = personalMaster?.TanggalLahir?.ToString("yyyy-MM-dd")
                 }
             };
 
@@ -724,6 +725,7 @@ namespace Indexsafe.Api.Controllers
                 Posisi = finalPosisi,
                 Jabatan = finalJabatan,
                 Foto = overridePwd?.ProfilePicture ?? karyawanAktif?.PathFoto,
+                TglLahir = personal?.TanggalLahir?.ToString("yyyy-MM-dd"),
                 Role = appUser?.Role ?? User.FindFirst(ClaimTypes.Role)?.Value ?? "Operator",
                 Email = personal?.EmailPribadi ?? (appUser != null ? "IC" + userNik : "-"),
                 Phone = personal?.Hp1 ?? "-",
@@ -1275,6 +1277,130 @@ namespace Indexsafe.Api.Controllers
             {
                 return StatusCode(500, new { success = false, message = "Gagal menyimpan token ke database: " + ex.Message });
             }
+        }
+
+        [HttpGet("birthdays/today")]
+        [HttpGet("auth/birthdays/today")]
+        [AllowAnonymous]
+        public async Task<IActionResult> GetTodayBirthdays(
+            [FromQuery] string? nik,
+            [FromQuery] string? simulated_date,
+            [FromQuery] bool test_personal = false,
+            [FromQuery] bool test_colleague = false)
+        {
+            var userNik = nik
+                ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                ?? Request.Headers["X-User-Nik"].FirstOrDefault()
+                ?? Request.Query["nik"].FirstOrDefault();
+
+            if (string.IsNullOrWhiteSpace(userNik))
+            {
+                userNik = "24051940986"; // NIK fallback default
+            }
+
+            var appUser = await _context.AppUsers.FindAsync(userNik);
+            var karyawan = await _context.Karyawans.FirstOrDefaultAsync(k => k.NoNik == userNik && k.StatusAktif);
+            var karyawanAktif = await _context.MitraKaryawanAktifs.FirstOrDefaultAsync(k => k.NoNik == userNik && k.StatusAktifEfektif);
+            var personal = (karyawan != null || karyawanAktif != null)
+                ? await _context.Personals.FirstOrDefaultAsync(p => p.IdPersonal == (karyawanAktif != null ? karyawanAktif.IdPersonal : karyawan!.IdPersonal))
+                : null;
+
+            int? companyId = karyawanAktif?.IdPerusahaan ?? karyawan?.IdPerusahaan;
+            int? deptId = karyawanAktif?.IdDepartemen ?? karyawan?.IdDepartemen;
+            string companyName = karyawanAktif?.NamaPerusahaan ?? "PT INDEXIM COALINDO";
+            string deptName = karyawanAktif?.NamaDepartemen ?? "SYSTEM INTEGRATIONS";
+            string myName = karyawanAktif?.NamaLengkap ?? personal?.NamaLengkap ?? appUser?.Nama ?? "Karyawan PT Indexim Coalindo";
+
+            DateTime targetDate = DateTime.Today;
+            if (!string.IsNullOrWhiteSpace(simulated_date) && DateTime.TryParse(simulated_date, out var parsedDate))
+            {
+                targetDate = parsedDate;
+            }
+
+            bool isMyBirthday = test_personal || (
+                personal?.TanggalLahir.HasValue == true &&
+                personal.TanggalLahir.Value.Month == targetDate.Month &&
+                personal.TanggalLahir.Value.Day == targetDate.Day
+            );
+
+            var colleagues = new List<BirthdayColleagueDto>();
+
+            if (companyId.HasValue && deptId.HasValue)
+            {
+                // Query aktif karyawan serumpun (Perusahaan sama & Departemen sama)
+                var rawColleagues = await (from k in _context.Karyawans.AsNoTracking()
+                                           join p in _context.Personals.AsNoTracking() on k.IdPersonal equals p.IdPersonal
+                                           join j in _context.Jabatans.AsNoTracking() on k.IdJabatan equals j.JabatanId into jg
+                                           from j in jg.DefaultIfEmpty()
+                                           join d in _context.Departemens.AsNoTracking() on k.IdDepartemen equals d.DepartemenId into dg
+                                           from d in dg.DefaultIfEmpty()
+                                           join c in _context.Perusahaans.AsNoTracking() on k.IdPerusahaan equals c.PerusahaanId into cg
+                                           from c in cg.DefaultIfEmpty()
+                                           where k.StatusAktif &&
+                                                 k.IdPerusahaan == companyId.Value &&
+                                                 k.IdDepartemen == deptId.Value &&
+                                                 k.NoNik != userNik &&
+                                                 p.TanggalLahir.HasValue &&
+                                                 p.TanggalLahir.Value.Month == targetDate.Month &&
+                                                 p.TanggalLahir.Value.Day == targetDate.Day
+                                           select new
+                                           {
+                                               no_nik = k.NoNik,
+                                               nama_lengkap = p.NamaLengkap,
+                                               jabatan = j != null ? j.NamaJabatan : "Staff",
+                                               departemen = d != null ? d.NamaDepartemen : deptName,
+                                               perusahaan = c != null ? c.NamaPerusahaan : companyName,
+                                               path_foto = k.PathFoto,
+                                               hp = p.Hp1,
+                                               tgl_lahir = p.TanggalLahir
+                                           }).ToListAsync();
+
+                foreach (var col in rawColleagues)
+                {
+                    var pwd = await _context.PasswordOverrides.AsNoTracking().FirstOrDefaultAsync(x => x.Nrp == col.no_nik);
+                    colleagues.Add(new BirthdayColleagueDto
+                    {
+                        NoNik = col.no_nik,
+                        NamaLengkap = col.nama_lengkap,
+                        Jabatan = col.jabatan,
+                        Departemen = col.departemen,
+                        Perusahaan = col.perusahaan,
+                        Foto = pwd?.ProfilePicture ?? col.path_foto,
+                        Hp = col.hp,
+                        TglLahir = col.tgl_lahir?.ToString("yyyy-MM-dd")
+                    });
+                }
+            }
+
+            // Simulasi demo jika diminta dan belum ada rekan yang berulang tahun
+            if (test_colleague && colleagues.Count == 0)
+            {
+                colleagues.Add(new BirthdayColleagueDto
+                {
+                    NoNik = "24051940999",
+                    NamaLengkap = "ACHMAD FAUZI",
+                    Jabatan = "Field Safety Supervisor",
+                    Departemen = deptName,
+                    Perusahaan = companyName,
+                    Foto = null,
+                    Hp = "081234567890",
+                    TglLahir = targetDate.ToString("yyyy-MM-dd")
+                });
+            }
+
+            return Ok(new TodayBirthdayResponse
+            {
+                Status = "success",
+                Today = targetDate.ToString("yyyy-MM-dd"),
+                IsMyBirthday = isMyBirthday,
+                MyNik = userNik,
+                MyName = myName,
+                MyCompany = companyName,
+                MyDepartment = deptName,
+                MyBirthDate = personal?.TanggalLahir?.ToString("yyyy-MM-dd"),
+                HasColleagueBirthday = colleagues.Count > 0,
+                Colleagues = colleagues
+            });
         }
     }
 }

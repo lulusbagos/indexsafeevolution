@@ -23,6 +23,8 @@ import '../widgets/snackbar_msg.dart';
 import 'about_page.dart';
 import 'change_password_page.dart';
 import 'license_agreement_page.dart';
+import '../services/birthday_service.dart';
+import '../widgets/birthday_celebration_dialog.dart';
 import 'login_page.dart';
 import 'privacy_policy_page.dart';
 import 'roster_settings_page.dart';
@@ -1301,6 +1303,25 @@ class _ProfilePageState extends State<ProfilePage> {
                                       const RosterSettingsPage(),
                                 ),
                               );
+                            },
+                          ),
+                          _buildDivider(),
+                          _buildSettingTile(
+                            icon: Icons.cake_rounded,
+                            iconColor: const Color(0xFFD97706),
+                            title: 'Ucapan Ulang Tahun',
+                            subtitle: 'Ucapan resmi PT Indexim Coalindo & rekan kerja',
+                            onTap: () async {
+                              final data = await BirthdayService.instance.getTodayBirthdays(
+                                testPersonal: true,
+                                testColleague: true,
+                              );
+                              if (context.mounted) {
+                                await showCompanyBirthdayWishDialog(context, data);
+                                if (context.mounted) {
+                                  await showColleaguesBirthdayDialog(context, data);
+                                }
+                              }
                             },
                           ),
                           _buildDivider(),

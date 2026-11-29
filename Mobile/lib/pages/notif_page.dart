@@ -28,6 +28,9 @@ import 'violation_queue_page.dart';
 import 'dart:convert';
 import 'reinduction_approval_page.dart';
 import 'roster_settings_page.dart';
+import '../models/birthday_model.dart';
+import '../services/birthday_service.dart';
+import '../widgets/birthday_celebration_dialog.dart';
 
 import 'hazard/hazard_hub_page.dart';
 
@@ -83,6 +86,7 @@ class _NotifPageState extends State<NotifPage> {
   DateTime? _lastSyncTime;
 
   String _selectedFilter = 'all'; // 'all', 'pending_takeup', 'unread', 'hazard', 'inspection'
+  TodayBirthdayData? _birthdayData;
 
 
 
@@ -107,6 +111,9 @@ class _NotifPageState extends State<NotifPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _syncOnlineData();
       _fetchApiActions();
+      BirthdayService.instance.getTodayBirthdays().then((data) {
+        if (mounted) setState(() => _birthdayData = data);
+      });
     });
 
   }
@@ -2768,6 +2775,8 @@ class _NotifPageState extends State<NotifPage> {
 
             _buildActivitySummary(filtered.length),
 
+            if (_birthdayData != null) _buildBirthdayBannerWidget(),
+
             // Banner Alert Khusus PJA jika ada pelanggaran yang belum diapprove
 
             Builder(
@@ -3151,6 +3160,144 @@ class _NotifPageState extends State<NotifPage> {
   }
 
 
+
+  Widget _buildBirthdayBannerWidget() {
+    final b = _birthdayData;
+    if (b == null) return const SizedBox.shrink();
+
+    if (b.isMyBirthday) {
+      return Container(
+        margin: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFF59E0B), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFF59E0B).withOpacity(0.2),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: InkWell(
+          onTap: () => showCompanyBirthdayWishDialog(context, b),
+          borderRadius: BorderRadius.circular(16),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFFF59E0B).withOpacity(0.2),
+                  border: Border.all(color: const Color(0xFFF59E0B)),
+                ),
+                child: const Center(
+                  child: Text('🎉', style: TextStyle(fontSize: 22)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Selamat Ulang Tahun dari PT INDEXIM COALINDO!',
+                      style: TextStyle(
+                        color: Color(0xFFFDE68A),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Ketuk untuk membaca ucapan resmi Direksi & Manajemen',
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.85),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFFF59E0B), size: 16),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (b.hasColleagueBirthday) {
+      return Container(
+        margin: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF064E3B), Color(0xFF059669)],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFF34D399), width: 1.2),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF059669).withOpacity(0.2),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: InkWell(
+          onTap: () => showColleaguesBirthdayDialog(context, b),
+          borderRadius: BorderRadius.circular(16),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withOpacity(0.2),
+                ),
+                child: const Center(
+                  child: Text('🎂', style: TextStyle(fontSize: 22)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${b.colleagues.length} Rekan Kerja Ultah Hari Ini!',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Departemen ${b.myDepartment} • Beri ucapan selamat',
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.85),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 16),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
 
   Widget _buildActivitySummary(int visibleCount) {
     final pendingTakeUpCount = _rawData

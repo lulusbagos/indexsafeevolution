@@ -359,6 +359,69 @@ namespace Indexsafe.Api.DTOs
 
         [JsonPropertyName("qr_code")]
         public string? QrCode { get; set; }
+
+        [JsonPropertyName("tgl_lahir")]
+        public string? TglLahir { get; set; }
+    }
+
+    public class BirthdayColleagueDto
+    {
+        [JsonPropertyName("no_nik")]
+        public string NoNik { get; set; } = string.Empty;
+
+        [JsonPropertyName("nama_lengkap")]
+        public string NamaLengkap { get; set; } = string.Empty;
+
+        [JsonPropertyName("jabatan")]
+        public string Jabatan { get; set; } = string.Empty;
+
+        [JsonPropertyName("departemen")]
+        public string Departemen { get; set; } = string.Empty;
+
+        [JsonPropertyName("perusahaan")]
+        public string Perusahaan { get; set; } = string.Empty;
+
+        [JsonPropertyName("foto")]
+        public string? Foto { get; set; }
+
+        [JsonPropertyName("hp")]
+        public string? Hp { get; set; }
+
+        [JsonPropertyName("tgl_lahir")]
+        public string? TglLahir { get; set; }
+    }
+
+    public class TodayBirthdayResponse
+    {
+        [JsonPropertyName("status")]
+        public string Status { get; set; } = "success";
+
+        [JsonPropertyName("today")]
+        public string Today { get; set; } = string.Empty;
+
+        [JsonPropertyName("is_my_birthday")]
+        public bool IsMyBirthday { get; set; }
+
+        [JsonPropertyName("my_nik")]
+        public string MyNik { get; set; } = string.Empty;
+
+        [JsonPropertyName("my_name")]
+        public string MyName { get; set; } = string.Empty;
+
+        [JsonPropertyName("my_company")]
+        public string MyCompany { get; set; } = string.Empty;
+
+        [JsonPropertyName("my_department")]
+        public string MyDepartment { get; set; } = string.Empty;
+
+        [JsonPropertyName("my_birth_date")]
+        public string? MyBirthDate { get; set; }
+
+        [JsonPropertyName("has_colleague_birthday")]
+        public bool HasColleagueBirthday { get; set; }
+
+        [JsonPropertyName("colleagues")]
+        public List<BirthdayColleagueDto> Colleagues { get; set; } = new();
     }
 
     public class ResetPasswordRequest
