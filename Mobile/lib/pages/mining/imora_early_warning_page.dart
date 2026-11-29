@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../services/imora_service.dart';
@@ -15,6 +16,7 @@ class _ImoraEarlyWarningPageState extends State<ImoraEarlyWarningPage> {
   bool _isLoading = true;
   String? _errorMessage;
   ImoraDashboardData? _data;
+  Timer? _autoRefreshTimer;
 
   // Search & Filter Stasiun
   String _searchQuery = '';
@@ -28,19 +30,26 @@ class _ImoraEarlyWarningPageState extends State<ImoraEarlyWarningPage> {
   void initState() {
     super.initState();
     _loadData();
+    // Auto-refresh telemetri secara berkala setiap 3 menit (real-time background sync)
+    _autoRefreshTimer = Timer.periodic(const Duration(minutes: 3), (_) {
+      if (mounted) _loadData(silent: true);
+    });
   }
 
   @override
   void dispose() {
+    _autoRefreshTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+  Future<void> _loadData({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
 
     try {
       final res = await _imoraService.getDashboardData();
@@ -53,7 +62,9 @@ class _ImoraEarlyWarningPageState extends State<ImoraEarlyWarningPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = e.toString().replaceAll('Exception: ', '');
+          if (!silent || _data == null) {
+            _errorMessage = e.toString().replaceAll('Exception: ', '');
+          }
           _isLoading = false;
         });
       }
