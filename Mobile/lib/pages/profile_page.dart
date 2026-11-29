@@ -2554,14 +2554,18 @@ class _ProfilePageState extends State<ProfilePage> {
     final int actualP5m = _profile?.myP5ms ?? 0;
 
     final double compliance = _profile?.complianceRate ?? 0.0;
-    final int totalTarget = _profile?.totalTarget ??
-        (targetHazard +
-            targetInspeksi +
-            targetSafetyTalk +
-            targetObservasi +
-            targetCoaching +
-            targetP5m);
-    final int totalActual = (actualHazard > targetHazard
+    // Target SAP murni 5 program wajib (P5M tidak masuk hitungan persentase SAP)
+    final int sapPureTarget = targetHazard +
+        targetInspeksi +
+        targetSafetyTalk +
+        targetObservasi +
+        targetCoaching;
+    final int totalTarget = sapPureTarget > 0
+        ? sapPureTarget
+        : (((_profile?.totalTarget ?? 0) - targetP5m) > 0
+            ? ((_profile?.totalTarget ?? 0) - targetP5m)
+            : (_profile?.totalTarget ?? 0));
+    final int cappedActual = (actualHazard > targetHazard
             ? targetHazard
             : actualHazard) +
         (actualInspeksi > targetInspeksi ? targetInspeksi : actualInspeksi) +
@@ -2571,8 +2575,10 @@ class _ProfilePageState extends State<ProfilePage> {
         (actualObservasi > targetObservasi
             ? targetObservasi
             : actualObservasi) +
-        (actualCoaching > targetCoaching ? targetCoaching : actualCoaching) +
-        (actualP5m > targetP5m ? targetP5m : actualP5m);
+        (actualCoaching > targetCoaching ? targetCoaching : actualCoaching);
+    final int totalActual = totalTarget > 0
+        ? (compliance >= 100.0 ? totalTarget : (cappedActual > totalTarget ? totalTarget : cappedActual))
+        : (actualHazard + actualInspeksi + actualSafetyTalk + actualObservasi + actualCoaching);
 
     final Color statusColor = compliance >= 100
         ? const Color(0xFF10B981)

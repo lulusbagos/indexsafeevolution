@@ -1108,19 +1108,23 @@ class _AchievementSapPageState extends State<AchievementSapPage>
     final int targetCoaching = _profile?.targetCoaching ?? 0;
     final int actualCoaching = _profile?.myCoaching ?? 0;
 
-    // Modul 6: P5M
+    // Modul 6: P5M (program persiapan K3 harian, bukan program wajib SAP)
     final int targetP5m = _profile?.targetP5m ?? 0;
     final int actualP5m = _profile?.myP5ms ?? 0;
 
-    final int totalTarget = _profile?.totalTarget ??
-        (targetHazard +
-            targetInspeksi +
-            targetSafetyTalk +
-            targetObservasi +
-            targetCoaching +
-            targetP5m);
+    final int sapPureTarget = targetHazard +
+        targetInspeksi +
+        targetSafetyTalk +
+        targetObservasi +
+        targetCoaching;
 
-    final int totalActualCapped = (actualHazard > targetHazard
+    final int totalTarget = sapPureTarget > 0
+        ? sapPureTarget
+        : (((_profile?.totalTarget ?? 0) - targetP5m) > 0
+            ? ((_profile?.totalTarget ?? 0) - targetP5m)
+            : (_profile?.totalTarget ?? 0));
+
+    final int cappedActual = (actualHazard > targetHazard
             ? targetHazard
             : actualHazard) +
         (actualInspeksi > targetInspeksi ? targetInspeksi : actualInspeksi) +
@@ -1130,20 +1134,22 @@ class _AchievementSapPageState extends State<AchievementSapPage>
         (actualObservasi > targetObservasi
             ? targetObservasi
             : actualObservasi) +
-        (actualCoaching > targetCoaching ? targetCoaching : actualCoaching) +
-        (actualP5m > targetP5m ? targetP5m : actualP5m);
+        (actualCoaching > targetCoaching ? targetCoaching : actualCoaching);
+
+    final double complianceRate = _profile?.complianceRate != null &&
+            _profile!.complianceRate! > 0
+        ? _profile!.complianceRate!
+        : (totalTarget > 0 ? ((cappedActual / totalTarget) * 100) : 100.0);
+
+    final int totalActualCapped = totalTarget > 0
+        ? (complianceRate >= 100.0 ? totalTarget : (cappedActual > totalTarget ? totalTarget : cappedActual))
+        : (actualHazard + actualInspeksi + actualSafetyTalk + actualObservasi + actualCoaching);
 
     final int totalSubmissions = actualHazard +
         actualInspeksi +
         actualSafetyTalk +
         actualObservasi +
-        actualCoaching +
-        actualP5m;
-
-    final double complianceRate = _profile?.complianceRate != null &&
-            _profile!.complianceRate! > 0
-        ? _profile!.complianceRate!
-        : (totalTarget > 0 ? ((totalActualCapped / totalTarget) * 100) : 100.0);
+        actualCoaching;
 
     final bool isCompliant = complianceRate >= 100;
     final Color statusColor = isCompliant

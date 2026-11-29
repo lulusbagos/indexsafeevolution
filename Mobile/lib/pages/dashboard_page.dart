@@ -5084,13 +5084,37 @@ class _DashboardPageState extends State<DashboardPage>
 
   Widget _buildSapComplianceHeroBadge() {
     final double rate = _profile?.complianceRate ?? 0.0;
-    final int target = _profile?.totalTarget ?? 0;
-    final int actual = (_profile?.myHazards ?? 0) +
-        (_profile?.myInspections ?? 0) +
-        (_profile?.mySafetyTalks ?? 0) +
-        (_profile?.myObservasi ?? 0) +
-        (_profile?.myCoaching ?? 0) +
-        (_profile?.myP5ms ?? 0);
+    final int targetHazard = _profile?.targetHazardReport ?? 0;
+    final int targetInspeksi = _profile?.targetInspeksi ?? 0;
+    final int targetSafetyTalk = _profile?.targetSafetyTalk ?? 0;
+    final int targetObservasi = _profile?.targetObservasi ?? 0;
+    final int targetCoaching = _profile?.targetCoaching ?? 0;
+
+    // Target SAP murni 5 program wajib (P5M tidak masuk hitungan kepatuhan SAP)
+    final int sapPureTarget = targetHazard + targetInspeksi + targetSafetyTalk + targetObservasi + targetCoaching;
+    final int target = sapPureTarget > 0
+        ? sapPureTarget
+        : (((_profile?.totalTarget ?? 0) - (_profile?.targetP5m ?? 0)) > 0
+            ? ((_profile?.totalTarget ?? 0) - (_profile?.targetP5m ?? 0))
+            : (_profile?.totalTarget ?? 0));
+
+    final int actualHazard = _profile?.myHazards ?? 0;
+    final int actualInspeksi = _profile?.myInspections ?? 0;
+    final int actualSafetyTalk = _profile?.mySafetyTalks ?? 0;
+    final int actualObservasi = _profile?.myObservasi ?? 0;
+    final int actualCoaching = _profile?.myCoaching ?? 0;
+
+    // Aktual SAP murni (tanpa P5M) yang di-cap per target kategori agar selaras dengan persentase
+    final int cappedActual = (actualHazard > targetHazard ? (targetHazard > 0 ? targetHazard : actualHazard) : actualHazard) +
+        (actualInspeksi > targetInspeksi ? (targetInspeksi > 0 ? targetInspeksi : actualInspeksi) : actualInspeksi) +
+        (actualSafetyTalk > targetSafetyTalk ? (targetSafetyTalk > 0 ? targetSafetyTalk : actualSafetyTalk) : actualSafetyTalk) +
+        (actualObservasi > targetObservasi ? (targetObservasi > 0 ? targetObservasi : actualObservasi) : actualObservasi) +
+        (actualCoaching > targetCoaching ? (targetCoaching > 0 ? targetCoaching : actualCoaching) : actualCoaching);
+
+    final int rawSapActual = actualHazard + actualInspeksi + actualSafetyTalk + actualObservasi + actualCoaching;
+    final int actual = target > 0
+        ? (rate >= 100.0 ? target : (cappedActual > target ? target : cappedActual))
+        : rawSapActual;
 
     // Gradasi status kepatuhan dari Merah -> Oranye -> Amber -> Hijau -> Emerald
     final Color primaryColor;

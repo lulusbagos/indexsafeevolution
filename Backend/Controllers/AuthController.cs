@@ -450,7 +450,7 @@ namespace Indexsafe.Api.Controllers
             int targetSafetyTalk = targetMapping?.TargetSafetyTalk ?? 1;
             int targetObservasi = targetMapping?.TargetObservasi ?? 0;
             int targetCoaching = targetMapping?.TargetCoaching ?? 0;
-            int targetP5m = 1;
+            int targetP5m = 0; // P5M tidak masuk ke hitungan persentase kepatuhan SAP
 
             // Hitung pencapaian safety bulan ini (sesuai MBS_SAP Web HomeController & PerformanceController)
             var now = DateTime.Now;
@@ -552,16 +552,16 @@ namespace Indexsafe.Api.Controllers
             int myP5msTotal = await _context.P5ms.CountAsync(p => !p.IsDeleted && p.Nik == userNik);
             int myCoachingTotal = await _context.Coachings.CountAsync(c => !c.IsDeleted && (c.Nik == userNik || _context.CoachingParticipants.Any(cp => cp.CoachingId == c.Id && cp.Nik == userNik)));
 
-            int totalTarget = targetHazardReport + targetInspeksi + targetSafetyTalk + targetObservasi + targetCoaching + targetP5m;
-            int totalSubmissions = myHazards + myInspections + mySafetyTalks + myObservasi + myCoaching + myP5ms;
+            // Target & Capaian Kepatuhan SAP murni 5 program wajib (P5M tidak masuk hitungan persentase SAP)
+            int totalTarget = targetHazardReport + targetInspeksi + targetSafetyTalk + targetObservasi + targetCoaching;
+            int totalSubmissions = myHazards + myInspections + mySafetyTalks + myObservasi + myCoaching;
 
-            // Compliance capped by target per category
+            // Compliance capped by target per category (5 Program SAP)
             int totalActualCapped = Math.Min(myHazards, targetHazardReport)
                                   + Math.Min(myInspections, targetInspeksi)
                                   + Math.Min(mySafetyTalks, targetSafetyTalk)
                                   + Math.Min(myObservasi, targetObservasi)
-                                  + Math.Min(myCoaching, targetCoaching)
-                                  + Math.Min(myP5ms, targetP5m);
+                                  + Math.Min(myCoaching, targetCoaching);
 
             double complianceRate = totalTarget > 0 ? Math.Round((double)totalActualCapped / totalTarget * 100.0, 0) : 100.0;
 
