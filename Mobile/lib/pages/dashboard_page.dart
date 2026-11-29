@@ -2937,18 +2937,10 @@ class _DashboardPageState extends State<DashboardPage>
       _initLocationAndProximity();
       _fetchHazardPointsFromApi();
 
-      // The dashboard map sits inside a clipped, scrollable card. On some
-      // Android WebViews the first load happens while that surface is still
-      // 0x0, leaving Leaflet blank until a fullscreen route recreates it.
-      // Reload once the card has a real, laid-out surface.
+      // Pastikan Leaflet menyesuaikan ukuran card setelah layout stabil tanpa reload seluruh HTML
       Future.delayed(const Duration(milliseconds: 650), () {
         if (!mounted) return;
-        _hazardMapCtrl.loadHtmlString(
-          _hazardMapHtml(
-            mapMode: _hazardMapMode,
-            userPosition: _lastUserPosition,
-          ),
-        );
+        _hazardMapCtrl.runJavaScript('if (window.map) { window.map.invalidateSize(true); }');
       });
     });
   }

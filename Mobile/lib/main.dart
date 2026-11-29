@@ -14,6 +14,11 @@ final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Optimasi alokasi RAM untuk perangkat entry-level (misal RAM 2GB):
+  // Batasi cache decoding bitmap di RAM agar tidak memicu memory thrashing & GC pause
+  PaintingBinding.instance.imageCache.maximumSize = 100;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 40 * 1024 * 1024; // 40 MB
+
   await PreferenceService.init();
   await NotificationService.init();
   await FCMService.init();

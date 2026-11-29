@@ -126,8 +126,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
         StartupPopupCoordinator.runSequentialPopups(context);
       }
 
-      // Background sync riwayat transaksi pengguna secara silent & non-blocking
-      Future.delayed(const Duration(seconds: 3), () {
+      // Background sync riwayat transaksi pengguna: tunda 10 detik agar startup & interaksi awal di HP 2GB tetap ringan & responsif
+      Future.delayed(const Duration(seconds: 10), () {
         if (mounted) {
           syncUserHistoricalData(db: _db, api: _api);
         }
