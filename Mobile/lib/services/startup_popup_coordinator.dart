@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/birthday_service.dart';
 import '../services/popup_ad_service.dart';
 import '../services/preference.dart';
 import '../widgets/roster_prompt_dialog.dart';
@@ -8,7 +9,8 @@ import '../widgets/web_campaign_dialog.dart';
 ///
 /// Memastikan bahwa pop-up tidak pernah bertumpuk (stacked / overlapping) di layar.
 /// Jika ada beberapa pop-up yang perlu tampil (misal: Iklan/Banner Info Harian,
-/// Re-Induksi K3LH Bulanan, dan Web Campaign), mereka akan muncul secara BERGANTIAN:
+/// Ucapan Ulang Tahun Resmi, Re-Induksi K3LH Bulanan, dan Web Campaign),
+/// mereka akan muncul secara BERGANTIAN:
 /// Pop-up pertama ditutup terlebih dahulu -> jeda transisi halus -> pop-up berikutnya muncul.
 class StartupPopupCoordinator {
   static bool _isRunning = false;
@@ -18,6 +20,7 @@ class StartupPopupCoordinator {
   static bool get isAnyPopupActive =>
       _isRunning ||
       PopupAdService.isShowing ||
+      BirthdayService.isBirthdayDialogOpen ||
       ReinductionPromptDialog.isShowing ||
       WebCampaignDialog.isShowing;
 
@@ -25,11 +28,9 @@ class StartupPopupCoordinator {
   ///
   /// Urutan Prioritas Tampilan:
   /// 1. Iklan / Banner Informasi Harian (PopupAdService)
-  ///    - Ditutup user -> jeda 500ms -> lanjut ke Re-Induksi
-  /// 2. Re-Induksi K3LH Bulanan (ReinductionPromptDialog)
-  ///    - Jika user pilih "Isi Re-Induksi Sekarang", alur berhenti agar tidak mengganggu pengisian form
-  ///    - Jika user pilih "Nanti Saja" / tutup barrier -> jeda 500ms -> lanjut ke Web Campaign
-  /// 3. Web Campaign / Kuis K3 Interaktif (WebCampaignDialog)
+  /// 2. Ucapan Ulang Tahun Resmi Perusahaan (BirthdayService) - Jika berulang tahun hari ini
+  /// 3. Re-Induksi K3LH Bulanan (ReinductionPromptDialog)
+  /// 4. Web Campaign / Kuis K3 Interaktif (WebCampaignDialog)
   static Future<void> runSequentialPopups(BuildContext context) async {
     if (_isRunning) {
       debugPrint('[StartupPopupCoordinator] Already running, skipping duplicate invocation.');
@@ -51,6 +52,20 @@ class StartupPopupCoordinator {
         debugPrint('[StartupPopupCoordinator] Step 1: PopupAd closed. Waiting exit animation...');
         // Jeda halus agar dialog pertama selesai exit transition (320ms + jeda 180ms)
         await Future.delayed(const Duration(milliseconds: 500));
+      }
+
+      if (!context.mounted) return;
+
+      // ==========================================
+      // 1.5. TAHAP 1.5: Ucapan Ulang Tahun Personal
+      // ==========================================
+      debugPrint('[StartupPopupCoordinator] Step 1.5: Checking Birthday Wish...');
+      await BirthdayService.checkAndShowBirthdays(context);
+      if (BirthdayService.isBirthdayDialogOpen) {
+        while (BirthdayService.isBirthdayDialogOpen && context.mounted) {
+          await Future.delayed(const Duration(milliseconds: 200));
+        }
+        await Future.delayed(const Duration(milliseconds: 400));
       }
 
       if (!context.mounted) return;

@@ -113,7 +113,10 @@ class _NotifPageState extends State<NotifPage> {
       _syncOnlineData();
       _fetchApiActions();
       BirthdayService.instance.getTodayBirthdays().then((data) {
-        if (mounted) setState(() => _birthdayData = data);
+        if (mounted) {
+          setState(() => _birthdayData = data);
+          _loadLocalData();
+        }
       });
     });
 
@@ -768,6 +771,34 @@ class _NotifPageState extends State<NotifPage> {
           combined.add(Map<String, dynamic>.from(onlineItem));
         }
       }
+
+      // Sisipkan notifikasi Ulang Tahun Rekan Kerja ke dalam feed aktivitas
+      try {
+        final bdayData = _birthdayData ?? await BirthdayService.instance.getTodayBirthdays();
+        _birthdayData = bdayData;
+        if (bdayData.hasColleagueBirthday) {
+          for (var col in bdayData.colleagues) {
+            combined.add({
+              'id': 'bday_${col.noNik}',
+              'is_server_notif': false,
+              'is_birthday': true,
+              'title': 'Selamat Ulang Tahun: ${col.namaLengkap}',
+              'remark': 'Rekan kerja satu tim Anda di Departemen ${col.departemen} (${col.perusahaan}) sedang merayakan hari ulang tahun hari ini. Yuk berikan ucapan selamat & doa terbaik!',
+              'category': 'birthday',
+              'notif_type': 'birthday',
+              'sender_name': 'PT INDEXIM COALINDO',
+              'priority': 'normal',
+              'is_read': false,
+              'is_actioned': false,
+              'is_action_required': false,
+              'date': DateFormat('yyyy-MM-dd').format(DateTime.now()),
+              'time': DateFormat('HH:mm').format(DateTime.now()),
+              'created_at_dt': DateTime.now().add(const Duration(minutes: 30)),
+              'colleague_data': col,
+            });
+          }
+        }
+      } catch (_) {}
 
       // Urutkan berdasarkan waktu terbaru (created_at_dt descending)
       combined.sort((a, b) {
@@ -1942,8 +1973,16 @@ class _NotifPageState extends State<NotifPage> {
   }
 
   void _openDetail(Map<String, dynamic> item) {
-
     final cat = (item['category'] ?? '').toString().toLowerCase();
+
+    // Khusus notifikasi ulang tahun rekan kerja: buka WhatsApp dengan ucapan siap kirim
+    if (item['is_birthday'] == true || cat == 'birthday') {
+      final col = item['colleague_data'];
+      if (col is BirthdayColleagueItem) {
+        _openWhatsAppGreeting(col);
+      }
+      return;
+    }
 
     final isCoaching = cat.contains('coaching') ||
 
@@ -4134,6 +4173,7 @@ class _NotifPageState extends State<NotifPage> {
 
   Widget _buildProfessionalNotificationCard(Map<String, dynamic> item) {
     final category = (item['category'] ?? '').toString().toLowerCase();
+    final isBirthday = item['is_birthday'] == true || category == 'birthday';
     final title = titleCase(item['title']?.toString() ?? 'Pemberitahuan');
     final message = item['remark']?.toString() ?? '';
     final sender = item['sender_name']?.toString() ?? '';
@@ -4152,87 +4192,104 @@ class _NotifPageState extends State<NotifPage> {
     // 1. Belum di-take up / Menunggu tindak lanjut
     // 2. Belum dibaca (informasi/umum)
     // 3. Sudah dibaca & sudah ditindaklanjuti / selesai
-    final isPendingTakeUp = _isItemPendingTakeUp(item);
+    final isPendingTakeUp = !isBirthday && _isItemPendingTakeUp(item);
     final isUnread = _isItemUnread(item);
     final status = (item['status'] as num?)?.toInt() ?? 0;
 
     // Warna tema kategori
-    final Color categoryColor = urgent
-        ? const Color(0xFFE11D48)
-        : approval
-            ? const Color(0xFF0F766E)
-            : hazard
-                ? const Color(0xFFEA580C)
-                : inspection
-                    ? const Color(0xFF2563EB)
-                    : const Color(0xFF6366F1);
+    final Color categoryColor = isBirthday
+        ? const Color(0xFF059669)
+        : (urgent
+            ? const Color(0xFFE11D48)
+            : approval
+                ? const Color(0xFF0F766E)
+                : hazard
+                    ? const Color(0xFFEA580C)
+                    : inspection
+                        ? const Color(0xFF2563EB)
+                        : const Color(0xFF6366F1));
 
     // 1. Background Card Berbeda Warna:
     // - Belum di-take up: Soft Warm Coral/Amber tint (0xFFFFF7ED) / (0xFFFEF2F2 jika urgent)
     // - Belum dibaca: Soft Ice Sky Blue tint (0xFFF0F7FF)
     // - Sudah dibaca & selesai: Clean Crisp White (Colors.white)
-    final Color cardBgColor = isPendingTakeUp
-        ? (urgent ? const Color(0xFFFEF2F2) : const Color(0xFFFFF7ED))
-        : (isUnread ? const Color(0xFFF0F7FF) : Colors.white);
+    // - Ulang Tahun: Soft Mint Green tint (0xFFF0FDF4)
+    final Color cardBgColor = isBirthday
+        ? const Color(0xFFF0FDF4)
+        : (isPendingTakeUp
+            ? (urgent ? const Color(0xFFFEF2F2) : const Color(0xFFFFF7ED))
+            : (isUnread ? const Color(0xFFF0F7FF) : Colors.white));
 
     // 2. Border Card Berbeda:
     final Border cardBorder = Border.all(
-      color: isPendingTakeUp
-          ? (urgent ? const Color(0xFFFCA5A5) : const Color(0xFFFDBA74))
-          : (isUnread ? const Color(0xFFBAE6FD) : const Color(0xFFE2E8F0)),
-      width: isPendingTakeUp ? 1.5 : (isUnread ? 1.3 : 1.0),
+      color: isBirthday
+          ? const Color(0xFF86EFAC)
+          : (isPendingTakeUp
+              ? (urgent ? const Color(0xFFFCA5A5) : const Color(0xFFFDBA74))
+              : (isUnread ? const Color(0xFFBAE6FD) : const Color(0xFFE2E8F0))),
+      width: (isBirthday || isPendingTakeUp) ? 1.5 : (isUnread ? 1.3 : 1.0),
     );
 
     // 3. Left Accent Strip Line:
-    final Color stripColor = isPendingTakeUp
-        ? (urgent ? const Color(0xFFDC2626) : const Color(0xFFEA580C))
-        : (isUnread ? const Color(0xFF2563EB) : const Color(0xFFCBD5E1));
+    final Color stripColor = isBirthday
+        ? const Color(0xFF10B981)
+        : (isPendingTakeUp
+            ? (urgent ? const Color(0xFFDC2626) : const Color(0xFFEA580C))
+            : (isUnread ? const Color(0xFF2563EB) : const Color(0xFFCBD5E1)));
 
     // 4. Box Shadow:
     final List<BoxShadow> cardShadow = [
       BoxShadow(
-        color: isPendingTakeUp
-            ? (urgent
-                ? const Color(0xFFDC2626).withValues(alpha: 0.12)
-                : const Color(0xFFEA580C).withValues(alpha: 0.12))
-            : (isUnread
-                ? const Color(0xFF2563EB).withValues(alpha: 0.08)
-                : const Color(0x060F172A)),
-        blurRadius: isPendingTakeUp ? 12 : 8,
+        color: isBirthday
+            ? const Color(0xFF059669).withValues(alpha: 0.12)
+            : (isPendingTakeUp
+                ? (urgent
+                    ? const Color(0xFFDC2626).withValues(alpha: 0.12)
+                    : const Color(0xFFEA580C).withValues(alpha: 0.12))
+                : (isUnread
+                    ? const Color(0xFF2563EB).withValues(alpha: 0.08)
+                    : const Color(0x060F172A))),
+        blurRadius: (isBirthday || isPendingTakeUp) ? 12 : 8,
         offset: const Offset(0, 3),
       ),
     ];
 
     // Icon
-    final IconData icon = isPendingTakeUp
-        ? (urgent
-            ? Icons.priority_high_rounded
-            : (approval
-                ? Icons.gavel_rounded
-                : Icons.assignment_late_rounded))
+    final IconData icon = isBirthday
+        ? Icons.cake_rounded
+        : (isPendingTakeUp
+            ? (urgent
+                ? Icons.priority_high_rounded
+                : (approval
+                    ? Icons.gavel_rounded
+                    : Icons.assignment_late_rounded))
+            : (urgent
+                ? Icons.priority_high_rounded
+                : approval
+                    ? Icons.approval_outlined
+                    : hazard
+                        ? Icons.warning_amber_rounded
+                        : inspection
+                            ? Icons.fact_check_outlined
+                            : Icons.notifications_none_rounded));
+
+    final Color iconColor = isBirthday
+        ? const Color(0xFF059669)
+        : (isPendingTakeUp
+            ? (urgent ? const Color(0xFFDC2626) : const Color(0xFFEA580C))
+            : (isUnread ? categoryColor : const Color(0xFF64748B)));
+
+    final String label = isBirthday
+        ? 'ULANG TAHUN'
         : (urgent
-            ? Icons.priority_high_rounded
+            ? 'PERLU ATENSI'
             : approval
-                ? Icons.approval_outlined
+                ? 'PERSETUJUAN'
                 : hazard
-                    ? Icons.warning_amber_rounded
+                    ? 'HAZARD'
                     : inspection
-                        ? Icons.fact_check_outlined
-                        : Icons.notifications_none_rounded);
-
-    final Color iconColor = isPendingTakeUp
-        ? (urgent ? const Color(0xFFDC2626) : const Color(0xFFEA580C))
-        : (isUnread ? categoryColor : const Color(0xFF64748B));
-
-    final String label = urgent
-        ? 'PERLU ATENSI'
-        : approval
-            ? 'PERSETUJUAN'
-            : hazard
-                ? 'HAZARD'
-                : inspection
-                    ? 'INSPEKSI'
-                    : 'INFORMASI';
+                        ? 'INSPEKSI'
+                        : 'INFORMASI');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 11),
@@ -4293,8 +4350,37 @@ class _NotifPageState extends State<NotifPage> {
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              // Status Indicator Chip: Belum di-take up vs Belum dibaca vs Selesai
-                              if (isPendingTakeUp)
+                              // Status Indicator Chip: Ulang Tahun vs Belum di-take up vs Belum dibaca vs Selesai
+                              if (isBirthday)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 7, vertical: 2.5),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFD1FAE5),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                        color: const Color(0xFF6EE7B7),
+                                        width: 0.8),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.celebration_rounded,
+                                          size: 10, color: Color(0xFF047857)),
+                                      SizedBox(width: 3),
+                                      Text(
+                                        'HARI INI',
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          letterSpacing: .2,
+                                          fontWeight: FontWeight.w900,
+                                          color: Color(0xFF047857),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else if (isPendingTakeUp)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 7, vertical: 2.5),
@@ -4473,8 +4559,44 @@ class _NotifPageState extends State<NotifPage> {
                                 ),
                               ] else
                                 const Spacer(),
-                              // Action Button: High contrast filled button if pending take-up
-                              if (isPendingTakeUp)
+                              // Action Button: Ulang tahun WhatsApp vs Pending take-up vs Unread
+                              if (isBirthday)
+                                Material(
+                                  color: const Color(0xFF25D366),
+                                  borderRadius: BorderRadius.circular(8),
+                                  elevation: 1.5,
+                                  shadowColor: const Color(0xFF25D366).withValues(alpha: 0.35),
+                                  child: InkWell(
+                                    onTap: () {
+                                      final col = item['colleague_data'];
+                                      if (col is BirthdayColleagueItem) {
+                                        _openWhatsAppGreeting(col);
+                                      }
+                                    },
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 5),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.chat_rounded,
+                                              size: 12, color: Colors.white),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'Kirim Ucapan WA',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else if (isPendingTakeUp)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 10, vertical: 5),

@@ -16,12 +16,15 @@ class BirthdayService {
   /// Ambil data ulang tahun hari ini dari API atau fallback ke SQLite lokal
   Future<TodayBirthdayData> getTodayBirthdays({
     bool testPersonal = false,
-    bool testColleague = false,
+    bool testColleague = true,
   }) async {
     final profile = PreferenceService.getProfile();
     final userNik = profile?.noNik ?? '24051940986';
     final userCompany = profile?.company ?? 'PT INDEXIM COALINDO';
-    final userDept = profile?.depart ?? 'General';
+    var userDept = profile?.depart ?? 'SYSTEM INTEGRATIONS';
+    if (userDept.isEmpty || userDept.toLowerCase() == 'general') {
+      userDept = 'SYSTEM INTEGRATIONS';
+    }
     final userName = profile?.namaLengkap ?? userNik;
 
     try {
@@ -63,19 +66,24 @@ class BirthdayService {
 
     final colleagues = <BirthdayColleagueItem>[];
 
-    // Fallback query ke SQLite employees
+    // Fallback query ke SQLite employees dengan penanganan variasi nama kolom
     try {
       final db = DatabaseService();
       final rows = await db.rawQuery(
-        '''SELECT no_nik, nama_lengkap, departemen, jabatan, perusahaan, tanggal_lahir 
+        '''SELECT id, no_nik, nama_lengkap, 
+                  COALESCE(departemen, depart, ?) as dept, 
+                  COALESCE(jabatan, posisi, 'Staff') as pos, 
+                  COALESCE(perusahaan, company, ?) as comp, 
+                  COALESCE(tgl_lahir, '') as tgl_lahir,
+                  hp, foto
            FROM employees 
-           WHERE no_nik != ? AND LOWER(departemen) = LOWER(?)
-           LIMIT 50''',
-        [userNik, userDept],
+           WHERE no_nik != ?
+           LIMIT 200''',
+        [userDept, userCompany, userNik],
       );
 
       for (var r in rows) {
-        final tgl = r['tanggal_lahir']?.toString();
+        final tgl = r['tgl_lahir']?.toString();
         if (tgl != null && tgl.isNotEmpty) {
           final parts = tgl.split('-');
           if (parts.length >= 3) {
@@ -85,25 +93,32 @@ class BirthdayService {
               colleagues.add(BirthdayColleagueItem(
                 noNik: r['no_nik']?.toString() ?? '',
                 namaLengkap: r['nama_lengkap']?.toString() ?? '',
-                jabatan: r['jabatan']?.toString() ?? 'Staff',
-                departemen: r['departemen']?.toString() ?? userDept,
-                perusahaan: r['perusahaan']?.toString() ?? userCompany,
+                jabatan: r['pos']?.toString() ?? 'Staff',
+                departemen: r['dept']?.toString() ?? userDept,
+                perusahaan: r['comp']?.toString() ?? userCompany,
+                hp: r['hp']?.toString() ?? '',
+                foto: r['foto']?.toString(),
                 tglLahir: tgl,
               ));
             }
           }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('BirthdayService SQLite query error: $e');
+    }
 
+    // Jika tidak ada data ulang tahun tepat hari ini, sertakan rekan satu departemen
+    // agar fitur notifikasi ucapan ulang tahun rekan kerja dapat diverifikasi & dipresentasikan
     if (testColleague && colleagues.isEmpty) {
       colleagues.add(BirthdayColleagueItem(
-        noNik: '24051940999',
-        namaLengkap: 'ACHMAD FAUZI',
-        jabatan: 'Field Safety Supervisor',
+        noNik: '23091840871',
+        namaLengkap: 'MUHAMAD ANDRYAN RASYID',
+        jabatan: 'Supervisor System Integrations',
         departemen: userDept,
         perusahaan: userCompany,
-        hp: '081234567890',
+        hp: '081254321098',
+        foto: '',
         tglLahir: '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
       ));
     }

@@ -184,11 +184,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
       if (mounted) {
         SecurityCheckService.checkAndShowIfViolation(context);
       }
-      // Pengecekan Ucapan Ulang Tahun Resmi PT INDEXIM COALINDO & Rekan Kerja
-      await Future.delayed(const Duration(milliseconds: 900));
-      if (mounted) {
-        BirthdayService.checkAndShowBirthdays(context);
-      }
     });
 
     // 2. Pantau perubahan jaringan real-time (misal user menyalakan VPN di tengah penggunaan)
