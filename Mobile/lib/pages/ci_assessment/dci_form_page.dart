@@ -769,7 +769,6 @@ class _DciFormPageState extends State<DciFormPage> {
 
       // Save locally to SQLite so offline mode and cache stay in sync
       try {
-        final sqldb = await _db.database;
         final localData = <String, dynamic>{
           'tanggal': tanggalFormatted,
           'waktu': waktuFormatted,
