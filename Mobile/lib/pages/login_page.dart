@@ -9,6 +9,7 @@ import '../models/auth_model.dart';
 import '../models/profile_model.dart';
 import '../services/api.dart';
 import '../services/background.dart';
+import '../services/biometric_service.dart';
 import '../services/database.dart';
 import '../services/preference.dart';
 import '../utils/globals.dart' as globals;
@@ -36,6 +37,8 @@ class _LoginPageState extends State<LoginPage>
   bool _remember = true;
   bool _obscureText = true;
   bool _isLoading = false;
+  bool _isBiometricSupported = false;
+  bool _isBiometricEnrolled = false;
 
   @override
   void initState() {
@@ -66,6 +69,25 @@ class _LoginPageState extends State<LoginPage>
         _pswdCtrl.text = savedPassword;
         setState(() => _remember = true);
       }
+
+      // Periksa ketersediaan sensor biometrik (sidik jari / wajah)
+      final bioAvail = await BiometricService.instance.isBiometricAvailable();
+      final bioEnrolled = BiometricService.instance.isBiometricEnabled();
+      if (mounted) {
+        setState(() {
+          _isBiometricSupported = bioAvail;
+          _isBiometricEnrolled = bioEnrolled;
+        });
+
+        // Jika biometrik sudah aktif, tawarkan login sidik jari otomatis setelah splash
+        if (bioAvail && bioEnrolled) {
+          Future.delayed(const Duration(milliseconds: 700), () {
+            if (mounted && !_isLoading) {
+              _handleBiometricLogin(autoPrompt: true);
+            }
+          });
+        }
+      }
     });
   }
 
@@ -75,6 +97,160 @@ class _LoginPageState extends State<LoginPage>
     _userCtrl.dispose();
     _pswdCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleBiometricLogin({bool autoPrompt = false}) async {
+    final isEnrolled = BiometricService.instance.isBiometricEnabled();
+    if (!isEnrolled) {
+      final nik = _userCtrl.text.trim();
+      final pass = _pswdCtrl.text;
+      if (nik.isNotEmpty && pass.isNotEmpty) {
+        final enrolled = await BiometricService.instance.enrollBiometrics(
+          nik: nik,
+          password: pass,
+        );
+        if (enrolled && mounted) {
+          setState(() => _isBiometricEnrolled = true);
+          SnackBarMsg.success(context, 'Sidik jari berhasil didaftarkan untuk NIK $nik');
+          _login();
+        }
+      } else {
+        if (!autoPrompt && mounted) {
+          SnackBarMsg.info(
+            context,
+            'Masukkan NIK & Password Anda terlebih dahulu, lalu sentuh ikon sidik jari untuk mendaftar.',
+          );
+        }
+      }
+      return;
+    }
+
+    final bioNik = PreferenceService.getBiometricNik();
+    final bioPass = PreferenceService.getBiometricPassword();
+    if (bioNik == null || bioPass == null) return;
+
+    final authenticated = await BiometricService.instance.authenticate(
+      reason: 'Pindai sidik jari atau wajah Anda untuk login ke akun NIK $bioNik',
+    );
+
+    if (authenticated && mounted) {
+      _userCtrl.text = bioNik;
+      _pswdCtrl.text = bioPass;
+      HapticFeedback.mediumImpact();
+      _login();
+    }
+  }
+
+  Future<void> _showBiometricEnrollmentPrompt(
+    BuildContext context, {
+    required String nik,
+    required String password,
+    required VoidCallback onDone,
+  }) async {
+    final isSupported = await BiometricService.instance.isBiometricAvailable();
+    final isAlreadyEnrolled = BiometricService.instance.isBiometricEnabled();
+
+    if (!isSupported || isAlreadyEnrolled || !context.mounted) {
+      onDone();
+      return;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 30),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFFE0F2FE),
+                border: Border.all(color: const Color(0xFF38BDF8), width: 2),
+              ),
+              child: const Icon(
+                Icons.fingerprint_rounded,
+                size: 42,
+                color: Color(0xFF0284C7),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Aktifkan Login Sidik Jari?',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Masuk ke IndexSafe Evolution berikutnya jauh lebih cepat dan aman hanya dengan satu sentuhan jari pada NIK $nik.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, height: 1.45, color: Color(0xFF475569)),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      onDone();
+                    },
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      side: BorderSide(color: Colors.grey.shade300),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: const Text('Nanti Saja', style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w700)),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      final enrolled = await BiometricService.instance.enrollBiometrics(
+                        nik: nik,
+                        password: password,
+                      );
+                      if (enrolled && context.mounted) {
+                        SnackBarMsg.success(context, 'Login sidik jari berhasil diaktifkan!');
+                      }
+                      onDone();
+                    },
+                    icon: const Icon(Icons.fingerprint_rounded, size: 20),
+                    label: const Text('Aktifkan', style: TextStyle(fontWeight: FontWeight.w800)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0284C7),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      elevation: 2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _performOfflineLogin({bool isExplicitOffline = false}) async {
@@ -216,10 +392,19 @@ class _LoginPageState extends State<LoginPage>
       setState(() => _isLoading = false);
       SnackBarMsg.info(
           context, 'Mode offline aktif (Menggunakan data sistem lokal)');
-      await Navigator.pushAndRemoveUntil(
+
+      await _showBiometricEnrollmentPrompt(
         context,
-        MaterialPageRoute(builder: (context) => const HomePage()),
-        (route) => false,
+        nik: cleanNik.isNotEmpty ? cleanNik : rawNik,
+        password: currentPassword,
+        onDone: () async {
+          if (!mounted) return;
+          await Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => const HomePage()),
+            (route) => false,
+          );
+        },
       );
     } catch (e) {
       if (mounted) {
@@ -395,20 +580,30 @@ class _LoginPageState extends State<LoginPage>
               final dataSync = PreferenceService.getDataSync();
               final isAlreadySynced = dataSync != null && dataSync.length >= 14;
 
-              if (isAlreadySynced) {
-                await Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (context) => const HomePage()),
-                  (route) => false,
-                );
-              } else {
-                // Masuk ke SyncPage untuk mengunduh data master yang belum lengkap
-                await Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (context) => SyncPage(profile)),
-                  (route) => false,
-                );
+              void proceedNext() async {
+                if (!mounted) return;
+                if (isAlreadySynced) {
+                  await Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (context) => const HomePage()),
+                    (route) => false,
+                  );
+                } else {
+                  // Masuk ke SyncPage untuk mengunduh data master yang belum lengkap
+                  await Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (context) => SyncPage(profile)),
+                    (route) => false,
+                  );
+                }
               }
+
+              await _showBiometricEnrollmentPrompt(
+                context,
+                nik: profile.noNik ?? _userCtrl.text.trim(),
+                password: _pswdCtrl.text,
+                onDone: proceedNext,
+              );
             });
           }).catchError((_) {
             if (mounted) setState(() => _isLoading = false);
@@ -940,12 +1135,57 @@ class _LoginPageState extends State<LoginPage>
                                           SizedBox(height: buttonTopSpacing),
 
                                           // Tactile 3D Login Button with Mechanical Keycap Travel & Haptics
-                                          _Tactile3DButton(
-                                            label: 'LOGIN',
-                                            isLoading: _isLoading,
-                                            onPressed:
-                                                _isLoading ? null : _login,
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: _Tactile3DButton(
+                                                  label: 'LOGIN',
+                                                  isLoading: _isLoading,
+                                                  onPressed:
+                                                      _isLoading ? null : _login,
+                                                ),
+                                              ),
+                                              if (_isBiometricSupported) ...[
+                                                const SizedBox(width: 12),
+                                                _TactileBiometricButton(
+                                                  isLoading: _isLoading,
+                                                  isEnrolled: _isBiometricEnrolled,
+                                                  onPressed: _isLoading ? null : () => _handleBiometricLogin(),
+                                                ),
+                                              ],
+                                            ],
                                           ),
+                                          if (_isBiometricSupported && _isBiometricEnrolled) ...[
+                                            const SizedBox(height: 10),
+                                            Center(
+                                              child: InkWell(
+                                                onTap: _isLoading ? null : () => _handleBiometricLogin(),
+                                                borderRadius: BorderRadius.circular(8),
+                                                child: Padding(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                  child: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        Icons.fingerprint_rounded,
+                                                        size: 16,
+                                                        color: const Color(0xFF0284C7).withValues(alpha: 0.9),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Text(
+                                                        'Sentuh ikon sidik jari untuk login cepat',
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight: FontWeight.w600,
+                                                          color: const Color(0xFF0284C7).withValues(alpha: 0.9),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),
@@ -1548,6 +1788,102 @@ class _Tactile3DButtonState extends State<_Tactile3DButton> {
                     ),
                   ],
                 ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TactileBiometricButton extends StatefulWidget {
+  final VoidCallback? onPressed;
+  final bool isLoading;
+  final bool isEnrolled;
+
+  const _TactileBiometricButton({
+    required this.onPressed,
+    required this.isLoading,
+    required this.isEnrolled,
+  });
+
+  @override
+  State<_TactileBiometricButton> createState() => _TactileBiometricButtonState();
+}
+
+class _TactileBiometricButtonState extends State<_TactileBiometricButton> {
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onPressed != null && !widget.isLoading;
+
+    return Tooltip(
+      message: widget.isEnrolled ? 'Masuk dengan Sidik Jari' : 'Daftarkan Sidik Jari',
+      child: GestureDetector(
+        onTapDown: enabled
+            ? (_) {
+                setState(() => _isPressed = true);
+                HapticFeedback.lightImpact();
+              }
+            : null,
+        onTapUp: enabled ? (_) => setState(() => _isPressed = false) : null,
+        onTapCancel: enabled ? () => setState(() => _isPressed = false) : null,
+        onTap: enabled
+            ? () {
+                HapticFeedback.mediumImpact();
+                widget.onPressed?.call();
+              }
+            : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 70),
+          curve: Curves.easeOutQuad,
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: enabled
+                  ? (widget.isEnrolled
+                      ? const [
+                          Color(0xFF38BDF8),
+                          Color(0xFF0284C7),
+                          Color(0xFF0369A1),
+                        ]
+                      : const [
+                          Color(0xFFF8FAFC),
+                          Color(0xFFF1F5F9),
+                          Color(0xFFE2E8F0),
+                        ])
+                  : [
+                      Colors.grey.shade400,
+                      Colors.grey.shade500,
+                      Colors.grey.shade600,
+                    ],
+            ),
+            border: Border.all(
+              color: widget.isEnrolled ? const Color(0xFF7DD3FC) : const Color(0xFFCBD5E1),
+              width: 1.4,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: enabled
+                    ? (widget.isEnrolled
+                        ? const Color(0xFF0284C7).withValues(alpha: _isPressed ? 0.20 : 0.45)
+                        : Colors.black.withValues(alpha: 0.06))
+                    : Colors.transparent,
+                offset: Offset(0, _isPressed ? 2 : 7),
+                blurRadius: _isPressed ? 6 : 14,
+              ),
+            ],
+          ),
+          child: Center(
+            child: Icon(
+              Icons.fingerprint_rounded,
+              size: 29,
+              color: widget.isEnrolled ? Colors.white : const Color(0xFF0284C7),
+            ),
+          ),
         ),
       ),
     );

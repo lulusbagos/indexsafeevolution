@@ -23,6 +23,7 @@ import '../widgets/snackbar_msg.dart';
 import 'about_page.dart';
 import 'change_password_page.dart';
 import 'license_agreement_page.dart';
+import '../services/biometric_service.dart';
 import '../services/birthday_service.dart';
 import '../widgets/birthday_celebration_dialog.dart';
 import 'login_page.dart';
@@ -44,10 +45,13 @@ class _ProfilePageState extends State<ProfilePage> {
   ImageProvider? _image;
   bool _isUploading = false;
   bool _isRefreshingProfile = false;
+  bool _isBiometricActive = false;
 
   @override
   void initState() {
     super.initState();
+
+    _isBiometricActive = BiometricService.instance.isBiometricEnabled();
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
@@ -60,6 +64,28 @@ class _ProfilePageState extends State<ProfilePage> {
       _loadProfileImage();
       _fetchLatestProfile();
     });
+  }
+
+  Future<void> _toggleBiometrics(bool enable) async {
+    if (enable) {
+      final nik = _profile?.noNik ?? PreferenceService.getUser() ?? '';
+      final pswd = PreferenceService.getPassword() ?? '';
+      if (nik.isEmpty || pswd.isEmpty) {
+        SnackBarMsg.warning(context, 'Kredensial belum tersimpan. Silakan login ulang.');
+        return;
+      }
+      final success = await BiometricService.instance.enrollBiometrics(nik: nik, password: pswd);
+      if (success && mounted) {
+        setState(() => _isBiometricActive = true);
+        SnackBarMsg.success(context, 'Login Sidik Jari berhasil diaktifkan');
+      }
+    } else {
+      await BiometricService.instance.disableBiometrics();
+      if (mounted) {
+        setState(() => _isBiometricActive = false);
+        SnackBarMsg.info(context, 'Login Sidik Jari dinonaktifkan');
+      }
+    }
   }
 
   Future<void> _fetchLatestProfile() async {
@@ -1279,6 +1305,21 @@ class _ProfilePageState extends State<ProfilePage> {
                                 ),
                               );
                             },
+                          ),
+                          _buildDivider(),
+                          _buildSettingTile(
+                            icon: Icons.fingerprint_rounded,
+                            iconColor: const Color(0xFF0284C7),
+                            title: 'Login Biometrik / Sidik Jari',
+                            subtitle: _isBiometricActive
+                                ? 'Aktif (Masuk cepat dengan sensor sidik jari)'
+                                : 'Nonaktif (Ketuk untuk mengaktifkan)',
+                            trailing: Switch(
+                              value: _isBiometricActive,
+                              activeColor: const Color(0xFF0284C7),
+                              onChanged: (val) => _toggleBiometrics(val),
+                            ),
+                            onTap: () => _toggleBiometrics(!_isBiometricActive),
                           ),
                           _buildDivider(),
                           _buildSettingTile(

@@ -215,6 +215,41 @@ class PreferenceService {
     return decrypted.isNotEmpty ? decrypted : null;
   }
 
+  // --- BIOMETRIC AUTHENTICATION ---
+  static bool isBiometricLoginEnabled() {
+    return prefs?.getBool('biometric_enabled') ?? false;
+  }
+
+  static Future<void> setBiometricLoginEnabled(bool enabled) async {
+    await prefs?.setBool('biometric_enabled', enabled);
+  }
+
+  static Future<void> saveBiometricCredentials(String nik, String password) async {
+    await prefs?.setString('bio_nik', CryptoUtil.encrypt(nik.trim()));
+    await prefs?.setString('bio_pswd', CryptoUtil.encrypt(password));
+    await prefs?.setBool('biometric_enabled', true);
+  }
+
+  static String? getBiometricNik() {
+    final val = prefs?.getString('bio_nik');
+    if (val == null || val.isEmpty) return null;
+    final decrypted = CryptoUtil.decrypt(val);
+    return decrypted.isNotEmpty ? decrypted : null;
+  }
+
+  static String? getBiometricPassword() {
+    final val = prefs?.getString('bio_pswd');
+    if (val == null || val.isEmpty) return null;
+    final decrypted = CryptoUtil.decrypt(val);
+    return decrypted.isNotEmpty ? decrypted : null;
+  }
+
+  static Future<void> clearBiometricCredentials() async {
+    await prefs?.remove('bio_nik');
+    await prefs?.remove('bio_pswd');
+    await prefs?.setBool('biometric_enabled', false);
+  }
+
   static String? getBgToken() => prefs?.getString('bgToken');
 
   static Future<void> removeAuth() async {
