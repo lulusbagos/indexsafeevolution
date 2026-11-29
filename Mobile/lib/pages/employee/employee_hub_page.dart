@@ -374,186 +374,7 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
     }
   }
 
-  void _showEditEmployeeLockedModal() {
-    HapticFeedback.mediumImpact();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black12,
-              blurRadius: 20,
-              offset: Offset(0, -5),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            // Drag Handle
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            // Lock Icon with Glow
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFFCA5A5), width: 1.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFFEF4444).withOpacity(0.15),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: const Center(
-                child: Icon(
-                  Icons.lock_rounded,
-                  color: Color(0xFFDC2626),
-                  size: 36,
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Menu Edit Data Karyawan Dikunci',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: const Text(
-                'STATUS: SEMENTARA TERKUNCI OLEH HR/HC',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF64748B),
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.info_outline_rounded, color: Color(0xFF6366F1), size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Pembaruan mandiri profil karyawan di One DB Evolution saat ini sedang dinonaktifkan sementara untuk menjaga integritas master database dan sinkronisasi berkala data kepegawaian PT Indexim Coalindo & Mitra.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.45,
-                            color: Colors.grey.shade700,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                  Row(
-                    children: [
-                      const Icon(Icons.admin_panel_settings_rounded, color: Color(0xFF0284C7), size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Jika terdapat koreksi data resmi (KTP, SIMPER, Rekening, dll), silakan berkoordinasi langsung dengan Tim HRD / Admin One DB Evolution.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.4,
-                            color: Colors.grey.shade600,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text(
-                  'Mengerti & Tutup',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _showEditEmployeeModal();
-              },
-              icon: const Icon(Icons.visibility_outlined, size: 16, color: Color(0xFF64748B)),
-              label: const Text(
-                'Lihat Format Formulir Data Karyawan',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF64748B),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -671,11 +492,10 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
                 ),
                 _MenuItem(
                   title: 'Edit Data Karyawan',
-                  icon: Icons.lock_outline_rounded,
-                  iconColor: const Color(0xFF64748B),
-                  bgColor: const Color(0xFFF1F5F9),
-                  badge: 'TERKUNCI',
-                  onTap: _showEditEmployeeLockedModal,
+                  icon: Icons.edit_note_rounded,
+                  iconColor: const Color(0xFF0284C7),
+                  bgColor: const Color(0xFFE0F2FE),
+                  onTap: _showEditEmployeeModal,
                 ),
                 _MenuItem(
                   title: 'Mine Permit ID',
@@ -1485,7 +1305,6 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
     bool masterInitialized = false;
 
     int activeTab = 0;
-    bool isSaving = false;
 
     Future<void> loadMasterData(void Function(void Function()) setModalState) async {
       if (masterInitialized) return;
@@ -1833,16 +1652,46 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Edit Data Karyawan (One Evolution)',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F172A),
-                              ),
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Edit Data Karyawan (One Evolution)',
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEF2F2),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(color: const Color(0xFFFECACA)),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.lock_rounded, size: 11, color: Color(0xFFDC2626)),
+                                      SizedBox(width: 3),
+                                      Text(
+                                        'SIMPAN TERKUNCI',
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFFDC2626),
+                                          letterSpacing: 0.3,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                             Text(
-                              'Formulir resmi /KaryawanAdmin/Edit/ [ONE_DB_MITRA]',
+                              'Formulir resmi /KaryawanAdmin/Edit/ [ONE_DB_MITRA] • Pratinjau Data',
                               style: TextStyle(fontSize: 11, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
                             ),
                           ],
@@ -2249,135 +2098,87 @@ class _EmployeeHubPageState extends State<EmployeeHubPage> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.lock_rounded, color: Color(0xFFDC2626), size: 16),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Tombol simpan dikunci. Pembaruan data profil karyawan dikelola terpusat oleh HR/HC PT Indexim Coalindo.',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF991B1B),
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   SizedBox(
                     width: double.infinity,
                     height: 48,
-                    child: ElevatedButton(
-                      onPressed: isSaving
-                          ? null
-                          : () async {
-                              setModalState(() => isSaving = true);
-                              HapticFeedback.mediumImpact();
-
-                              final success = await _oneEvService.updateProfile({
-                                'no_nik': _nik,
-                                'nama_lengkap': namaCtrl.text.trim(),
-                                'nama_alias': aliasCtrl.text.trim(),
-                                'warga_negara': wargaCtrl.text.trim(),
-                                'no_ktp': ktpCtrl.text.trim(),
-                                'no_kk': kkCtrl.text.trim(),
-                                'jenis_kelamin': jkCtrl.text.trim(),
-                                'tempat_lahir': tempatLahirCtrl.text.trim(),
-                                'tanggal_lahir': tglLahirCtrl.text.trim(),
-                                'id_agama': curAgamaId,
-                                'agama': curAgamaName,
-                                'id_status_nikah': curStatusNikahId,
-                                'status_nikah': curStatusNikahName.isNotEmpty ? curStatusNikahName : nikahCtrl.text.trim(),
-                                'golongan_darah': curGolDarah ?? darahCtrl.text.trim(),
-                                'nama_ibu': ibuCtrl.text.trim(),
-                                'nama_ayah': ayahCtrl.text.trim(),
-                                'provinsi': curProvinsi ?? '',
-                                'kabupaten': curKabupaten ?? '',
-                                'kecamatan': curKecamatan ?? '',
-                                'desa': curDesa ?? '',
-                                'alamat': alamatCtrl.text.trim(),
-                                'rt': rtCtrl.text.trim(),
-                                'rw': rwCtrl.text.trim(),
-                                'kode_pos': kodePosCtrl.text.trim(),
-                                'hp_1': hpCtrl.text.trim(),
-                                'hp_2': hp2Ctrl.text.trim(),
-                                'email_pribadi': emailPribadiCtrl.text.trim(),
-                                'email_kantor': emailKantorCtrl.text.trim(),
-                                'kontak_darurat_nama': kdNamaCtrl.text.trim(),
-                                'kontak_darurat_telp': kdTelpCtrl.text.trim(),
-                                'kontak_darurat_telp_lain': kdTelpLainCtrl.text.trim(),
-                                'kontak_darurat_relasi': kdRelasiCtrl.text.trim(),
-                                'kontak_darurat_keterangan': kdKetCtrl.text.trim(),
-                                'no_npwp': npwpCtrl.text.trim(),
-                                'no_bpjs_tk': bpjsTkCtrl.text.trim(),
-                                'no_bpjs_kes': bpjsKesCtrl.text.trim(),
-                                'no_bpjs_pensiun': bpjsPensiunCtrl.text.trim(),
-                                'id_pendidikan': curPendidikanId,
-                                'jenjang_pendidikan': curJenjangName,
-                                'nama_sekolah': sekolahCtrl.text.trim(),
-                                'fakultas': fakultasCtrl.text.trim(),
-                                'jurusan': jurusanCtrl.text.trim(),
-                              });
-
-                              if (mounted) {
-                                setState(() {
-                                  _nama = namaCtrl.text.trim();
-                                  _namaAlias = aliasCtrl.text.trim();
-                                  _wargaNegara = wargaCtrl.text.trim();
-                                  _noKtp = ktpCtrl.text.trim();
-                                  _noKk = kkCtrl.text.trim();
-                                  _jenisKelamin = jkCtrl.text.trim();
-                                  _tempatLahir = tempatLahirCtrl.text.trim();
-                                  _tanggalLahir = tglLahirCtrl.text.trim();
-                                  _idAgama = curAgamaId;
-                                  _agama = curAgamaName;
-                                  _idStatusNikah = curStatusNikahId;
-                                  _statusNikah = curStatusNikahName.isNotEmpty ? curStatusNikahName : nikahCtrl.text.trim();
-                                  _golDarah = curGolDarah ?? darahCtrl.text.trim();
-                                  _namaIbu = ibuCtrl.text.trim();
-                                  _namaAyah = ayahCtrl.text.trim();
-                                  _provinsi = curProvinsi ?? '';
-                                  _kabupaten = curKabupaten ?? '';
-                                  _kecamatan = curKecamatan ?? '';
-                                  _desa = curDesa ?? '';
-                                  _alamat = alamatCtrl.text.trim();
-                                  _rt = rtCtrl.text.trim();
-                                  _rw = rwCtrl.text.trim();
-                                  _kodePos = kodePosCtrl.text.trim();
-                                  _hp = hpCtrl.text.trim();
-                                  _hp2 = hp2Ctrl.text.trim();
-                                  _emailKantor = emailKantorCtrl.text.trim();
-                                  _emailPribadi = emailPribadiCtrl.text.trim();
-                                  _daruratNama = kdNamaCtrl.text.trim();
-                                  _daruratTelp = kdTelpCtrl.text.trim();
-                                  _daruratTelpLain = kdTelpLainCtrl.text.trim();
-                                  _daruratRelasi = kdRelasiCtrl.text.trim();
-                                  _daruratKeterangan = kdKetCtrl.text.trim();
-                                  _noNpwp = npwpCtrl.text.trim();
-                                  _noBpjsTk = bpjsTkCtrl.text.trim();
-                                  _noBpjsKes = bpjsKesCtrl.text.trim();
-                                  _noBpjsPensiun = bpjsPensiunCtrl.text.trim();
-                                  _idPendidikan = curPendidikanId;
-                                  _jenjangPendidikan = curJenjangName;
-                                  _namaSekolah = sekolahCtrl.text.trim();
-                                  _fakultas = fakultasCtrl.text.trim();
-                                  _jurusan = jurusanCtrl.text.trim();
-                                });
-                                Navigator.of(ctx).pop();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      success
-                                          ? 'Semua form data karyawan berhasil disimpan ke database One Evolution!'
-                                          : 'Gagal memperbarui database, data disimpan lokal.',
-                                    ),
-                                    backgroundColor: success ? const Color(0xFF059669) : const Color(0xFFD97706),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
-                              }
-                            },
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        HapticFeedback.heavyImpact();
+                        showDialog(
+                          context: context,
+                          builder: (dialogCtx) => AlertDialog(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                            title: const Row(
+                              children: [
+                                Icon(Icons.lock_rounded, color: Color(0xFFDC2626), size: 22),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Tombol Simpan Dikunci',
+                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                ),
+                              ],
+                            ),
+                            content: const Text(
+                              'Pembaruan data profil karyawan saat ini hanya dapat dilakukan melalui Administrator HR/HC PT Indexim Coalindo untuk menjaga integritas master database.',
+                              style: TextStyle(fontSize: 13, height: 1.45, color: Color(0xFF334155)),
+                            ),
+                            actions: [
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF0F172A),
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: () => Navigator.pop(dialogCtx),
+                                child: const Text('Mengerti', style: TextStyle(fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.lock_rounded, size: 18, color: Color(0xFF94A3B8)),
+                      label: const Text(
+                        'Simpan Perubahan (Terkunci oleh HR)',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF94A3B8),
+                        ),
+                      ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0284C7),
+                        backgroundColor: const Color(0xFFF1F5F9),
+                        foregroundColor: const Color(0xFF94A3B8),
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         elevation: 0,
                       ),
-                      child: isSaving
-                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                          : const Text(
-                              'Simpan Perubahan ke Database',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
-                            ),
                     ),
                   ),
                 ],
