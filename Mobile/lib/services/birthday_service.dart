@@ -66,20 +66,12 @@ class BirthdayService {
 
     final colleagues = <BirthdayColleagueItem>[];
 
-    // Fallback query ke SQLite employees dengan penanganan variasi nama kolom
+    // Fallback query ke SQLite employees dengan penanganan aman terhadap variasi kolom
     try {
       final db = DatabaseService();
       final rows = await db.rawQuery(
-        '''SELECT id, no_nik, nama_lengkap, 
-                  COALESCE(departemen, depart, ?) as dept, 
-                  COALESCE(jabatan, posisi, 'Staff') as pos, 
-                  COALESCE(perusahaan, company, ?) as comp, 
-                  COALESCE(tgl_lahir, '') as tgl_lahir,
-                  hp, foto
-           FROM employees 
-           WHERE no_nik != ?
-           LIMIT 200''',
-        [userDept, userCompany, userNik],
+        'SELECT * FROM employees WHERE no_nik != ? LIMIT 200',
+        [userNik],
       );
 
       for (var r in rows) {
@@ -90,12 +82,15 @@ class BirthdayService {
             final month = int.tryParse(parts[1]);
             final day = int.tryParse(parts[2].substring(0, 2));
             if (month == now.month && day == now.day) {
+              final dept = r['departemen']?.toString() ?? r['depart']?.toString() ?? userDept;
+              final pos = r['jabatan']?.toString() ?? r['posisi']?.toString() ?? 'Staff';
+              final comp = r['perusahaan']?.toString() ?? r['company']?.toString() ?? userCompany;
               colleagues.add(BirthdayColleagueItem(
                 noNik: r['no_nik']?.toString() ?? '',
                 namaLengkap: r['nama_lengkap']?.toString() ?? '',
-                jabatan: r['pos']?.toString() ?? 'Staff',
-                departemen: r['dept']?.toString() ?? userDept,
-                perusahaan: r['comp']?.toString() ?? userCompany,
+                jabatan: pos,
+                departemen: dept,
+                perusahaan: comp,
                 hp: r['hp']?.toString() ?? '',
                 foto: r['foto']?.toString(),
                 tglLahir: tgl,

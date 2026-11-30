@@ -388,7 +388,7 @@ Widget buildSafeMapWebView(WebViewController controller) {
     params = AndroidWebViewWidgetCreationParams
         .fromPlatformWebViewWidgetCreationParams(
       params,
-      displayWithHybridComposition: false,
+      displayWithHybridComposition: true,
     );
   }
 
@@ -510,6 +510,9 @@ class _FullscreenHazardMapPageState extends State<_FullscreenHazardMapPage>
       )
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (NavigationRequest request) {
+            return NavigationDecision.prevent;
+          },
           onPageFinished: (_) {
             _injectCurrentPosition(_controller);
             Future.delayed(const Duration(milliseconds: 600), () {
@@ -518,7 +521,7 @@ class _FullscreenHazardMapPageState extends State<_FullscreenHazardMapPage>
           },
         ),
       )
-      ..loadHtmlString(widget.html, baseUrl: 'https://unpkg.com');
+      ..loadHtmlString(widget.html);
 
     _startLocationStream();
 
@@ -2868,7 +2871,7 @@ class _DashboardPageState extends State<DashboardPage>
 
     _hazardMapCtrl
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.transparent)
+      ..setBackgroundColor(const Color(0xFF0F172A))
       ..addJavaScriptChannel(
         'HazardBridge',
         onMessageReceived: (JavaScriptMessage msg) {
@@ -2899,10 +2902,16 @@ class _DashboardPageState extends State<DashboardPage>
       )
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (NavigationRequest request) {
+            return NavigationDecision.prevent;
+          },
           onPageStarted: (url) => debugPrint('[SafeMap] Page started: $url'),
           onPageFinished: (url) {
             debugPrint('[SafeMap] Page finished: $url');
             _injectCurrentPosition(_hazardMapCtrl);
+            if (_unclosedHazards.isNotEmpty) {
+              _reloadMap();
+            }
             // Leaflet may start before the embedded WebView receives its final
             // size inside the dashboard card. Recalculate once it is laid out.
             Future.delayed(const Duration(milliseconds: 350), () {
@@ -3678,9 +3687,24 @@ class _DashboardPageState extends State<DashboardPage>
     print('===> DASHBOARD RELOAD MAP: length=${_unclosedHazards.length} <===');
     final jsonStr =
         jsonEncode(_unclosedHazards.map((e) => e.toJson()).toList());
-    _hazardMapCtrl.runJavaScript(
-      'if(window.renderHazardPoints) { window.renderHazardPoints($jsonStr); } else { location.reload(); }',
-    );
+    _hazardMapCtrl.runJavaScript('''
+      (function() {
+        if (typeof window.renderHazardPoints === 'function') {
+          window.renderHazardPoints($jsonStr);
+        } else {
+          var tries = 0;
+          var interval = setInterval(function() {
+            tries++;
+            if (typeof window.renderHazardPoints === 'function') {
+              window.renderHazardPoints($jsonStr);
+              clearInterval(interval);
+            } else if (tries > 30) {
+              clearInterval(interval);
+            }
+          }, 200);
+        }
+      })();
+    ''');
   }
 
   void _showHazardCloseModal(BuildContext context, MapHazardItem hazard) {
@@ -6365,12 +6389,9 @@ String buildHazardMapHtml({
         }
       };
     </script>
-    <link rel="stylesheet" href="$baseUrl/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="$baseUrl/leaflet/leaflet.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
     <style>
       html, body, #map {
         height: 100%;
@@ -6378,6 +6399,7 @@ String buildHazardMapHtml({
         margin: 0;
         padding: 0;
         overflow: hidden;
+        background: #0f172a;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
       .leaflet-control-attribution { display: none !important; }
@@ -6613,7 +6635,8 @@ String buildHazardMapHtml({
 
       window.setUserLocation = function(lat, lng, accuracy, heading) {
         if (window.renderUserMarker) {
-          window.renderUserMarker(lat, lng, accuracy, true, heading);
+          const isNearSite = Math.abs(lat - 1.0) < 0.6 && Math.abs(lng - 117.8) < 0.6;
+          window.renderUserMarker(lat, lng, accuracy, isNearSite, heading);
         }
       };
 
@@ -6726,6 +6749,29 @@ String buildHazardMapHtml({
           }
         });
 
+        // 1. Render Heatmap jika tersedia data
+        const heatPoints = [];
+        hazardPoints.forEach((p) => {
+          if (p.lat && p.lng && (Math.abs(p.lat) > 0.001 || Math.abs(p.lng) > 0.001)) {
+            let intensity = 0.5;
+            if (p.level === 'Kritis') intensity = 1.0;
+            else if (p.level === 'Tinggi') intensity = 0.8;
+            else if (p.level === 'Sedang') intensity = 0.6;
+            else intensity = 0.4;
+            heatPoints.push([p.lat, p.lng, intensity]);
+          }
+        });
+
+        if (typeof L.heatLayer === 'function' && heatPoints.length > 0) {
+          L.heatLayer(heatPoints, {
+            radius: 35,
+            blur: 20,
+            maxZoom: 17,
+            max: 1.0,
+            gradient: { 0.2: '#06b6d4', 0.4: '#10b981', 0.6: '#f59e0b', 0.8: '#ef4444', 1.0: '#b91c1c' }
+          }).addTo(heatLayer);
+        }
+
         clusters.forEach((cluster) => {
           const N = cluster.points.length;
           const isStacked = N > 1;
@@ -6737,13 +6783,15 @@ String buildHazardMapHtml({
             topColor = '#f59e0b';
           }
 
-          L.circle([cluster.centerLat, cluster.centerLng], {
-            radius: 50,
-            color: topColor,
-            weight: 1.5,
-            fillColor: topColor,
-            fillOpacity: 0.22
-          }).addTo(heatLayer);
+          if (typeof L.heatLayer !== 'function') {
+            L.circle([cluster.centerLat, cluster.centerLng], {
+              radius: 90,
+              color: topColor,
+              weight: 1.5,
+              fillColor: topColor,
+              fillOpacity: 0.25
+            }).addTo(heatLayer);
+          }
 
           if (!isStacked) {
             const point = cluster.points[0];
@@ -6900,6 +6948,22 @@ String buildHazardMapHtml({
           }
         });
 
+        // Auto-fit bounds ke area temuan tambang jika user berada di luar area tambang
+        if (hazardPoints.length > 0) {
+          const validCoords = hazardPoints
+            .filter(p => p.lat && p.lng && (Math.abs(p.lat) > 0.001 || Math.abs(p.lng) > 0.001))
+            .map(p => [p.lat, p.lng]);
+          if (validCoords.length > 0) {
+            const isNearSite = userCoordinates &&
+              Math.abs(userCoordinates[0] - 1.0) < 0.6 &&
+              Math.abs(userCoordinates[1] - 117.8) < 0.6;
+            if (!isNearSite) {
+              const bounds = L.latLngBounds(validCoords);
+              map.fitBounds(bounds, { padding: [25, 25], maxZoom: 15 });
+            }
+          }
+        }
+
         window.setMapMode(currentMode);
       };
 
@@ -7033,20 +7097,11 @@ String buildHazardMapHtml({
         };
 
         if (hasUserPos) {
-          window.renderUserMarker(initialUserLat, initialUserLng, initialAccuracy, true);
+          const isNearSite = Math.abs(initialUserLat - 1.0) < 0.6 && Math.abs(initialUserLng - 117.8) < 0.6;
+          window.renderUserMarker(initialUserLat, initialUserLng, initialAccuracy, isNearSite);
         }
 
         window.renderHazardPoints(hazardPoints);
-
-        if (!hasUserPos && !userCoordinates && hazardPoints.length > 0) {
-          const validCoords = hazardPoints
-            .filter(p => p.lat && p.lng && (Math.abs(p.lat) > 0.001 || Math.abs(p.lng) > 0.001))
-            .map(p => [p.lat, p.lng]);
-          if (validCoords.length > 0) {
-            const bounds = L.latLngBounds(validCoords);
-            map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
-          }
-        }
 
         const legend = L.control({ position: 'bottomleft' });
         legend.onAdd = function () {
