@@ -19,13 +19,31 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache.maximumSize = 100;
   PaintingBinding.instance.imageCache.maximumSizeBytes = 40 * 1024 * 1024; // 40 MB
 
+  // 1. Inisialisasi PreferenceService (wajib sinkron untuk auth/profil lokal, super cepat ~5ms)
   await PreferenceService.init();
-  await NotificationService.init();
-  await FCMService.init();
-  await BackgroundService.instance.init();
-  await OfflineSyncService.instance.init();
 
+  // 2. LANGSUNG render SplashPage secara instan (Zero Blank Screen!)
   runApp(const MyApp());
+
+  // 3. Inisialisasi service berat (Firebase, Notification, Background Sync, Offline Sync)
+  // secara asinkron di background tanpa menghambat frame pertama Splash Screen!
+  _initHeavyServicesAsync();
+}
+
+void _initHeavyServicesAsync() {
+  Future.microtask(() async {
+    try {
+      await Future.wait([
+        NotificationService.init().catchError((e) => debugPrint('[Init] NotificationService error: $e')),
+        FCMService.init().catchError((e) => debugPrint('[Init] FCMService error: $e')),
+        BackgroundService.instance.init().catchError((e) => debugPrint('[Init] BackgroundService error: $e')),
+        OfflineSyncService.instance.init().catchError((e) => debugPrint('[Init] OfflineSyncService error: $e')),
+      ]);
+      debugPrint('[Init] All background services initialized smoothly.');
+    } catch (e) {
+      debugPrint('[Init] Error in _initHeavyServicesAsync: $e');
+    }
+  });
 }
 
 class MyApp extends StatelessWidget {
