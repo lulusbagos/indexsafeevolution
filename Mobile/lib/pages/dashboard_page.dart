@@ -863,6 +863,7 @@ class _FullscreenHazardMapPageState extends State<_FullscreenHazardMapPage>
       _controller
           .runJavaScript('if(window.clearGuideLine) window.clearGuideLine();');
     } else {
+      _controller.runJavaScript("if(window.locateMe) window.locateMe();");
       _updateMapGuide();
     }
   }
@@ -2918,6 +2919,11 @@ class _DashboardPageState extends State<DashboardPage>
               _hazardMapCtrl.runJavaScript(
                 'if (window.map) { window.map.invalidateSize(true); }',
               );
+              if (_hazardMapMode != 'off') {
+                _hazardMapCtrl.runJavaScript(
+                  'if (window.locateMe) { window.locateMe(); }',
+                );
+              }
             });
           },
           onWebResourceError: (error) {
@@ -3680,6 +3686,10 @@ class _DashboardPageState extends State<DashboardPage>
     if (mode == 'off') {
       _nearbyAlertHazard = null;
       _nearbyDistance = 0;
+    } else {
+      _hazardMapCtrl.runJavaScript(
+        "if(window.locateMe) window.locateMe();",
+      );
     }
   }
 
@@ -6638,6 +6648,9 @@ String buildHazardMapHtml({
           if (map.hasLayer(heatLayer)) map.removeLayer(heatLayer);
           if (map.hasLayer(markerLayer)) map.removeLayer(markerLayer);
         }
+        if (mode !== 'off' && userCoordinates) {
+          map.flyTo(userCoordinates, 16.5, { animate: true, duration: 0.6 });
+        }
       };
 
       window.toggleHeatmap = function(active) {
@@ -6646,8 +6659,8 @@ String buildHazardMapHtml({
 
       window.setUserLocation = function(lat, lng, accuracy, heading) {
         if (window.renderUserMarker) {
-          const isNearSite = Math.abs(lat - 1.0) < 0.6 && Math.abs(lng - 117.8) < 0.6;
-          window.renderUserMarker(lat, lng, accuracy, isNearSite, heading);
+          const shouldFly = (currentMode !== 'off');
+          window.renderUserMarker(lat, lng, accuracy, shouldFly, heading);
         }
       };
 
@@ -6959,19 +6972,16 @@ String buildHazardMapHtml({
           }
         });
 
-        // Auto-fit bounds ke area temuan tambang jika user berada di luar area tambang
-        if (hazardPoints.length > 0) {
+        // Pusatkan peta ke lokasi user saat mode aktif, atau bounds temuan jika posisi user belum tersedia
+        if (userCoordinates && currentMode !== 'off') {
+          map.setView(userCoordinates, 16);
+        } else if (hazardPoints.length > 0) {
           const validCoords = hazardPoints
             .filter(p => p.lat && p.lng && (Math.abs(p.lat) > 0.001 || Math.abs(p.lng) > 0.001))
             .map(p => [p.lat, p.lng]);
           if (validCoords.length > 0) {
-            const isNearSite = userCoordinates &&
-              Math.abs(userCoordinates[0] - 1.0) < 0.6 &&
-              Math.abs(userCoordinates[1] - 117.8) < 0.6;
-            if (!isNearSite) {
-              const bounds = L.latLngBounds(validCoords);
-              map.fitBounds(bounds, { padding: [25, 25], maxZoom: 15 });
-            }
+            const bounds = L.latLngBounds(validCoords);
+            map.fitBounds(bounds, { padding: [25, 25], maxZoom: 15 });
           }
         }
 
@@ -7016,9 +7026,9 @@ String buildHazardMapHtml({
 
         map = L.map('map', {
           center: hasUserPos ? [initialUserLat, initialUserLng] : [1.0564, 117.7265],
-          zoom: hasUserPos ? 16 : 13.5,
+          zoom: hasUserPos ? 16.5 : 13.5,
           maxZoom: 19,
-          minZoom: 10,
+          minZoom: 4,
           layers: [googleSat],
           preferCanvas: true,
           zoomControl: false,
@@ -7102,14 +7112,21 @@ String buildHazardMapHtml({
             </div>
           `);
 
-          if (autoFly) {
-            map.setView(userCoordinates, 16);
+          if (autoFly && map) {
+            const curCenter = map.getCenter();
+            const dLat = Math.abs(curCenter.lat - lat);
+            const dLng = Math.abs(curCenter.lng - lng);
+            if (dLat > 0.5 || dLng > 0.5) {
+              map.setView(userCoordinates, 16.5);
+            } else {
+              map.flyTo(userCoordinates, 16.5, { animate: true, duration: 0.6 });
+            }
           }
         };
 
         if (hasUserPos) {
-          const isNearSite = Math.abs(initialUserLat - 1.0) < 0.6 && Math.abs(initialUserLng - 117.8) < 0.6;
-          window.renderUserMarker(initialUserLat, initialUserLng, initialAccuracy, isNearSite);
+          const shouldFly = (currentMode !== 'off');
+          window.renderUserMarker(initialUserLat, initialUserLng, initialAccuracy, shouldFly);
         }
 
         window.renderHazardPoints(hazardPoints);
