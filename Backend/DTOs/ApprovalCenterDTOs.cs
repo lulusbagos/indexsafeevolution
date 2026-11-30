@@ -85,7 +85,7 @@ namespace Indexsafe.Api.DTOs
     public class ApprovalActionRequestDto
     {
         public long ApprovalId { get; set; }
-        public string Action { get; set; } = "APPROVED"; // APPROVED or REJECTED
+        public string Action { get; set; } = "APPROVED"; // APPROVED, REJECTED, or REVISION
         public string? Notes { get; set; }
         public string? UserNik { get; set; }
         public string? UserName { get; set; }

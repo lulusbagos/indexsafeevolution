@@ -1185,10 +1185,17 @@ class _ApprovalCenterPageState extends State<ApprovalCenterPage>
         fg = const Color(0xFF334155);
         text = 'Dicetak';
         break;
+      case 'NEED_REVISION':
+      case 'REVISION':
+      case 'REVISI':
+        bg = const Color(0xFFFEF3C7);
+        fg = const Color(0xFFD97706);
+        text = 'Perlu Revisi';
+        break;
       case 'REJECTED':
         bg = const Color(0xFFFEE2E2);
         fg = const Color(0xFFB91C1C);
-        text = 'Ditolak';
+        text = 'Ditolak (Permanen)';
         break;
       default:
         bg = const Color(0xFFF1F5F9);
@@ -1262,34 +1269,175 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
   }
 
   Future<void> _submitAction(String action) async {
-    if (action == 'REJECTED' && _notesCtrl.text.trim().isEmpty) {
+    final notes = _notesCtrl.text.trim();
+    final bool isReject = action == 'REJECTED';
+    final bool isRevision = action == 'REVISION' || action == 'NEED_REVISION';
+
+    // 1. Validasi Catatan Wajib
+    if (isReject && notes.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Harap masukkan catatan penolakan.'),
-          backgroundColor: Colors.red,
+          content: Text('Harap masukkan alasan penolakan pada catatan keputusan.'),
+          backgroundColor: Color(0xFFDC2626),
         ),
       );
       return;
     }
 
+    if (isRevision && notes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Harap tuliskan catatan bagian mana yang perlu direvisi oleh pemohon.'),
+          backgroundColor: Color(0xFFD97706),
+        ),
+      );
+      return;
+    }
+
+    // 2. Dialog Konfirmasi Interaktif dengan Tanda Khusus
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(action == 'APPROVED' ? 'Setujui Pengajuan?' : 'Tolak Pengajuan?'),
-        content: Text(
-          action == 'APPROVED'
-              ? 'Pengajuan ini akan disetujui dan dilanjutkan ke tahap berikutnya.'
-              : 'Pengajuan ini akan ditolak dan proses approval dihentikan.',
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+        contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        title: Row(
+          children: [
+            Icon(
+              isReject
+                  ? Icons.warning_amber_rounded
+                  : isRevision
+                      ? Icons.edit_note_rounded
+                      : Icons.check_circle_outline_rounded,
+              color: isReject
+                  ? const Color(0xFFDC2626)
+                  : isRevision
+                      ? const Color(0xFFD97706)
+                      : const Color(0xFF059669),
+              size: 26,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                isReject
+                    ? 'Tolak Pengajuan (Permanen)?'
+                    : isRevision
+                        ? 'Minta Revisi Pengajuan?'
+                        : 'Setujui Pengajuan?',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: isReject ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isReject) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFCA5A5)),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.block_rounded, size: 20, color: Color(0xFFDC2626)),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'PERHATIAN: Penolakan bersifat PERMANEN! Pengajuan ini akan ditutup dan pemohon TIDAK BISA mengajukan kembali dokumen ini.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF991B1B),
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (notes.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Alasan Penolakan: "$notes"',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontStyle: FontStyle.italic),
+                ),
+              ],
+            ] else if (isRevision) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline_rounded, size: 20, color: Color(0xFFD97706)),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Pengajuan ini akan dikembalikan ke pemohon untuk diperbaiki. Pemohon dapat memperbarui data dan mengajukan kembali dokumen ini.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF92400E),
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (notes.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Catatan Revisi: "$notes"',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontStyle: FontStyle.italic),
+                ),
+              ],
+            ] else ...[
+              const Text(
+                'Pengajuan ini akan disetujui dan dilanjutkan ke tahapan approval berikutnya.',
+                style: TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.35),
+              ),
+            ],
+          ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal', style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w700)),
+          ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: action == 'APPROVED' ? const Color(0xFF059669) : const Color(0xFFEF4444),
+              backgroundColor: isReject
+                  ? const Color(0xFFDC2626)
+                  : isRevision
+                      ? const Color(0xFFD97706)
+                      : const Color(0xFF059669),
               foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(action == 'APPROVED' ? 'Ya, Setujui' : 'Ya, Tolak'),
+            child: Text(
+              isReject
+                  ? 'Ya, Tolak Permanen'
+                  : isRevision
+                      ? 'Ya, Minta Revisi'
+                      : 'Ya, Setujui',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       ),
@@ -1301,7 +1449,7 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
     final res = await _api.postApprovalAction(
       approvalId: widget.approvalId,
       action: action,
-      notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+      notes: notes.isEmpty ? null : notes,
     );
 
     res.fold(
@@ -1583,7 +1731,7 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
           // Catatan Approval (hanya jika berwenang approve)
           if (canApprove) ...[
             const Text(
-              'Catatan Keputusan (Opsional untuk Setuju, Wajib untuk Tolak)',
+              'Catatan Keputusan (Wajib untuk Tolak & Revisi, Opsional untuk Setuju)',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF475569)),
             ),
             const SizedBox(height: 6),
@@ -1591,7 +1739,7 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
               controller: _notesCtrl,
               maxLines: 2,
               decoration: InputDecoration(
-                hintText: 'Tuliskan catatan verifikasi di sini...',
+                hintText: 'Tuliskan catatan verifikasi / poin revisi di sini...',
                 hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                 filled: true,
                 fillColor: const Color(0xFFF8FAFC),
@@ -1608,6 +1756,33 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
                   borderSide: const BorderSide(color: Color(0xFF1D4ED8)),
                 ),
                 contentPadding: const EdgeInsets.all(12),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.warning_amber_rounded, size: 15, color: Color(0xFFDC2626)),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'PENTING: Jika memilih "Tolak (Permanen)", pengajuan ditutup permanen dan pemohon TIDAK BISA mengajukan lagi. Gunakan "Perlu Revisi" jika dokumen masih dapat diperbaiki oleh pemohon.',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: Color(0xFFB91C1C),
+                        height: 1.3,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1648,6 +1823,7 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
 
     final isDone = status == 'APPROVED' || status == 'COMPLETE';
     final isRejected = status == 'REJECTED';
+    final isRevision = status == 'NEED_REVISION' || status == 'REVISION' || status == 'REVISI';
 
     Color dotColor = const Color(0xFFCBD5E1);
     IconData icon = Icons.circle;
@@ -1657,6 +1833,9 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
     } else if (isRejected) {
       dotColor = const Color(0xFFEF4444);
       icon = Icons.cancel_rounded;
+    } else if (isRevision) {
+      dotColor = const Color(0xFFD97706);
+      icon = Icons.edit_note_rounded;
     } else {
       dotColor = const Color(0xFFF59E0B);
       icon = Icons.hourglass_top_rounded;
@@ -1695,7 +1874,7 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      status,
+                      isRevision ? 'PERLU REVISI' : status,
                       style: TextStyle(color: dotColor, fontSize: 9, fontWeight: FontWeight.w800),
                     ),
                   ),
@@ -1734,7 +1913,7 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
 
   Widget _buildActionBar() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       decoration: const BoxDecoration(
         color: Colors.white,
         boxShadow: [
@@ -1749,24 +1928,63 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
         top: false,
         child: Row(
           children: [
+            // 1. Tombol Tolak Permanen (Reject)
             Expanded(
+              flex: 3,
               child: SizedBox(
                 height: 44,
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFFEF4444),
-                    side: const BorderSide(color: Color(0xFFEF4444)),
+                    side: const BorderSide(color: Color(0xFFEF4444), width: 1.2),
+                    backgroundColor: const Color(0xFFFEF2F2),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   onPressed: _isSubmitting ? null : () => _submitAction('REJECTED'),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  label: const Text('Tolak', style: TextStyle(fontWeight: FontWeight.w800)),
+                  icon: const Icon(Icons.cancel_rounded, size: 16),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Tolak (Permanen)',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
+                    ),
+                  ),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
+
+            // 2. Tombol Perlu Revisi (Need Revision)
             Expanded(
-              flex: 2,
+              flex: 3,
+              child: SizedBox(
+                height: 44,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFD97706),
+                    side: const BorderSide(color: Color(0xFFD97706), width: 1.2),
+                    backgroundColor: const Color(0xFFFFFBEB),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: _isSubmitting ? null : () => _submitAction('REVISION'),
+                  icon: const Icon(Icons.edit_note_rounded, size: 18),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Perlu Revisi',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+
+            // 3. Tombol Setujui (Approve)
+            Expanded(
+              flex: 4,
               child: SizedBox(
                 height: 44,
                 child: ElevatedButton.icon(
@@ -1774,19 +1992,23 @@ class _ApprovalDetailBottomSheetState extends State<_ApprovalDetailBottomSheet> 
                     backgroundColor: const Color(0xFF059669),
                     foregroundColor: Colors.white,
                     elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   onPressed: _isSubmitting ? null : () => _submitAction('APPROVED'),
                   icon: _isSubmitting
                       ? const SizedBox(
-                          width: 18,
-                          height: 18,
+                          width: 16,
+                          height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
-                      : const Icon(Icons.check_rounded, size: 18),
-                  label: Text(
-                    _isSubmitting ? 'Memproses...' : 'Setujui Pengajuan',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                      : const Icon(Icons.check_circle_rounded, size: 16),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _isSubmitting ? 'Memproses...' : 'Setujui',
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                    ),
                   ),
                 ),
               ),

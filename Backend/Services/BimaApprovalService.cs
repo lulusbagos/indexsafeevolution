@@ -723,9 +723,9 @@ namespace Indexsafe.Api.Services
             }
 
             var actionUpper = req.Action.Trim().ToUpper();
-            if (actionUpper != "APPROVED" && actionUpper != "REJECTED")
+            if (actionUpper != "APPROVED" && actionUpper != "REJECTED" && actionUpper != "REVISION" && actionUpper != "NEED_REVISION" && actionUpper != "REVISI")
             {
-                res.Message = "Action must be APPROVED or REJECTED";
+                res.Message = "Action must be APPROVED, REJECTED, or REVISION";
                 return res;
             }
 
@@ -838,6 +838,7 @@ namespace Indexsafe.Api.Services
                 }
 
                 // 2. Mark current record as processed
+                var dbAction = (actionUpper == "REVISION" || actionUpper == "REVISI") ? "NEED_REVISION" : actionUpper;
                 const string sqlUpdateCur = @"
                     UPDATE public.request_approval
                     SET is_current_document = false,
@@ -849,7 +850,7 @@ namespace Indexsafe.Api.Services
                     WHERE id = @id;";
 
                 await using var cmdUp = new NpgsqlCommand(sqlUpdateCur, conn, tran);
-                cmdUp.Parameters.AddWithValue("@action", actionUpper);
+                cmdUp.Parameters.AddWithValue("@action", dbAction);
                 cmdUp.Parameters.AddWithValue("@actionBy", req.UserNik ?? string.Empty);
                 cmdUp.Parameters.AddWithValue("@actionByName", req.UserName ?? string.Empty);
                 cmdUp.Parameters.AddWithValue("@notes", (object?)req.Notes ?? DBNull.Value);
@@ -858,7 +859,7 @@ namespace Indexsafe.Api.Services
 
                 if (actionUpper == "REJECTED")
                 {
-                    // Update underlying document to REJECTED or CLOSED
+                    // Update underlying document to REJECTED (Penolakan bersifat permanen, tidak bisa diajukan kembali)
                     if (module == "PERMIT")
                     {
                         const string sqlRejPermit = "UPDATE public.tb_permit SET status = 'REJECTED' WHERE req_id = @reqId;";
@@ -885,8 +886,42 @@ namespace Indexsafe.Api.Services
 
                     await tran.CommitAsync();
                     res.Success = true;
-                    res.Message = "Pengajuan berhasil ditolak (REJECTED)";
+                    res.Message = "Pengajuan berhasil ditolak permanen (REJECTED)";
                     res.NextStatus = "REJECTED";
+                    return res;
+                }
+
+                if (actionUpper == "REVISION" || actionUpper == "NEED_REVISION" || actionUpper == "REVISI")
+                {
+                    // Update underlying document to NEED_REVISION (Dapat diperbaiki & diajukan kembali oleh pemohon)
+                    if (module == "PERMIT")
+                    {
+                        const string sqlRevPermit = "UPDATE public.tb_permit SET status = 'NEED_REVISION' WHERE req_id = @reqId;";
+                        await using var cmd = new NpgsqlCommand(sqlRevPermit, conn, tran);
+                        cmd.Parameters.AddWithValue("@reqId", reqId);
+                        await cmd.ExecuteNonQueryAsync();
+                    }
+                    else if (module == "SIMPER")
+                    {
+                        const string sqlRevSimper = @"
+                            UPDATE public.tb_simper SET status = 'NEED_REVISION'
+                            WHERE id = (SELECT simper_id FROM public.tb_simper_unit WHERE req_id = @reqId LIMIT 1);";
+                        await using var cmd = new NpgsqlCommand(sqlRevSimper, conn, tran);
+                        cmd.Parameters.AddWithValue("@reqId", reqId);
+                        await cmd.ExecuteNonQueryAsync();
+                    }
+                    else if (module == "SPECIAL_PERMIT")
+                    {
+                        const string sqlRevSp = "UPDATE public.special_permit SET status = 'NEED_REVISION' WHERE req_id = @reqId;";
+                        await using var cmd = new NpgsqlCommand(sqlRevSp, conn, tran);
+                        cmd.Parameters.AddWithValue("@reqId", reqId);
+                        await cmd.ExecuteNonQueryAsync();
+                    }
+
+                    await tran.CommitAsync();
+                    res.Success = true;
+                    res.Message = "Pengajuan berhasil dikembalikan untuk revisi (NEED_REVISION)";
+                    res.NextStatus = "NEED_REVISION";
                     return res;
                 }
 
