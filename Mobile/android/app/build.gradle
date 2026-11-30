@@ -52,7 +52,12 @@ android {
         // The native output of package:jni is not merged by the Flutter
         // plugin loader on this project/AGP combination. Package it explicitly
         // so JniPlugin can load libdartjni.so at app start.
-        main.jniLibs.srcDirs += "${rootProject.buildDir}/jni/intermediates/merged_native_libs/debug/mergeDebugNativeLibs/out"
+        debug {
+            jniLibs.srcDirs += "${rootProject.buildDir}/jni/intermediates/merged_native_libs/debug/mergeDebugNativeLibs/out"
+        }
+        release {
+            jniLibs.srcDirs += "${rootProject.buildDir}/jni/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out"
+        }
     }
 
     defaultConfig {

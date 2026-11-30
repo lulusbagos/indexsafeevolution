@@ -37,18 +37,17 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
 
     _animCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1000),
+      duration: const Duration(milliseconds: 600),
     );
 
-    _scaleAnim = CurvedAnimation(
-      parent: _animCtrl,
-      curve: Curves.easeOutBack,
+    _scaleAnim = Tween<double>(begin: 0.95, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _animCtrl,
+        curve: Curves.easeOutBack,
+      ),
     );
 
-    _fadeAnim = CurvedAnimation(
-      parent: _animCtrl,
-      curve: Curves.easeIn,
-    );
+    _fadeAnim = const AlwaysStoppedAnimation<double>(1.0);
 
     _animCtrl.forward();
 
