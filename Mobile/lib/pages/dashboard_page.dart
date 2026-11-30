@@ -4524,36 +4524,47 @@ class _DashboardPageState extends State<DashboardPage>
     try {
       int serverUnread = 0;
       int serverUnactioned = 0;
+      int serverTotal = 0;
       try {
         final counts = await _api.getNotificationCounts();
         serverUnread = (counts['unread'] as num?)?.toInt() ?? 0;
         serverUnactioned = (counts['unactioned'] as num?)?.toInt() ?? 0;
-        final activeActionPlan = (counts['active_action_plan_count'] as num?)?.toInt() ?? 0;
-        if (activeActionPlan > serverUnactioned) serverUnactioned = activeActionPlan;
+        serverTotal = (counts['total'] as num?)?.toInt() ?? 0;
       } catch (_) {}
 
-      // Unread count dari database lokal SQLite HP
+      final profile = PreferenceService.getProfile();
+      final userNik = profile?.noNik?.trim();
+      final userId = profile?.id;
+
+      // Unread count dari database lokal SQLite HP (3 bulan terakhir, exclude expired birthday)
       int offlineUnread = 0;
       try {
-        offlineUnread = await DatabaseService().getOfflineUnreadNotificationCount(months: 3);
+        offlineUnread = await DatabaseService().getOfflineUnreadNotificationCount(months: 3, nik: userNik);
       } catch (_) {}
 
-      // Hitung pendingan PJA lokal dari tabel action_plans
+      // Hitung pendingan PJA lokal dari tabel action_plans hanya untuk user bersangkutan
       int offlinePjaPending = 0;
       try {
         final db = await DatabaseService().database;
-        final pjaRes = await db.rawQuery(
-          "SELECT count(*) as cnt FROM action_plans WHERE (status = 0 OR status IS NULL) AND deleted_at IS NULL",
-        );
-        if (pjaRes.isNotEmpty && pjaRes.first['cnt'] != null) {
-          offlinePjaPending = (pjaRes.first['cnt'] as num).toInt();
+        if (userId != null || (userNik != null && userNik.isNotEmpty)) {
+          final pjaRes = await db.rawQuery(
+            "SELECT count(*) as cnt FROM action_plans WHERE (status = 0 OR status IS NULL) AND deleted_at IS NULL AND (pja_id = ? OR pic_id = ?)",
+            [userId ?? -1, userId ?? -1],
+          );
+          if (pjaRes.isNotEmpty && pjaRes.first['cnt'] != null) {
+            offlinePjaPending = (pjaRes.first['cnt'] as num).toInt();
+          }
         }
       } catch (_) {}
 
-      final effectiveUnread = serverUnread > offlineUnread ? serverUnread : offlineUnread;
       final effectivePja = offlinePjaPending > serverUnactioned ? offlinePjaPending : serverUnactioned;
-
-      int totalCount = effectiveUnread + effectivePja;
+      // Gunakan serverTotal / effectivePja agar tidak menduplikasi unread & unactioned
+      int totalCount = serverTotal > 0
+          ? serverTotal
+          : (serverUnread > offlineUnread ? serverUnread : offlineUnread);
+      if (effectivePja > totalCount) {
+        totalCount = effectivePja;
+      }
 
       // Tambahkan pending approval jika user memiliki permohonan persetujuan
       if (_pendingApprovalCount > 0) {

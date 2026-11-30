@@ -236,7 +236,18 @@ Future<bool> syncTran(
       if (row['departemen_pja'] != null) {
         cleanMap['departemen_pja'] = row['departemen_pja'].toString();
       }
-      cleanMap['status_temuan'] ??= (row['status'] == 1 ? 'Closed' : 'Open');
+      final statusVal = row['status'];
+      final bool isClosedStatus = statusVal == 2 ||
+          statusVal == 1 ||
+          statusVal?.toString() == '2' ||
+          statusVal?.toString() == '1' ||
+          cleanMap['status_temuan']?.toString().toLowerCase() == 'closed' ||
+          (row['repair_remark'] != null && row['repair_remark'].toString().trim().isNotEmpty);
+      cleanMap['status_temuan'] = isClosedStatus ? 'Closed' : 'Open';
+      if (isClosedStatus) {
+        cleanMap['perbaikan'] ??= (row['repair_remark'] ?? row['catatan'] ?? 'Telah diperbaiki langsung oleh pelapor.').toString();
+        cleanMap['tindakan_perbaikan'] ??= cleanMap['perbaikan'];
+      }
 
       final files = <String, String>{};
       if ((row['image'] ?? '') != '') {

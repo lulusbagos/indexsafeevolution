@@ -159,8 +159,11 @@ class HazardReportItem {
       isMyReport: json['is_my_report'] == true,
       isAssignedToMe: json['is_assigned_to_me'] == true,
       canTakeUp: json['can_take_up'] == true ||
-          (json['is_assigned_to_me'] == true && stat.toLowerCase() == 'open'),
-      canClose: json['can_close'] == true,
+          (json['is_assigned_to_me'] == true && stat.toLowerCase() == 'open') ||
+          (json['is_my_report'] == true && stat.toLowerCase() == 'open'),
+      canClose: json['can_close'] == true ||
+          (json['is_my_report'] == true && stat.toLowerCase() != 'closed') ||
+          (json['is_assigned_to_me'] == true && stat.toLowerCase() != 'closed'),
       canReassign: json['can_reassign'] == true,
       canDelete: json['can_delete'] == true || isOffline,
       isOfflinePending: isOffline,

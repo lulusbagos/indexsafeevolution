@@ -127,7 +127,7 @@ namespace Indexsafe.Api.Controllers
                 foreach (var h in activeHazards)
                 {
                     bool exists = await _context.Notifications
-                        .AnyAsync(n => n.RecipientNik == userNik && !n.IsActioned &&
+                        .AnyAsync(n => n.RecipientNik == userNik &&
                             (n.Url == $"/Hazard/Detail/{h.Id}" || n.Message.Contains($"#{h.Id}")));
                     if (!exists)
                     {
@@ -161,7 +161,7 @@ namespace Indexsafe.Api.Controllers
                 foreach (var ap in activePics)
                 {
                     bool exists = await _context.Notifications
-                        .AnyAsync(n => n.RecipientNik == userNik && !n.IsActioned &&
+                        .AnyAsync(n => n.RecipientNik == userNik &&
                             (n.Url == $"/ActionPlan/Detail/{ap.Id}" || n.Message.Contains($"AP-#{ap.Id}") || n.Message.Contains($"#{ap.Id}")));
                     if (!exists)
                     {
@@ -195,7 +195,7 @@ namespace Indexsafe.Api.Controllers
                 foreach (var ap in activePjas)
                 {
                     bool exists = await _context.Notifications
-                        .AnyAsync(n => n.RecipientNik == userNik && !n.IsActioned &&
+                        .AnyAsync(n => n.RecipientNik == userNik &&
                             (n.Url == $"/ActionPlan/Detail/{ap.Id}" || n.Message.Contains($"AP-#{ap.Id}") || n.Message.Contains($"#{ap.Id}")));
                     if (!exists)
                     {
@@ -230,7 +230,7 @@ namespace Indexsafe.Api.Controllers
                 foreach (var insp in activeInspections)
                 {
                     bool exists = await _context.Notifications
-                        .AnyAsync(n => n.RecipientNik == userNik && !n.IsActioned &&
+                        .AnyAsync(n => n.RecipientNik == userNik &&
                             (n.Url == $"/Inspection/Detail/{insp.Id}" || n.Message.Contains($"INSP-#{insp.Id}") || n.Message.Contains($"#{insp.Id}")));
                     if (!exists)
                     {
@@ -414,27 +414,36 @@ namespace Indexsafe.Api.Controllers
             {
                 await EnsurePendingTagNotificationsAsync(userNik);
             }
+            var today = DateTime.Today;
             var coachingCutoff = DateTime.Now.AddDays(-7);
+            var cutoffDate = DateTime.Now.AddMonths(-3);
 
             // Sesuai permintaan pengguna:
             // 1. Notifikasi completed/closed tidak ditampilkan
             // 2. Coaching hanya bertahan 7 hari, setelah itu hilang
-            // 3. Coaching tidak memiliki status/tindak lanjut (tidak masuk unactioned)
+            // 3. Batasi notifikasi pada cutoff 3 bulan terakhir agar seirama dengan GetNotifications (menghilangkan ratusan notifikasi lampau)
+            // 4. Ucapan ulang tahun otomatis kadaluarsa & hilang setelah lewat hari H (CreatedAt.Date < today)
             int unreadCount = await _context.Notifications
                 .CountAsync(n => !string.IsNullOrEmpty(n.RecipientNik) && n.RecipientNik.Trim() == userNik 
                     && !n.IsRead 
                     && !n.IsActioned 
+                    && n.CreatedAt >= cutoffDate
                     && n.NotifType != "hazard_completed" 
                     && n.NotifType != "hazard_closed"
                     && !(
                         (n.Title.Contains("Coaching") || n.Title.Contains("Pembinaan") || n.Message.Contains("Coaching") || n.Message.Contains("Pembinaan") || (n.NotifType != null && n.NotifType.Contains("coaching")) || (n.Url != null && n.Url.Contains("Performance")))
                         && n.CreatedAt < coachingCutoff
                     )
+                    && !(
+                        (n.NotifType == "birthday" || n.Title.Contains("Ulang Tahun") || n.Title.Contains("Birthday") || n.Message.Contains("Ulang Tahun"))
+                        && n.CreatedAt.Date < today
+                    )
                 );
 
             int unactionedNotifs = await _context.Notifications
                 .CountAsync(n => !string.IsNullOrEmpty(n.RecipientNik) && n.RecipientNik.Trim() == userNik 
                     && !n.IsActioned 
+                    && n.CreatedAt >= cutoffDate
                     && n.NotifType != "hazard_completed" 
                     && n.NotifType != "hazard_closed"
                     && !n.Title.Contains("Coaching") 
@@ -443,13 +452,17 @@ namespace Indexsafe.Api.Controllers
                     && !n.Message.Contains("Pembinaan")
                     && (n.NotifType == null || !n.NotifType.Contains("coaching"))
                     && (n.Url == null || !n.Url.Contains("Performance"))
+                    && !(
+                        (n.NotifType == "birthday" || n.Title.Contains("Ulang Tahun") || n.Title.Contains("Birthday") || n.Message.Contains("Ulang Tahun"))
+                        && n.CreatedAt.Date < today
+                    )
                 );
 
-            // Periksa temuan aktif di database yang secara spesifik menunjuk user yang login sebagai PJA
+            // Periksa temuan aktif di database yang secara spesifik menunjuk user yang login sebagai PJA (dalam 3 bulan terakhir)
             int activeHazardPja = await _context.HazardReports
-                .CountAsync(h => !h.IsDeleted && h.NikPja != null && h.NikPja.Trim() == userNik && h.StatusTemuan != "Closed");
+                .CountAsync(h => !h.IsDeleted && h.NikPja != null && h.NikPja.Trim() == userNik && h.StatusTemuan != "Closed" && h.CreatedAt >= cutoffDate);
             int activeActionPlans = await _context.ActionPlans
-                .CountAsync(a => !a.IsDeleted && ((a.NikPic != null && a.NikPic.Trim() == userNik) || (a.NikPja != null && a.NikPja.Trim() == userNik)) && a.Status != "Closed");
+                .CountAsync(a => !a.IsDeleted && ((a.NikPic != null && a.NikPic.Trim() == userNik) || (a.NikPja != null && a.NikPja.Trim() == userNik)) && a.Status != "Closed" && a.CreatedAt >= cutoffDate);
 
             int totalActionPending = Math.Max(unactionedNotifs, activeHazardPja + activeActionPlans);
             int totalPending = Math.Max(unreadCount, totalActionPending);
@@ -474,6 +487,7 @@ namespace Indexsafe.Api.Controllers
             {
                 await EnsurePendingTagNotificationsAsync(userNik);
             }
+            var today = DateTime.Today;
             var coachingCutoff = DateTime.Now.AddDays(-7);
             var cutoffDate = DateTime.Now.AddMonths(-Math.Max(1, months));
 
@@ -482,6 +496,7 @@ namespace Indexsafe.Api.Controllers
             // 2. Jika ada sinceId, hanya ambil data terbaru di atas sinceId (incremental fetch)
             // 3. Notifikasi yang sudah complete / closed tidak usah ditampilkan
             // 4. Notifikasi Coaching otomatis kadaluarsa & hilang setelah 7 hari
+            // 5. Ucapan ulang tahun otomatis hilang setelah lewat tanggalnya / 1 hari
             var query = _context.Notifications
                 .Where(n => !string.IsNullOrEmpty(n.RecipientNik) && n.RecipientNik.Trim() == userNik)
                 .Where(n => n.CreatedAt >= cutoffDate)
@@ -489,6 +504,10 @@ namespace Indexsafe.Api.Controllers
                 .Where(n => !(
                     (n.Title.Contains("Coaching") || n.Title.Contains("Pembinaan") || n.Message.Contains("Coaching") || n.Message.Contains("Pembinaan") || (n.NotifType != null && n.NotifType.Contains("coaching")) || (n.Url != null && n.Url.Contains("Performance")))
                     && n.CreatedAt < coachingCutoff
+                ))
+                .Where(n => !(
+                    (n.NotifType == "birthday" || n.Title.Contains("Ulang Tahun") || n.Title.Contains("Birthday") || n.Message.Contains("Ulang Tahun"))
+                    && n.CreatedAt.Date < today
                 ));
 
             if (sinceId.HasValue && sinceId.Value > 0)

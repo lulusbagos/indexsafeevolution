@@ -178,6 +178,8 @@ class _HazardHubPageState extends State<HazardHubPage> {
           fotoPerbaikan: row['repair_image']?.toString(),
           isMyReport: true,
           canDelete: true,
+          canClose: !isClosed,
+          canTakeUp: !isClosed,
           isOfflinePending: true,
         );
       }).where((item) => !_isDummyHazard(item)).toList();
@@ -698,6 +700,35 @@ class _HazardHubPageState extends State<HazardHubPage> {
                               }
 
                               setModalState(() => isSaving = true);
+
+                              // Penanganan penutupan temuan lokal / offline
+                              if (item.isOfflinePending || item.id < 0) {
+                                final localId = item.id.abs();
+                                try {
+                                  await _db.update('hazard_trans', {
+                                    'status': isPjaMode ? 0 : 2,
+                                    'repair_remark': text,
+                                    'tindakan_perbaikan': text,
+                                    if (fotoPerbaikan != null) 'repair_image': fotoPerbaikan!.path,
+                                  }, localId);
+                                  if (!mounted) return;
+                                  Navigator.pop(ctx);
+                                  SnackBarMsg.success(
+                                    context,
+                                    isPjaMode
+                                        ? 'Temuan diarahkan ke PJA dan tersimpan di HP!'
+                                        : 'Temuan Hazard berhasil ditutup (Closed)!',
+                                  );
+                                  _loadData();
+                                } catch (e) {
+                                  if (!mounted) return;
+                                  SnackBarMsg.danger(context, 'Gagal menutup hazard lokal: $e');
+                                } finally {
+                                  if (mounted) setModalState(() => isSaving = false);
+                                }
+                                return;
+                              }
+
                               final res = await _api.closeHazardDirect(
                                 item.id,
                                 text,
@@ -875,6 +906,28 @@ class _HazardHubPageState extends State<HazardHubPage> {
                           ? null
                           : () async {
                               setModalState(() => isSaving = true);
+
+                              // Penanganan take up temuan lokal / offline
+                              if (item.isOfflinePending || item.id < 0) {
+                                final localId = item.id.abs();
+                                try {
+                                  await _db.update('hazard_trans', {
+                                    'status': 1,
+                                    'tindakan_perbaikan': noteCtrl.text.trim(),
+                                  }, localId);
+                                  if (!mounted) return;
+                                  Navigator.pop(ctx);
+                                  SnackBarMsg.success(context, 'Temuan Hazard berhasil di-Take Up (In Progress)!');
+                                  _loadData();
+                                } catch (e) {
+                                  if (!mounted) return;
+                                  SnackBarMsg.danger(context, 'Gagal take up hazard lokal: $e');
+                                } finally {
+                                  if (mounted) setModalState(() => isSaving = false);
+                                }
+                                return;
+                              }
+
                               final res = await _api.takeUpHazard(item.id, note: noteCtrl.text.trim());
                               if (!mounted) return;
                               setModalState(() => isSaving = false);

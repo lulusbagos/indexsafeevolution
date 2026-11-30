@@ -1,5 +1,6 @@
 class NotificationItemModel {
   final int id;
+  final String? recipientNik;
   final String title;
   final String message;
   final String? url;
@@ -18,6 +19,7 @@ class NotificationItemModel {
 
   NotificationItemModel({
     required this.id,
+    this.recipientNik,
     required this.title,
     required this.message,
     this.url,
@@ -81,6 +83,7 @@ class NotificationItemModel {
 
     return NotificationItemModel(
       id: (json['id'] as num?)?.toInt() ?? 0,
+      recipientNik: json['recipient_nik']?.toString() ?? json['recipientNik']?.toString(),
       title: nTitle,
       message: nMsg,
       url: json['url']?.toString(),
@@ -102,6 +105,7 @@ class NotificationItemModel {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      'recipient_nik': recipientNik,
       'title': title,
       'message': message,
       'url': url,
@@ -122,6 +126,7 @@ class NotificationItemModel {
   Map<String, dynamic> toSqliteMap() {
     return {
       'id': id,
+      'recipient_nik': recipientNik,
       'title': title,
       'message': message,
       'url': url,
@@ -148,6 +153,7 @@ class NotificationItemModel {
 
     return NotificationItemModel(
       id: (map['id'] as num?)?.toInt() ?? 0,
+      recipientNik: map['recipient_nik']?.toString(),
       title: map['title']?.toString() ?? '',
       message: map['message']?.toString() ?? '',
       url: map['url']?.toString(),

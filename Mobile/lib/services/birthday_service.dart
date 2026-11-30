@@ -16,7 +16,7 @@ class BirthdayService {
   /// Ambil data ulang tahun hari ini dari API atau fallback ke SQLite lokal
   Future<TodayBirthdayData> getTodayBirthdays({
     bool testPersonal = false,
-    bool testColleague = true,
+    bool testColleague = false,
   }) async {
     final profile = PreferenceService.getProfile();
     final userNik = profile?.noNik ?? '24051940986';

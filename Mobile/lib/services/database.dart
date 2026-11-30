@@ -197,93 +197,31 @@ class DatabaseService {
 
 
   static Future<void> _ensureNotificationsTable(Database db) async {
-
-
-
     try {
-
-
-
       await db.execute('''
-
-
-
         CREATE TABLE IF NOT EXISTS tbl_t_notifications (
-
-
-
           id INTEGER PRIMARY KEY,
-
-
-
+          recipient_nik TEXT,
           title TEXT,
-
-
-
           message TEXT,
-
-
-
           url TEXT,
-
-
-
           notif_type TEXT,
-
-
-
           logo TEXT,
-
-
-
           category TEXT,
-
-
-
           sender_name TEXT,
-
-
-
           priority TEXT,
-
-
-
           payload TEXT,
-
-
-
           action_text TEXT,
-
-
-
           is_read INTEGER DEFAULT 0,
-
-
-
           is_actioned INTEGER DEFAULT 0,
-
-
-
           is_action_required INTEGER DEFAULT 0,
-
-
-
           created_at TEXT
-
-
-
         );
-
-
-
       ''');
-
-
-
+      try {
+        await db.execute('ALTER TABLE tbl_t_notifications ADD COLUMN recipient_nik TEXT;');
+      } catch (_) {}
     } catch (_) {}
-
-
-
   }
 
 
@@ -293,57 +231,29 @@ class DatabaseService {
 
 
   Future<List<NotificationItemModel>> getLocalNotifications(
-
-
-
-      {int months = 3}) async {
-
-
-
+      {int months = 3, String? nik}) async {
     final db = await database;
-
-
-
     try {
+      try {
+        await db.execute('ALTER TABLE tbl_t_notifications ADD COLUMN recipient_nik TEXT;');
+      } catch (_) {}
+      final now = DateTime.now();
+      final cutoffDate = now.subtract(Duration(days: months * 30));
+      final cutoff = cutoffDate.toIso8601String().substring(0, 10); // 'YYYY-MM-DD'
+      final todayStr = now.toIso8601String().substring(0, 10);
 
+      String sql = 'SELECT * FROM tbl_t_notifications '
+          'WHERE (created_at IS NULL OR created_at = \'\' OR substr(created_at, 1, 10) >= ? OR replace(created_at, \'T\', \' \') >= ?) '
+          'AND NOT ((lower(notif_type) = \'birthday\' OR lower(title) LIKE \'%ulang tahun%\') AND substr(created_at, 1, 10) < ?)';
+      List<dynamic> args = [cutoff, cutoff, todayStr];
 
+      if (nik != null && nik.trim().isNotEmpty) {
+        sql += ' AND (recipient_nik = ? OR recipient_nik IS NULL OR recipient_nik = \'\')';
+        args.add(nik.trim());
+      }
+      sql += ' ORDER BY id DESC';
 
-      final cutoffDate = DateTime.now().subtract(Duration(days: months * 30));
-
-
-
-      final cutoff =
-
-
-
-          cutoffDate.toIso8601String().substring(0, 10); // 'YYYY-MM-DD'
-
-
-
-      final rows = await db.rawQuery(
-
-
-
-        'SELECT * FROM tbl_t_notifications '
-
-
-
-        'WHERE (created_at IS NULL OR created_at = \'\' OR substr(created_at, 1, 10) >= ? OR replace(created_at, \'T\', \' \') >= ?) '
-
-
-
-        'ORDER BY id DESC',
-
-
-
-        [cutoff, cutoff],
-
-
-
-      );
-
-
-
+      final rows = await db.rawQuery(sql, args);
       return rows.map((r) => NotificationItemModel.fromSqlite(r)).toList();
 
 
@@ -372,130 +282,46 @@ class DatabaseService {
 
 
 
-  Future<int> getOfflineUnreadNotificationCount({int months = 3}) async {
-
-
-
+  Future<int> getOfflineUnreadNotificationCount({int months = 3, String? nik}) async {
     final db = await database;
-
-
-
     try {
-
-
-
+      try {
+        await db.execute('ALTER TABLE tbl_t_notifications ADD COLUMN recipient_nik TEXT;');
+      } catch (_) {}
       final cutoffDate = DateTime.now().subtract(Duration(days: months * 30));
-
-
-
       final cutoff = cutoffDate.toIso8601String().substring(0, 10);
+      final todayStr = DateTime.now().toIso8601String().substring(0, 10);
 
-
-
-      final res = await db.rawQuery(
-
-
-
-        'SELECT count(*) as cnt FROM tbl_t_notifications '
-
-
-
-        'WHERE (created_at IS NULL OR created_at = \'\' OR substr(created_at, 1, 10) >= ? OR replace(created_at, \'T\', \' \') >= ?) '
-
-
-
-        'AND is_read = 0 AND is_actioned = 0 '
-
-
-
-        'AND notif_type NOT LIKE \'%completed%\' '
-
-
-
-        'AND notif_type NOT LIKE \'%closed%\'',
-
-
-
-        [cutoff, cutoff],
-
-
-
-      );
-
-
-
-      if (res.isNotEmpty && res.first['cnt'] != null) {
-
-
-
-        return (res.first['cnt'] as num).toInt();
-
-
-
+      String query = 'SELECT count(*) as cnt FROM tbl_t_notifications '
+          'WHERE (created_at IS NULL OR created_at = \'\' OR substr(created_at, 1, 10) >= ? OR replace(created_at, \'T\', \' \') >= ?) '
+          'AND is_read = 0 AND is_actioned = 0 '
+          'AND notif_type NOT LIKE \'%completed%\' '
+          'AND notif_type NOT LIKE \'%closed%\' '
+          'AND NOT ((notif_type LIKE \'%birthday%\' OR title LIKE \'%Ulang Tahun%\') AND substr(created_at, 1, 10) < ?) ';
+      List<dynamic> args = [cutoff, cutoff, todayStr];
+      if (nik != null && nik.isNotEmpty) {
+        query += 'AND (recipient_nik IS NULL OR recipient_nik = \'\' OR recipient_nik = ?) ';
+        args.add(nik.trim());
       }
 
-
-
+      final res = await db.rawQuery(query, args);
+      if (res.isNotEmpty && res.first['cnt'] != null) {
+        return (res.first['cnt'] as num).toInt();
+      }
     } catch (e) {
-
-
-
-      debugPrint(
-
-
-
-          '[DatabaseService] Error getOfflineUnreadNotificationCount: \$e');
-
-
-
+      debugPrint('[DatabaseService] Error getOfflineUnreadNotificationCount: $e');
     }
-
-
-
     return 0;
-
-
-
   }
 
-
-
-
-
-
-
   Future<void> markAllLocalNotificationsRead() async {
-
-
-
     final db = await database;
-
-
-
     try {
-
-
-
       await db.update(
-
-
-
         'tbl_t_notifications',
-
-
-
-        {'is_read': 1},
-
-
-
+        {'is_read': 1, 'is_actioned': 1},
       );
-
-
-
     } catch (_) {}
-
-
-
   }
 
 

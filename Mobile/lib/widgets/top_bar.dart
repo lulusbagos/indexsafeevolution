@@ -78,16 +78,25 @@ class _TopBarState extends State<TopBar> {
   Future<void> _getData() async {
     try {
       int count = 0;
+      bool serverFetched = false;
       try {
         final counts = await _api.getNotificationCounts();
-        count = counts['unread'] ?? counts['unactioned'] ?? 0;
+        final unactioned = counts['unactioned'] ?? 0;
+        final unread = counts['unread'] ?? 0;
+        final total = counts['total'] ?? 0;
+        count = total > 0 ? total : (unactioned > 0 ? unactioned : unread);
+        serverFetched = true;
       } catch (_) {}
 
-      try {
-        final offlineNotifs =
-            await _db.getOfflineUnreadNotificationCount(months: 3);
-        count = offlineNotifs;
-      } catch (_) {}
+      if (!serverFetched) {
+        try {
+          final offlineNotifs = await _db.getOfflineUnreadNotificationCount(
+            months: 3,
+            nik: _profile?.noNik?.trim(),
+          );
+          count = offlineNotifs;
+        } catch (_) {}
+      }
 
       await PreferenceService.setNotif(count);
       await NotificationService.syncLauncherBadge(count);

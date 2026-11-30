@@ -568,99 +568,58 @@ namespace Indexsafe.Api.Controllers
 
 
                 // Sinkron ke ActionPlan jika ada PJA atau status Open
-
                 if (!string.IsNullOrWhiteSpace(hazard.Pja))
-
                 {
-
                     var actionPlan = new ActionPlan
-
                     {
-
                         Tanggal = tanggal,
-
                         Waktu = waktu,
-
                         Nama = userName,
-
                         Nik = userNik,
-
                         Departemen = userDept,
-
                         Area = area,
-
                         Lokasi = lokasi,
-
                         DetilLokasi = detilLokasi,
-
                         ItemSap = $"hazard:{hazard.Id}",
-
                         KategoriTemuan = kategoriBahaya,
-
                         DetilTemuan = temuan,
-
                         Status = statusTemuan,
-
                         Pja = pja,
-
                         NikPja = nikPja,
-
                         DepartemenPja = deptPja,
-
                         RencanaPerbaikan = tindakanPerbaikan,
-
                         Perbaikan = perbaikan,
-
                         FotoTemuan = fotoTemuanUrl,
-
                         FotoPerbaikan = fotoPerbaikanUrl,
-
                         PerusahaanId = companyId,
-
                         CreatedAt = DateTime.Now,
-
                         IsDeleted = false
-
                     };
+                    if (string.Equals(statusTemuan, "Closed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        actionPlan.TanggalPerbaikan = DateTime.Today;
+                    }
 
                     _context.ActionPlans.Add(actionPlan);
-
                     await _context.SaveChangesAsync();
-
                 }
 
-
-
-                // Kirim notifikasi ke PJA yang ditunjuk
-
-                if (!string.IsNullOrWhiteSpace(nikPja))
-
+                // Kirim notifikasi ke PJA yang ditunjuk HANYA jika status belum Closed (bukan selesaikan sendiri / tindakan langsung)
+                if (!string.IsNullOrWhiteSpace(nikPja) && !string.Equals(statusTemuan, "Closed", StringComparison.OrdinalIgnoreCase))
                 {
-
                     _context.Notifications.Add(new Notification
-
                     {
-
                         RecipientNik = nikPja.Trim(),
-
                         Title = "Penugasan PJA Temuan Hazard",
-
-                        Message = $"Anda ditunjuk sebagai PJA untuk temuan Hazard di {lokasi} oleh {userName}. Segera tindaklanjuti (Take Up) atau alihkan ke PJA lain jika salah sasaran.",
-
-                        Url = "/Hazard/Index",
-
+                        Message = $"Anda ditunjuk sebagai PJA untuk temuan Hazard #{hazard.Id} di {lokasi} oleh {userName}. Segera tindaklanjuti (Take Up) atau alihkan ke PJA lain jika salah sasaran.",
+                        Url = $"/Hazard/Detail/{hazard.Id}",
                         NotifType = "hazard_assigned",
-
                         IsRead = false,
-
                         IsActioned = false,
-
                         CreatedAt = DateTime.Now
-
                     });
 
                     await _context.SaveChangesAsync();
-
                 }
 
 
@@ -767,18 +726,17 @@ namespace Indexsafe.Api.Controllers
 
 
 
-                // Validasi otorisasi: pelapor atau PJA atau Admin
+                // Validasi otorisasi: pelapor atau PJA atau Admin (dengan pembersihan spasi aman)
+                var userNikTrim = (userNik ?? "").Trim();
+                var creatorNik = (hazard.Nik ?? "").Trim();
+                var pjaNik = (hazard.NikPja ?? "").Trim();
 
-                var isCreator = hazard.Nik == userNik;
-
-                var isPja = hazard.NikPja == userNik;
+                var isCreator = !string.IsNullOrEmpty(creatorNik) && creatorNik.Equals(userNikTrim, StringComparison.OrdinalIgnoreCase);
+                var isPja = !string.IsNullOrEmpty(pjaNik) && pjaNik.Equals(userNikTrim, StringComparison.OrdinalIgnoreCase);
 
                 if (!isCreator && !isPja && !User.IsInRole("Admin"))
-
                 {
-
                     return StatusCode(403, new { success = false, message = "Anda tidak memiliki wewenang untuk menutup temuan ini." });
-
                 }
 
 
@@ -1509,14 +1467,17 @@ namespace Indexsafe.Api.Controllers
 
 
 
-                // Periksa otorisasi PJA atau pelapor atau Admin
+                // Periksa otorisasi PJA atau pelapor atau Admin (dengan pembersihan spasi aman)
+                var userNikTrim = (userNik ?? "").Trim();
+                var creatorNik = (hazard.Nik ?? "").Trim();
+                var pjaNik = (hazard.NikPja ?? "").Trim();
 
-                if (hazard.NikPja != userNik && hazard.Nik != userNik && !User.IsInRole("Admin"))
+                var isPja = !string.IsNullOrEmpty(pjaNik) && pjaNik.Equals(userNikTrim, StringComparison.OrdinalIgnoreCase);
+                var isCreator = !string.IsNullOrEmpty(creatorNik) && creatorNik.Equals(userNikTrim, StringComparison.OrdinalIgnoreCase);
 
+                if (!isPja && !isCreator && !User.IsInRole("Admin"))
                 {
-
-                    return StatusCode(403, new { success = false, message = "Anda bukan PJA yang ditugaskan untuk temuan ini." });
-
+                    return StatusCode(403, new { success = false, message = "Anda bukan PJA atau pelapor yang ditugaskan untuk temuan ini." });
                 }
 
 
@@ -1599,20 +1560,16 @@ namespace Indexsafe.Api.Controllers
 
 
 
-                // Tandai notifikasi penugasan PJA milik user ini sebagai telah di-action
-
+                // Tandai notifikasi penugasan PJA milik user ini KHUSUS untuk hazard ini sebagai telah di-action & terbaca
                 var userNotifs = await _context.Notifications
-
-                    .Where(n => n.RecipientNik == userNik && !n.IsActioned && (n.NotifType == "hazard_assigned" || n.NotifType == "hazard_new" || n.NotifType == "hazard_reassigned"))
-
+                    .Where(n => n.RecipientNik == userNik && !n.IsActioned &&
+                        ((n.Url != null && (n.Url.Contains($"/Hazard/Detail/{hazard.Id}") || n.Url.Contains("/Hazard/Index"))) || (n.Message != null && n.Message.Contains($"#{hazard.Id}"))))
                     .ToListAsync();
 
                 foreach (var notif in userNotifs)
-
                 {
-
                     notif.IsActioned = true;
-
+                    notif.IsRead = true;
                 }
 
 

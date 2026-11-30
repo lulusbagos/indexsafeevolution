@@ -455,24 +455,29 @@ class _NotifPageState extends State<NotifPage> {
     for (var n in notifs) {
 
       if (n.isActioned ||
-
           n.notifType.toLowerCase().contains('completed') ||
-
           n.notifType.toLowerCase().contains('closed')) {
-
         continue;
-
       }
 
-
-
       final titleLower = (n.title).toLowerCase();
-
       final msgLower = (n.message).toLowerCase();
-
       final urlLower = (n.url ?? '').toLowerCase();
-
       final typeLower = (n.notifType).toLowerCase();
+
+      // Ucapan ulang tahun otomatis kadaluarsa & hilang setelah lewat hari H (maksimal 1 hari)
+      final isBirthday = typeLower.contains('birthday') ||
+          titleLower.contains('ulang tahun') ||
+          msgLower.contains('ulang tahun');
+      if (isBirthday && n.createdAt != null) {
+        final now = DateTime.now();
+        final isPastDay = n.createdAt!.year < now.year ||
+            (n.createdAt!.year == now.year && n.createdAt!.month < now.month) ||
+            (n.createdAt!.year == now.year &&
+                n.createdAt!.month == now.month &&
+                n.createdAt!.day < now.day);
+        if (isPastDay) continue;
+      }
 
 
 
@@ -730,7 +735,10 @@ class _NotifPageState extends State<NotifPage> {
       final List<Map<String, dynamic>> combined = [];
 
       // Notifikasi dari database lokal SQLite (3 bulan terakhir)
-      final localNotifs = await _db.getLocalNotifications(months: 3);
+      final localNotifs = await _db.getLocalNotifications(
+        months: 3,
+        nik: _profile?.noNik?.trim(),
+      );
       _processRawNotificationItems(localNotifs, combined);
 
       // Action plans lokal dari SQLite
@@ -1142,9 +1150,12 @@ class _NotifPageState extends State<NotifPage> {
     HapticFeedback.lightImpact();
     for (var item in _rawData) {
       item['is_read'] = true;
+      item['is_actioned'] = true;
+      item['status'] = 2;
     }
     await _db.markAllLocalNotificationsRead();
     _api.markAllNotificationsRead();
+    _api.markAllNotificationsActioned();
     await PreferenceService.setNotif(0);
     await NotificationService.syncLauncherBadge(0);
     if (mounted) {
