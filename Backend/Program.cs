@@ -1,8 +1,12 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Indexsafe.Api.Data;
 using Indexsafe.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -116,6 +120,18 @@ builder.Services.AddScoped<BimaApprovalService>();
 builder.Services.AddScoped<SpecialPermitService>();
 builder.Services.AddSingleton<IndeximRosterService>();
 builder.Services.AddHttpClient();
+builder.Services.ConfigureHttpClientDefaults(http =>
+{
+    http.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        // Prevent reusing stale pooled TLS sockets after remote host/firewall idle-reset (SocketException 10054)
+        PooledConnectionIdleTimeout = TimeSpan.FromSeconds(15),
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        ConnectTimeout = TimeSpan.FromSeconds(5),
+        AutomaticDecompression = DecompressionMethods.All
+    });
+    http.AddHttpMessageHandler(() => new TransientConnectionResetRetryHandler());
+});
 builder.Services.AddMemoryCache();
 
 // 4. Controllers & JSON settings
@@ -212,3 +228,41 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+/// <summary>
+/// Retries idempotent GET/HEAD requests once when a pooled socket was forcibly closed (WSAECONNRESET 10054).
+/// </summary>
+internal sealed class TransientConnectionResetRetryHandler : DelegatingHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await base.SendAsync(request, cancellationToken);
+        }
+        catch (HttpRequestException ex) when (ShouldRetry(request, ex, cancellationToken))
+        {
+            return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    private static bool ShouldRetry(HttpRequestMessage request, Exception ex, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested || request.Content != null)
+            return false;
+
+        if (request.Method != HttpMethod.Get && request.Method != HttpMethod.Head)
+            return false;
+
+        for (var current = ex; current != null; current = current.InnerException)
+        {
+            if (current is SocketException sockEx &&
+                (sockEx.SocketErrorCode == SocketError.ConnectionReset ||
+                 sockEx.SocketErrorCode == SocketError.ConnectionAborted))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}
