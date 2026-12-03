@@ -5461,123 +5461,169 @@ class _DashboardPageState extends State<DashboardPage>
               ),
             ],
           ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 3D Badge Icon with layered shadow
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.white,
-                        bgColor,
-                        gradientEnd,
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // 3D Badge Icon with layered shadow
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.white,
+                            bgColor,
+                            gradientEnd,
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: borderColor, width: 1.2),
+                        boxShadow: [
+                          BoxShadow(
+                            color: primaryColor.withValues(alpha: 0.28),
+                            blurRadius: 5,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: Icon(
+                          statusIcon,
+                          size: 12,
+                          color: primaryColor,
+                        ),
+                      ),
                     ),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: borderColor, width: 1.2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: primaryColor.withValues(alpha: 0.28),
-                        blurRadius: 5,
-                        offset: const Offset(0, 2),
+                    const SizedBox(width: 7),
+                    const Text(
+                      'Kepatuhan SAP',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF334155),
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    // 3D Percentage Chip
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: primaryColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: primaryColor.withValues(alpha: 0.28),
+                          width: 1.0,
+                        ),
+                      ),
+                      child: Text(
+                        rateText,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w900,
+                          color: primaryColor,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ),
+                    if (target > 0) ...[
+                      const SizedBox(width: 5),
+                      Text(
+                        '($detailText)',
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF64748B),
+                        ),
                       ),
                     ],
-                  ),
-                  child: Center(
-                    child: Icon(
-                      statusIcon,
-                      size: 13,
-                      color: primaryColor,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Text(
-                  'Kepatuhan SAP',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF334155),
-                    letterSpacing: -0.2,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                // 3D Percentage Chip
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: primaryColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: primaryColor.withValues(alpha: 0.28),
-                      width: 1.0,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: primaryColor.withValues(alpha: 0.10),
-                        blurRadius: 3,
-                        offset: const Offset(0, 1),
+                    const SizedBox(width: 6),
+                    // 3D Circular Chevron Button
+                    Container(
+                      width: 17,
+                      height: 17,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                    ],
-                  ),
-                  child: Text(
-                    rateText,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      color: primaryColor,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                ),
-                if (target > 0) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    '($detailText)',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 6),
-                // 3D Circular Chevron Button
-                Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 3,
-                        offset: const Offset(0, 1),
+                      child: Center(
+                        child: Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 8.5,
+                          color: primaryColor,
+                        ),
                       ),
-                    ],
-                  ),
-                  child: Center(
-                    child: Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 9,
-                      color: primaryColor,
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 5),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _miniSapChip('HZ', actualHazard, targetHazard, const Color(0xFFD97706)),
+                    const SizedBox(width: 4),
+                    _miniSapChip('INS', actualInspeksi, targetInspeksi, const Color(0xFF059669)),
+                    const SizedBox(width: 4),
+                    _miniSapChip('ST', actualSafetyTalk, targetSafetyTalk, const Color(0xFF4F46E5)),
+                    const SizedBox(width: 4),
+                    _miniSapChip('OBS', actualObservasi, targetObservasi, const Color(0xFF7C3AED)),
+                    const SizedBox(width: 4),
+                    _miniSapChip('CO', actualCoaching, targetCoaching, const Color(0xFF0284C7)),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _miniSapChip(String code, int actual, int target, Color accent) {
+    final bool done = target == 0 || actual >= target;
+    final Color chipColor = done ? const Color(0xFF059669) : accent;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 2),
+      decoration: BoxDecoration(
+        color: chipColor.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: chipColor.withValues(alpha: 0.28), width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            code,
+            style: TextStyle(
+              fontSize: 8.5,
+              fontWeight: FontWeight.w800,
+              color: chipColor,
+            ),
+          ),
+          const SizedBox(width: 2.5),
+          Text(
+            '$actual/$target',
+            style: TextStyle(
+              fontSize: 8.5,
+              fontWeight: FontWeight.w900,
+              color: done ? const Color(0xFF065F46) : const Color(0xFF1E293B),
+            ),
+          ),
+        ],
       ),
     );
   }
