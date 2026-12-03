@@ -226,11 +226,11 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Telemetri Online • Nyi_roro_kidul & SPARING',
+                        'Monitoring Kualitas Air Real-time',
                         style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800),
                       ),
                       Text(
-                        'Update sensor: ${_formatDateTime(data.phTime)}',
+                        'Terakhir update: ${_formatDateTime(data.phTime)}',
                         style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 11),
                       ),
                     ],
@@ -320,15 +320,15 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
           _buildTrendSection('Tren Mud Sensor', data.mudTrend, const Color(0xFFD97706), 'cm'),
           const SizedBox(height: 18),
 
-          // SPARING Sucofindo Devices
+          // SPARING Devices
           const Text(
-            'Logger SPARING Sucofindo',
+            'Logger SPARING Aktif',
             style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Data logger terdaftar di database sparing_sucofindo',
-            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+          Text(
+            'Terakhir update: ${_formatDateTime(data.sparingDevices.where((d) => d.receivedAt != null).map((d) => d.receivedAt).firstOrNull)}',
+            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 10),
           ...data.sparingDevices.where((d) => d.ph != null || d.tss != null).map(_buildSucofindoDeviceCard),
@@ -672,115 +672,274 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
 
   Widget _buildLatestComparisonCard(SparingDashboardData data) {
     return Container(
-      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFBBF7D0)),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFD1FAE5)),
         boxShadow: [
-          BoxShadow(color: _accent.withValues(alpha: 0.08), blurRadius: 14, offset: const Offset(0, 4)),
+          BoxShadow(color: _accent.withValues(alpha: 0.10), blurRadius: 18, offset: const Offset(0, 6)),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(Icons.compare_arrows_rounded, color: _accent, size: 20),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Perbandingan Aktual vs Sensor Terbaru',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                ),
+          // Gradient Header
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFF064E3B), Color(0xFF059669)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
-            ],
+              borderRadius: BorderRadius.vertical(top: Radius.circular(19)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.compare_arrows_rounded, color: Colors.white, size: 18),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Perbandingan Aktual vs Sensor',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
+                          ),
+                          Text(
+                            'Analisis deviasi pengecekan manual terhadap sensor',
+                            style: TextStyle(fontSize: 11, color: Color(0xFFD1FAE5)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.place_rounded, size: 13, color: Color(0xFFA7F3D0)),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          '${data.comparisonLocation ?? '-'} (${data.comparisonDate ?? '-'})',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                        ),
+                      ),
+                      Text(
+                        'Update: ${_formatDateTime(data.phTime)}',
+                        style: const TextStyle(fontSize: 10, color: Color(0xFFD1FAE5)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Manual: ${data.comparisonLocation ?? '-'} (${data.comparisonDate ?? '-'}) • Oleh: ${data.comparisonCreatedBy ?? '-'}',
-            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              children: [
+                _buildComparisonMetricCard(
+                  label: 'pH Air',
+                  comp: data.comparisonPh,
+                  unit: '',
+                  warnThreshold: 0.5,
+                  icon: Icons.science_outlined,
+                ),
+                const SizedBox(height: 10),
+                _buildComparisonMetricCard(
+                  label: 'TSS (Total Suspended Solid)',
+                  comp: data.comparisonTss,
+                  unit: 'mg/L',
+                  warnThreshold: 50.0,
+                  icon: Icons.blur_on_rounded,
+                ),
+                const SizedBox(height: 10),
+                _buildComparisonMetricCard(
+                  label: 'Debit Outlet',
+                  comp: data.comparisonDebit,
+                  unit: 'm³/h',
+                  warnThreshold: 25.0,
+                  icon: Icons.water_rounded,
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          _buildComparisonRow('pH Air', data.comparisonPh, '', 0.5),
-          const Divider(height: 16),
-          _buildComparisonRow('TSS', data.comparisonTss, 'mg/L', 50.0),
-          const Divider(height: 16),
-          _buildComparisonRow('Debit Outlet', data.comparisonDebit, 'm³/h', 25.0),
         ],
       ),
     );
   }
 
-  Widget _buildComparisonRow(String label, SparingMetricComparison? comp, String unit, double warnThreshold) {
+  Widget _buildComparisonMetricCard({
+    required String label,
+    required SparingMetricComparison? comp,
+    required String unit,
+    required double warnThreshold,
+    required IconData icon,
+  }) {
+    final manual = comp?.manual;
+    final sensor = comp?.sensor;
     final dev = comp?.deviation;
     final devPct = comp?.deviationPct;
     final absDev = dev?.abs();
+    final bool isOk = absDev != null && absDev <= warnThreshold;
     final Color devColor = absDev == null
         ? const Color(0xFF64748B)
-        : (absDev <= warnThreshold ? _accent : const Color(0xFFD97706));
+        : (isOk ? const Color(0xFF059669) : const Color(0xFFD97706));
 
     final sign = (dev != null && dev > 0) ? '+' : '';
-    final devText = dev == null
-        ? '-'
-        : '$sign${dev.toStringAsFixed(2)}${devPct != null ? ' (${devPct > 0 ? '+' : ''}${devPct.toStringAsFixed(1)}%)' : ''}';
+    final devText = dev == null ? '-' : '$sign${dev.toStringAsFixed(2)} $unit'.trim();
+    final pctText = devPct == null ? '' : '${devPct > 0 ? '+' : ''}${devPct.toStringAsFixed(1)}%';
 
-    return Row(
-      children: [
-        Expanded(
-          flex: 2,
-          child: Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
-        ),
-        Expanded(
-          flex: 2,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+    double manualRatio = 0.5;
+    double sensorRatio = 0.5;
+    if (manual != null && sensor != null) {
+      final maxVal = (manual.abs() > sensor.abs() ? manual.abs() : sensor.abs());
+      if (maxVal > 0.0001) {
+        manualRatio = (manual.abs() / maxVal).clamp(0.08, 1.0);
+        sensorRatio = (sensor.abs() / maxVal).clamp(0.08, 1.0);
+      }
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              const Text('Manual', style: TextStyle(fontSize: 10, color: Color(0xFF64748B))),
-              Text(
-                comp?.manual != null ? '${comp!.manual!.toStringAsFixed(2)} $unit'.trim() : '-',
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              Icon(icon, size: 16, color: _accentDark),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: devColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  absDev == null ? 'NO DATA' : (isOk ? 'SESUAI' : 'DEVIASI'),
+                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: devColor),
+                ),
               ),
             ],
           ),
-        ),
-        Expanded(
-          flex: 2,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          const SizedBox(height: 10),
+          Row(
             children: [
-              const Text('Sensor', style: TextStyle(fontSize: 10, color: Color(0xFF64748B))),
-              Text(
-                comp?.sensor != null ? '${comp!.sensor!.toStringAsFixed(2)} $unit'.trim() : '-',
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0284C7)),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          flex: 3,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: devColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  const Text('Deviasi (Δ)', style: TextStyle(fontSize: 9, color: Color(0xFF64748B))),
-                  Text(
-                    devText,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: devColor),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
-                ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Aktual Manual', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(
+                        manual != null ? '${manual.toStringAsFixed(2)} $unit'.trim() : '-',
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                      ),
+                      const SizedBox(height: 5),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: manual != null ? manualRatio : 0,
+                          minHeight: 4,
+                          backgroundColor: const Color(0xFFE2E8F0),
+                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF0F172A)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFBAE6FD)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Sensor Live', style: TextStyle(fontSize: 10, color: Color(0xFF0284C7), fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text(
+                        sensor != null ? '${sensor.toStringAsFixed(2)} $unit'.trim() : '-',
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF0284C7)),
+                      ),
+                      const SizedBox(height: 5),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: sensor != null ? sensorRatio : 0,
+                          minHeight: 4,
+                          backgroundColor: const Color(0xFFE0F2FE),
+                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF0284C7)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: devColor.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Selisih / Deviasi (Δ)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                Text(
+                  pctText.isNotEmpty ? '$devText  ($pctText)' : devText,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: devColor),
+                ),
+              ],
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
