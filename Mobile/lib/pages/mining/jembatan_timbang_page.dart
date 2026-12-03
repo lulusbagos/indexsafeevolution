@@ -27,6 +27,7 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
   String? _reportsError;
   WeighbridgeReportData? _reportData;
   int _reportPeriodIdx = 0; // 0 = Per Jam, 1 = Harian (Bulan), 2 = Bulanan (12 Bln)
+  int _seamPeriodIdx = 0; // 0 = Harian, 1 = Bulanan
 
   String _searchQuery = '';
   final TextEditingController _searchCtrl = TextEditingController();
@@ -282,40 +283,75 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
         children: [
-          // 1. Compliance & Audit Summary Card
+          // 1. Compliance & Audit Summary Card (Executive)
           Container(
-            padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: const Color(0xFFD1FAE5)),
               boxShadow: [
-                BoxShadow(color: _accent.withValues(alpha: 0.08), blurRadius: 14, offset: const Offset(0, 4)),
+                BoxShadow(color: _accent.withValues(alpha: 0.09), blurRadius: 16, offset: const Offset(0, 5)),
               ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(color: _accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-                      child: const Icon(Icons.verified_user_rounded, color: _accent, size: 19),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Audit & Compliance Timbangan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
-                          Text('Tanggal: ${rep.date}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                        ],
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(17)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: _accent.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(Icons.verified_user_rounded, color: Color(0xFF34D399), size: 20),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Audit & Compliance Timbangan',
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
+                            ),
+                            Text(
+                              'Periode: ${rep.date} • ${comp.validTrips + comp.voidTrips} Total Scan',
+                              style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _accent.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFF34D399).withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          '${comp.validRatePct.toStringAsFixed(1)}% VALID',
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF6EE7B7)),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                 Row(
                   children: [
                     _compliancePill(
@@ -362,6 +398,9 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
                           Text('Max: ${comp.maxNet.toStringAsFixed(1)} T', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
                         ],
                       ),
+                    ],
+                  ),
+                ),
                     ],
                   ),
                 ),
@@ -475,7 +514,24 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
           ),
           const SizedBox(height: 14),
 
-          // 4. Material Breakdown
+          // 4. Pembagian per Seam (Harian vs Bulanan)
+          if (rep.bySeamDay.isNotEmpty || rep.bySeamMonth.isNotEmpty) ...[
+            _buildSeamCard(
+              title: 'Pembagian Produksi per Seam',
+              items: _seamPeriodIdx == 0 ? rep.bySeamDay : rep.bySeamMonth,
+              trailingToggle: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _miniTogglePill('Harian', _seamPeriodIdx == 0, () => setState(() => _seamPeriodIdx = 0)),
+                  const SizedBox(width: 4),
+                  _miniTogglePill('Bulanan', _seamPeriodIdx == 1, () => setState(() => _seamPeriodIdx = 1)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
+          // 5. Material Breakdown
           if (rep.byMaterial.isNotEmpty) ...[
             _buildGroupCard(
               title: 'Rekap per Material',
@@ -671,6 +727,15 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
           // 3. Hourly Production Bar Chart
           _buildHourlyChartCard(data.hourlyTrend),
           const SizedBox(height: 14),
+
+          // 3b. Pembagian per Seam (Live Hari Ini)
+          if (data.bySeam.isNotEmpty) ...[
+            _buildSeamCard(
+              title: 'Pembagian per Seam / Source',
+              items: data.bySeam,
+            ),
+            const SizedBox(height: 14),
+          ],
 
           // 4. Contractor Breakdown
           if (data.byContractor.isNotEmpty) ...[
@@ -976,6 +1041,158 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniTogglePill(String label, bool active, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: active ? _accent : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
+            color: active ? Colors.white : const Color(0xFF475569),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSeamCard({
+    required String title,
+    required List<WeighbridgeSeamStat> items,
+    Widget? trailingToggle,
+  }) {
+    final palette = [
+      const Color(0xFF059669),
+      const Color(0xFF0284C7),
+      const Color(0xFFD97706),
+      const Color(0xFF7C3AED),
+      const Color(0xFFDB2777),
+    ];
+    double maxTon = 1;
+    if (items.isNotEmpty) {
+      maxTon = items.map((e) => e.netTon).reduce((a, b) => a > b ? a : b);
+      if (maxTon <= 0) maxTon = 1;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [BoxShadow(color: Color(0x06000000), blurRadius: 10, offset: Offset(0, 3))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0284C7).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(Icons.layers_rounded, size: 17, color: Color(0xFF0284C7)),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+              ),
+              if (trailingToggle != null) trailingToggle,
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (items.isEmpty)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Belum ada data seam pada periode ini.', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+              ),
+            )
+          else
+            ...items.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final s = entry.value;
+              final color = palette[idx % palette.length];
+              final ratio = (s.netTon / maxTon).clamp(0.05, 1.0);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            s.seam,
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '${s.sharePct.toStringAsFixed(1)}%',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: color),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${_formatTon(s.netTon)} T',
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: ratio,
+                        minHeight: 6,
+                        backgroundColor: const Color(0xFFE2E8F0),
+                        valueColor: AlwaysStoppedAnimation<Color>(color),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('${s.trips} Ritase', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
+                        Text('Avg: ${s.avgNet.toStringAsFixed(2)} T/rit • Gross: ${_formatTon(s.grossTon)} T', style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );

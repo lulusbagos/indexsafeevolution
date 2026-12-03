@@ -184,6 +184,21 @@ namespace Indexsafe.Api.Controllers
                     .Take(8)
                     .ToList();
 
+                // By Seam / Source
+                var bySeam = dayRows
+                    .GroupBy(x => string.IsNullOrWhiteSpace(x.Source) || x.Source == "-" ? "Lainnya" : x.Source.Trim())
+                    .Select(g => new
+                    {
+                        seam = g.Key,
+                        trips = g.Count(),
+                        netTon = Math.Round(g.Sum(x => x.NetWeight), 2),
+                        grossTon = Math.Round(g.Sum(x => x.GrossWeight), 2),
+                        avgNet = g.Any() ? Math.Round(g.Sum(x => x.NetWeight) / g.Count(), 2) : 0.0,
+                        sharePct = totalNet > 0 ? Math.Round((g.Sum(x => x.NetWeight) / totalNet) * 100.0, 1) : 0.0
+                    })
+                    .OrderByDescending(x => x.netTon)
+                    .ToList();
+
                 var recentTransactions = dayRows.Take(40).Select(x => new
                 {
                     transactionNumber = x.TransactionNumber,
@@ -219,6 +234,7 @@ namespace Indexsafe.Api.Controllers
                     byContractor,
                     byScale,
                     byDumping,
+                    bySeam,
                     recentTransactions,
                 };
 
@@ -465,6 +481,84 @@ namespace Indexsafe.Api.Controllers
                     }
                 }
 
+                // Seam breakdown (Day & Month)
+                var bySeamDay = new List<object>();
+                const string seamDaySql = @"
+                    SELECT
+                        ISNULL(NULLIF(LTRIM(RTRIM(Source)), ''), 'Lainnya') AS SeamName,
+                        COUNT(*) AS Trips,
+                        ISNULL(SUM(NetWeight), 0) AS NetTon,
+                        ISNULL(SUM(GrossWeight), 0) AS GrossTon
+                    FROM dbo.tbl_m_WBPort WITH (NOLOCK)
+                    WHERE VoidDate IS NULL AND NetWeight > 0
+                      AND EnteredDate >= @startDt AND EnteredDate < @endDt
+                    GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(Source)), ''), 'Lainnya')
+                    ORDER BY NetTon DESC;";
+                await using (var cmd = new SqlCommand(seamDaySql, conn))
+                {
+                    cmd.CommandTimeout = 20;
+                    cmd.Parameters.AddWithValue("@startDt", targetDate);
+                    cmd.Parameters.AddWithValue("@endDt", targetDate.AddDays(1));
+                    await using var r = await cmd.ExecuteReaderAsync();
+                    while (await r.ReadAsync())
+                    {
+                        int trips = Convert.ToInt32(r[1]);
+                        double netTon = Convert.ToDouble(r[2]);
+                        double grossTon = Convert.ToDouble(r[3]);
+                        bySeamDay.Add(new
+                        {
+                            seam = r.GetString(0),
+                            trips,
+                            netTon = Math.Round(netTon, 2),
+                            grossTon = Math.Round(grossTon, 2),
+                            avgNet = trips > 0 ? Math.Round(netTon / trips, 2) : 0.0,
+                            sharePct = dayTotalNet > 0 ? Math.Round((netTon / dayTotalNet) * 100.0, 1) : 0.0
+                        });
+                    }
+                }
+
+                var bySeamMonth = new List<object>();
+                const string seamMonthSql = @"
+                    SELECT
+                        ISNULL(NULLIF(LTRIM(RTRIM(Source)), ''), 'Lainnya') AS SeamName,
+                        COUNT(*) AS Trips,
+                        ISNULL(SUM(NetWeight), 0) AS NetTon,
+                        ISNULL(SUM(GrossWeight), 0) AS GrossTon
+                    FROM dbo.tbl_m_WBPort WITH (NOLOCK)
+                    WHERE VoidDate IS NULL AND NetWeight > 0
+                      AND EnteredDate >= @mStart AND EnteredDate < @mEnd
+                    GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(Source)), ''), 'Lainnya')
+                    ORDER BY NetTon DESC;";
+                await using (var cmd = new SqlCommand(seamMonthSql, conn))
+                {
+                    cmd.CommandTimeout = 25;
+                    cmd.Parameters.AddWithValue("@mStart", targetMonthStart);
+                    cmd.Parameters.AddWithValue("@mEnd", targetMonthEnd);
+                    await using var r = await cmd.ExecuteReaderAsync();
+                    var rawSeamM = new List<(string Seam, int Trips, double Net, double Gross)>();
+                    double totalMonthNet = 0;
+                    while (await r.ReadAsync())
+                    {
+                        int tr = Convert.ToInt32(r[1]);
+                        double nt = Convert.ToDouble(r[2]);
+                        double gt = Convert.ToDouble(r[3]);
+                        totalMonthNet += nt;
+                        rawSeamM.Add((r.GetString(0), tr, nt, gt));
+                    }
+                    foreach (var s in rawSeamM)
+                    {
+                        bySeamMonth.Add(new
+                        {
+                            seam = s.Seam,
+                            trips = s.Trips,
+                            netTon = Math.Round(s.Net, 2),
+                            grossTon = Math.Round(s.Gross, 2),
+                            avgNet = s.Trips > 0 ? Math.Round(s.Net / s.Trips, 2) : 0.0,
+                            sharePct = totalMonthNet > 0 ? Math.Round((s.Net / totalMonthNet) * 100.0, 1) : 0.0
+                        });
+                    }
+                }
+
                 int totalDayAll = dayValidTrips + dayVoidTrips;
                 var payload = new
                 {
@@ -494,6 +588,8 @@ namespace Indexsafe.Api.Controllers
                     monthlyReport,
                     topUnits,
                     byMaterial,
+                    bySeamDay,
+                    bySeamMonth,
                 };
 
                 _cache.Set(cacheKey, payload, TimeSpan.FromMinutes(2));

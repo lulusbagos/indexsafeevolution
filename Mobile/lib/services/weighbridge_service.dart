@@ -90,6 +90,35 @@ class WeighbridgeGroupStat {
   }
 }
 
+class WeighbridgeSeamStat {
+  final String seam;
+  final int trips;
+  final double netTon;
+  final double grossTon;
+  final double avgNet;
+  final double sharePct;
+
+  WeighbridgeSeamStat({
+    required this.seam,
+    required this.trips,
+    required this.netTon,
+    required this.grossTon,
+    required this.avgNet,
+    required this.sharePct,
+  });
+
+  factory WeighbridgeSeamStat.fromJson(Map<String, dynamic> json) {
+    return WeighbridgeSeamStat(
+      seam: (json['seam'] ?? '-').toString(),
+      trips: json['trips'] is num ? (json['trips'] as num).toInt() : 0,
+      netTon: json['netTon'] is num ? (json['netTon'] as num).toDouble() : 0.0,
+      grossTon: json['grossTon'] is num ? (json['grossTon'] as num).toDouble() : 0.0,
+      avgNet: json['avgNet'] is num ? (json['avgNet'] as num).toDouble() : 0.0,
+      sharePct: json['sharePct'] is num ? (json['sharePct'] as num).toDouble() : 0.0,
+    );
+  }
+}
+
 class WeighbridgeDashboardData {
   final String date;
   final WeighbridgeTransaction? latestWeighing;
@@ -102,6 +131,7 @@ class WeighbridgeDashboardData {
   final List<WeighbridgeGroupStat> byContractor;
   final List<WeighbridgeGroupStat> byScale;
   final List<WeighbridgeGroupStat> byDumping;
+  final List<WeighbridgeSeamStat> bySeam;
   final List<WeighbridgeTransaction> recentTransactions;
 
   WeighbridgeDashboardData({
@@ -116,6 +146,7 @@ class WeighbridgeDashboardData {
     required this.byContractor,
     required this.byScale,
     required this.byDumping,
+    this.bySeam = const [],
     required this.recentTransactions,
   });
 
@@ -145,6 +176,10 @@ class WeighbridgeDashboardData {
       byDumping: (json['byDumping'] as List? ?? [])
           .whereType<Map>()
           .map((e) => WeighbridgeGroupStat.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      bySeam: (json['bySeam'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => WeighbridgeSeamStat.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
       recentTransactions: (json['recentTransactions'] as List? ?? [])
           .whereType<Map>()
@@ -316,6 +351,8 @@ class WeighbridgeReportData {
   final List<WeighbridgePeriodReportRow> monthlyReport;
   final List<WeighbridgeTopUnit> topUnits;
   final List<WeighbridgeGroupStat> byMaterial;
+  final List<WeighbridgeSeamStat> bySeamDay;
+  final List<WeighbridgeSeamStat> bySeamMonth;
 
   WeighbridgeReportData({
     required this.date,
@@ -326,6 +363,8 @@ class WeighbridgeReportData {
     required this.monthlyReport,
     required this.topUnits,
     required this.byMaterial,
+    this.bySeamDay = const [],
+    this.bySeamMonth = const [],
   });
 
   factory WeighbridgeReportData.fromJson(Map<String, dynamic> json) {
@@ -352,6 +391,14 @@ class WeighbridgeReportData {
       byMaterial: (json['byMaterial'] as List? ?? [])
           .whereType<Map>()
           .map((e) => WeighbridgeGroupStat.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      bySeamDay: (json['bySeamDay'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => WeighbridgeSeamStat.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      bySeamMonth: (json['bySeamMonth'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => WeighbridgeSeamStat.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
     );
   }
