@@ -436,15 +436,20 @@ namespace Indexsafe.Api.Controllers
         private static async Task<List<ManualEntryDto>> ReadManualEntriesAsync(NpgsqlConnection conn, string? location, int limit)
         {
             var list = new List<ManualEntryDto>();
-            string sql = @"
+            bool hasLocation = !string.IsNullOrWhiteSpace(location) && location != "Semua";
+            string whereClause = hasLocation ? "WHERE location = @loc" : "";
+            string sql = $@"
                 SELECT id, date, location, ph, tss, debit_outlet, rainfall, pemakaian_cao, stock_cao, stock_naoh, stock_al2so43, remarks, created_by, created_at
                 FROM public.tbl_m_input_data_manual
-                WHERE (@loc IS NULL OR location = @loc)
+                {whereClause}
                 ORDER BY date DESC, id DESC
                 LIMIT @limit;";
 
             await using var cmd = new NpgsqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("loc", string.IsNullOrWhiteSpace(location) || location == "Semua" ? DBNull.Value : location.Trim());
+            if (hasLocation)
+            {
+                cmd.Parameters.AddWithValue("loc", location!.Trim());
+            }
             cmd.Parameters.AddWithValue("limit", limit);
             await using var r = await cmd.ExecuteReaderAsync();
             while (await r.ReadAsync())
