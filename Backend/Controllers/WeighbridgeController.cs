@@ -236,6 +236,335 @@ namespace Indexsafe.Api.Controllers
             }
         }
 
+        [AllowAnonymous]
+        [HttpGet("reports")]
+        public async Task<IActionResult> GetReports(
+            [FromQuery] string? date = null,
+            [FromQuery] string? month = null,
+            [FromQuery] bool refresh = false)
+        {
+            DateTime targetDate = DateTime.Today;
+            if (!string.IsNullOrWhiteSpace(date) && DateTime.TryParse(date, out var parsedDate))
+            {
+                targetDate = parsedDate.Date;
+            }
+
+            DateTime targetMonthStart = new DateTime(targetDate.Year, targetDate.Month, 1);
+            if (!string.IsNullOrWhiteSpace(month) && DateTime.TryParse($"{month}-01", out var parsedMonth))
+            {
+                targetMonthStart = new DateTime(parsedMonth.Year, parsedMonth.Month, 1);
+            }
+            DateTime targetMonthEnd = targetMonthStart.AddMonths(1);
+
+            string dateStr = targetDate.ToString("yyyy-MM-dd");
+            string monthStr = targetMonthStart.ToString("yyyy-MM");
+            string cacheKey = $"WB_REPORTS_{dateStr}_{monthStr}";
+
+            if (!refresh && _cache.TryGetValue(cacheKey, out object? cached) && cached != null)
+            {
+                return Ok(cached);
+            }
+
+            try
+            {
+                await using var conn = new SqlConnection(_connStr);
+                await conn.OpenAsync();
+
+                // 1. Hourly + Compliance summary for targetDate (includes void & manual flags)
+                var hourlyReport = new List<object>();
+                int dayValidTrips = 0, dayVoidTrips = 0, dayManualEntry = 0, dayAutoEntry = 0;
+                int dayUnderload = 0, dayOptimal = 0, dayOverload = 0;
+                double dayMinNet = 0, dayMaxNet = 0, dayTotalNet = 0, dayTotalGross = 0;
+
+                const string dayComplianceSql = @"
+                    SELECT
+                        COUNT(*) AS TotalRows,
+                        SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN 1 ELSE 0 END) AS ValidTrips,
+                        SUM(CASE WHEN VoidDate IS NOT NULL THEN 1 ELSE 0 END) AS VoidTrips,
+                        SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 AND ISNULL(IsManualEntry, 0) = 1 THEN 1 ELSE 0 END) AS ManualTrips,
+                        SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 AND ISNULL(IsManualEntry, 0) = 0 THEN 1 ELSE 0 END) AS AutoTrips,
+                        SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 AND NetWeight < 150 THEN 1 ELSE 0 END) AS UnderloadTrips,
+                        SUM(CASE WHEN VoidDate IS NULL AND NetWeight >= 150 AND NetWeight <= 200 THEN 1 ELSE 0 END) AS OptimalTrips,
+                        SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 200 THEN 1 ELSE 0 END) AS OverloadTrips,
+                        ISNULL(MIN(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN NetWeight END), 0) AS MinNet,
+                        ISNULL(MAX(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN NetWeight END), 0) AS MaxNet,
+                        ISNULL(SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN NetWeight ELSE 0 END), 0) AS TotalNet,
+                        ISNULL(SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN GrossWeight ELSE 0 END), 0) AS TotalGross
+                    FROM dbo.tbl_m_WBPort WITH (NOLOCK)
+                    WHERE EnteredDate >= @startDt AND EnteredDate < @endDt;";
+
+                await using (var cmd = new SqlCommand(dayComplianceSql, conn))
+                {
+                    cmd.CommandTimeout = 20;
+                    cmd.Parameters.AddWithValue("@startDt", targetDate);
+                    cmd.Parameters.AddWithValue("@endDt", targetDate.AddDays(1));
+                    await using var r = await cmd.ExecuteReaderAsync();
+                    if (await r.ReadAsync())
+                    {
+                        dayValidTrips = r.IsDBNull(1) ? 0 : Convert.ToInt32(r[1]);
+                        dayVoidTrips = r.IsDBNull(2) ? 0 : Convert.ToInt32(r[2]);
+                        dayManualEntry = r.IsDBNull(3) ? 0 : Convert.ToInt32(r[3]);
+                        dayAutoEntry = r.IsDBNull(4) ? 0 : Convert.ToInt32(r[4]);
+                        dayUnderload = r.IsDBNull(5) ? 0 : Convert.ToInt32(r[5]);
+                        dayOptimal = r.IsDBNull(6) ? 0 : Convert.ToInt32(r[6]);
+                        dayOverload = r.IsDBNull(7) ? 0 : Convert.ToInt32(r[7]);
+                        dayMinNet = r.IsDBNull(8) ? 0 : Convert.ToDouble(r[8]);
+                        dayMaxNet = r.IsDBNull(9) ? 0 : Convert.ToDouble(r[9]);
+                        dayTotalNet = r.IsDBNull(10) ? 0 : Convert.ToDouble(r[10]);
+                        dayTotalGross = r.IsDBNull(11) ? 0 : Convert.ToDouble(r[11]);
+                    }
+                }
+
+                const string hourlySql = @"
+                    SELECT
+                        DATEPART(HOUR, EnteredDate) AS Hr,
+                        SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN 1 ELSE 0 END) AS Trips,
+                        ISNULL(SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN NetWeight ELSE 0 END), 0) AS NetTon,
+                        ISNULL(SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN GrossWeight ELSE 0 END), 0) AS GrossTon,
+                        SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 AND ISNULL(IsManualEntry, 0) = 1 THEN 1 ELSE 0 END) AS ManualTrips,
+                        SUM(CASE WHEN VoidDate IS NOT NULL THEN 1 ELSE 0 END) AS VoidTrips
+                    FROM dbo.tbl_m_WBPort WITH (NOLOCK)
+                    WHERE EnteredDate >= @startDt AND EnteredDate < @endDt
+                    GROUP BY DATEPART(HOUR, EnteredDate)
+                    ORDER BY Hr;";
+
+                await using (var cmd = new SqlCommand(hourlySql, conn))
+                {
+                    cmd.CommandTimeout = 20;
+                    cmd.Parameters.AddWithValue("@startDt", targetDate);
+                    cmd.Parameters.AddWithValue("@endDt", targetDate.AddDays(1));
+                    await using var r = await cmd.ExecuteReaderAsync();
+                    while (await r.ReadAsync())
+                    {
+                        int hr = Convert.ToInt32(r[0]);
+                        int trips = Convert.ToInt32(r[1]);
+                        double netTon = Convert.ToDouble(r[2]);
+                        double grossTon = Convert.ToDouble(r[3]);
+                        int manualTrips = Convert.ToInt32(r[4]);
+                        int voidTrips = Convert.ToInt32(r[5]);
+                        hourlyReport.Add(new
+                        {
+                            label = $"{hr:00}:00",
+                            trips,
+                            netTon = Math.Round(netTon, 2),
+                            grossTon = Math.Round(grossTon, 2),
+                            avgNet = trips > 0 ? Math.Round(netTon / trips, 2) : 0.0,
+                            manualTrips,
+                            voidTrips
+                        });
+                    }
+                }
+
+                // 2. Daily report for targetMonthStart
+                var dailyReport = new List<object>();
+                const string dailySql = @"
+                    SELECT
+                        CAST(EnteredDate AS DATE) AS Dt,
+                        SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN 1 ELSE 0 END) AS Trips,
+                        ISNULL(SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN NetWeight ELSE 0 END), 0) AS NetTon,
+                        ISNULL(SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN GrossWeight ELSE 0 END), 0) AS GrossTon,
+                        SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 AND ISNULL(IsManualEntry, 0) = 1 THEN 1 ELSE 0 END) AS ManualTrips,
+                        SUM(CASE WHEN VoidDate IS NOT NULL THEN 1 ELSE 0 END) AS VoidTrips,
+                        COUNT(DISTINCT CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN VehicleName END) AS ActiveUnits
+                    FROM dbo.tbl_m_WBPort WITH (NOLOCK)
+                    WHERE EnteredDate >= @mStart AND EnteredDate < @mEnd
+                    GROUP BY CAST(EnteredDate AS DATE)
+                    ORDER BY Dt DESC;";
+
+                await using (var cmd = new SqlCommand(dailySql, conn))
+                {
+                    cmd.CommandTimeout = 25;
+                    cmd.Parameters.AddWithValue("@mStart", targetMonthStart);
+                    cmd.Parameters.AddWithValue("@mEnd", targetMonthEnd);
+                    await using var r = await cmd.ExecuteReaderAsync();
+                    while (await r.ReadAsync())
+                    {
+                        var dt = r.GetDateTime(0);
+                        int trips = Convert.ToInt32(r[1]);
+                        double netTon = Convert.ToDouble(r[2]);
+                        double grossTon = Convert.ToDouble(r[3]);
+                        int manualTrips = Convert.ToInt32(r[4]);
+                        int voidTrips = Convert.ToInt32(r[5]);
+                        int activeUnits = Convert.ToInt32(r[6]);
+                        dailyReport.Add(new
+                        {
+                            label = dt.ToString("dd MMM"),
+                            date = dt.ToString("yyyy-MM-dd"),
+                            trips,
+                            netTon = Math.Round(netTon, 2),
+                            grossTon = Math.Round(grossTon, 2),
+                            avgNet = trips > 0 ? Math.Round(netTon / trips, 2) : 0.0,
+                            manualTrips,
+                            voidTrips,
+                            activeUnits
+                        });
+                    }
+                }
+
+                // 3. Monthly report (last 12 months) - cached 10 minutes
+                var monthlyReport = await GetMonthlyReportCachedAsync(conn, refresh);
+
+                // 4. Top 10 Units & Material breakdown for targetDate
+                var topUnits = new List<object>();
+                const string topUnitsSql = @"
+                    SELECT TOP 10
+                        VehicleName,
+                        MAX(AccountName) AS Contractor,
+                        COUNT(*) AS Trips,
+                        SUM(NetWeight) AS NetTon
+                    FROM dbo.tbl_m_WBPort WITH (NOLOCK)
+                    WHERE VoidDate IS NULL AND NetWeight > 0
+                      AND EnteredDate >= @startDt AND EnteredDate < @endDt
+                    GROUP BY VehicleName
+                    ORDER BY NetTon DESC;";
+
+                await using (var cmd = new SqlCommand(topUnitsSql, conn))
+                {
+                    cmd.CommandTimeout = 20;
+                    cmd.Parameters.AddWithValue("@startDt", targetDate);
+                    cmd.Parameters.AddWithValue("@endDt", targetDate.AddDays(1));
+                    await using var r = await cmd.ExecuteReaderAsync();
+                    while (await r.ReadAsync())
+                    {
+                        topUnits.Add(new
+                        {
+                            unit = r.IsDBNull(0) ? "-" : r.GetString(0),
+                            contractor = r.IsDBNull(1) ? "-" : r.GetString(1),
+                            trips = Convert.ToInt32(r[2]),
+                            netTon = Math.Round(Convert.ToDouble(r[3]), 2),
+                        });
+                    }
+                }
+
+                var byMaterial = new List<object>();
+                const string matSql = @"
+                    SELECT
+                        ISNULL(MaterialName, 'Lainnya') AS MaterialName,
+                        COUNT(*) AS Trips,
+                        SUM(NetWeight) AS NetTon
+                    FROM dbo.tbl_m_WBPort WITH (NOLOCK)
+                    WHERE VoidDate IS NULL AND NetWeight > 0
+                      AND EnteredDate >= @startDt AND EnteredDate < @endDt
+                    GROUP BY MaterialName
+                    ORDER BY NetTon DESC;";
+
+                await using (var cmd = new SqlCommand(matSql, conn))
+                {
+                    cmd.CommandTimeout = 20;
+                    cmd.Parameters.AddWithValue("@startDt", targetDate);
+                    cmd.Parameters.AddWithValue("@endDt", targetDate.AddDays(1));
+                    await using var r = await cmd.ExecuteReaderAsync();
+                    while (await r.ReadAsync())
+                    {
+                        byMaterial.Add(new
+                        {
+                            name = r.GetString(0),
+                            trips = Convert.ToInt32(r[1]),
+                            netTon = Math.Round(Convert.ToDouble(r[2]), 2),
+                        });
+                    }
+                }
+
+                int totalDayAll = dayValidTrips + dayVoidTrips;
+                var payload = new
+                {
+                    status = true,
+                    date = dateStr,
+                    month = monthStr,
+                    generatedAt = DateTime.UtcNow,
+                    compliance = new
+                    {
+                        validTrips = dayValidTrips,
+                        voidTrips = dayVoidTrips,
+                        validRatePct = totalDayAll > 0 ? Math.Round((dayValidTrips * 100.0) / totalDayAll, 1) : 100.0,
+                        autoTrips = dayAutoEntry,
+                        manualTrips = dayManualEntry,
+                        autoRatePct = dayValidTrips > 0 ? Math.Round((dayAutoEntry * 100.0) / dayValidTrips, 1) : 100.0,
+                        underloadTrips = dayUnderload,
+                        optimalTrips = dayOptimal,
+                        overloadTrips = dayOverload,
+                        minNet = Math.Round(dayMinNet, 2),
+                        maxNet = Math.Round(dayMaxNet, 2),
+                        avgNet = dayValidTrips > 0 ? Math.Round(dayTotalNet / dayValidTrips, 2) : 0.0,
+                        totalNet = Math.Round(dayTotalNet, 2),
+                        totalGross = Math.Round(dayTotalGross, 2),
+                    },
+                    hourlyReport,
+                    dailyReport,
+                    monthlyReport,
+                    topUnits,
+                    byMaterial,
+                };
+
+                _cache.Set(cacheKey, payload, TimeSpan.FromMinutes(2));
+                return Ok(payload);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    status = false,
+                    message = $"Gagal memuat report timbangan: {ex.Message}"
+                });
+            }
+        }
+
+        private async Task<List<object>> GetMonthlyReportCachedAsync(SqlConnection conn, bool refresh)
+        {
+            const string monthCacheKey = "WB_MONTHLY_12M_REPORT";
+            if (!refresh && _cache.TryGetValue(monthCacheKey, out List<object>? cached) && cached != null)
+            {
+                return cached;
+            }
+
+            var list = new List<object>();
+            var start12M = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-11);
+            const string sql = @"
+                SELECT
+                    YEAR(EnteredDate) AS Yr,
+                    MONTH(EnteredDate) AS Mo,
+                    SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN 1 ELSE 0 END) AS Trips,
+                    ISNULL(SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN NetWeight ELSE 0 END), 0) AS NetTon,
+                    ISNULL(SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 THEN GrossWeight ELSE 0 END), 0) AS GrossTon,
+                    SUM(CASE WHEN VoidDate IS NULL AND NetWeight > 0 AND ISNULL(IsManualEntry, 0) = 1 THEN 1 ELSE 0 END) AS ManualTrips,
+                    SUM(CASE WHEN VoidDate IS NOT NULL THEN 1 ELSE 0 END) AS VoidTrips
+                FROM dbo.tbl_m_WBPort WITH (NOLOCK)
+                WHERE EnteredDate >= @start12M
+                GROUP BY YEAR(EnteredDate), MONTH(EnteredDate)
+                ORDER BY Yr DESC, Mo DESC;";
+
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.CommandTimeout = 30;
+            cmd.Parameters.AddWithValue("@start12M", start12M);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                int yr = Convert.ToInt32(r[0]);
+                int mo = Convert.ToInt32(r[1]);
+                int trips = Convert.ToInt32(r[2]);
+                double netTon = Convert.ToDouble(r[3]);
+                double grossTon = Convert.ToDouble(r[4]);
+                int manualTrips = Convert.ToInt32(r[5]);
+                int voidTrips = Convert.ToInt32(r[6]);
+                var dt = new DateTime(yr, mo, 1);
+
+                list.Add(new
+                {
+                    label = dt.ToString("MMM yyyy"),
+                    month = dt.ToString("yyyy-MM"),
+                    trips,
+                    netTon = Math.Round(netTon, 2),
+                    grossTon = Math.Round(grossTon, 2),
+                    avgNet = trips > 0 ? Math.Round(netTon / trips, 2) : 0.0,
+                    manualTrips,
+                    voidTrips
+                });
+            }
+
+            _cache.Set(monthCacheKey, list, TimeSpan.FromMinutes(10));
+            return list;
+        }
+
         private sealed class WbRow
         {
             public string TransactionNumber { get; set; } = "-";

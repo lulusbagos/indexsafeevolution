@@ -23,13 +23,23 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
   String? _errorMsg;
   WeighbridgeDashboardData? _data;
 
+  bool _isLoadingReports = false;
+  String? _reportsError;
+  WeighbridgeReportData? _reportData;
+  int _reportPeriodIdx = 0; // 0 = Per Jam, 1 = Harian (Bulan), 2 = Bulanan (12 Bln)
+
   String _searchQuery = '';
   final TextEditingController _searchCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
+    _tabController.addListener(() {
+      if (_tabController.index == 1 && _reportData == null && !_isLoadingReports) {
+        _loadReports();
+      }
+    });
     _loadData();
     _autoRefreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (mounted) _loadData(silent: true);
@@ -60,6 +70,9 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
         _isLoading = false;
         _errorMsg = null;
       });
+      if (_tabController.index == 1 || forceRefresh) {
+        _loadReports(forceRefresh: forceRefresh);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -67,6 +80,29 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
         if (!silent || _data == null) {
           _errorMsg = e.toString().replaceFirst('Exception: ', '');
         }
+      });
+    }
+  }
+
+  Future<void> _loadReports({bool forceRefresh = false}) async {
+    setState(() {
+      _isLoadingReports = true;
+      _reportsError = null;
+    });
+    try {
+      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+      final monthStr = DateFormat('yyyy-MM').format(_selectedDate);
+      final res = await _service.getReports(date: dateStr, month: monthStr, refresh: forceRefresh);
+      if (!mounted) return;
+      setState(() {
+        _reportData = res;
+        _isLoadingReports = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingReports = false;
+        _reportsError = e.toString().replaceFirst('Exception: ', '');
       });
     }
   }
@@ -144,7 +180,8 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
           indicatorWeight: 2.5,
           labelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
           tabs: const [
-            Tab(text: 'Ilustrasi & Report'),
+            Tab(text: 'Ilustrasi & Live'),
+            Tab(text: 'Report & Compliance'),
             Tab(text: 'Log Transaksi'),
           ],
         ),
@@ -185,8 +222,388 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
       controller: _tabController,
       children: [
         _buildReportTab(data),
+        _buildComplianceReportTab(),
         _buildTransactionsTab(data),
       ],
+    );
+  }
+
+  Widget _buildComplianceReportTab() {
+    if (_isLoadingReports && _reportData == null) {
+      return const Center(child: CircularProgressIndicator(color: _accent));
+    }
+    if (_reportsError != null && _reportData == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_rounded, size: 44, color: Color(0xFF94A3B8)),
+              const SizedBox(height: 10),
+              Text(_reportsError!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF475569), fontSize: 13)),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                onPressed: () => _loadReports(forceRefresh: true),
+                style: ElevatedButton.styleFrom(backgroundColor: _accent, foregroundColor: Colors.white),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Muat Ulang Report'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final rep = _reportData;
+    if (rep == null) {
+      return Center(
+        child: ElevatedButton(
+          onPressed: () => _loadReports(),
+          child: const Text('Muat Report & Compliance'),
+        ),
+      );
+    }
+
+    final comp = rep.compliance;
+    final List<WeighbridgePeriodReportRow> activeRows = _reportPeriodIdx == 0
+        ? rep.hourlyReport
+        : (_reportPeriodIdx == 1 ? rep.dailyReport : rep.monthlyReport);
+
+    double maxPeriodTon = 1;
+    if (activeRows.isNotEmpty) {
+      maxPeriodTon = activeRows.map((e) => e.netTon).reduce((a, b) => a > b ? a : b);
+      if (maxPeriodTon <= 0) maxPeriodTon = 1;
+    }
+
+    return RefreshIndicator(
+      color: _accent,
+      onRefresh: () => _loadReports(forceRefresh: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
+        children: [
+          // 1. Compliance & Audit Summary Card
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFD1FAE5)),
+              boxShadow: [
+                BoxShadow(color: _accent.withValues(alpha: 0.08), blurRadius: 14, offset: const Offset(0, 4)),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(color: _accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.verified_user_rounded, color: _accent, size: 19),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Audit & Compliance Timbangan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                          Text('Tanggal: ${rep.date}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _compliancePill(
+                      'Valid Rate',
+                      '${comp.validRatePct.toStringAsFixed(1)}%',
+                      '${comp.validTrips} Valid • ${comp.voidTrips} Void',
+                      _accent,
+                    ),
+                    const SizedBox(width: 8),
+                    _compliancePill(
+                      'Auto Sensor',
+                      '${comp.autoRatePct.toStringAsFixed(1)}%',
+                      '${comp.autoTrips} Auto • ${comp.manualTrips} Manual',
+                      const Color(0xFF0284C7),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Kepatuhan Muatan (Payload Compliance)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF334155))),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          _payloadStat('< 150 T', '${comp.underloadTrips}', const Color(0xFF64748B)),
+                          _payloadStat('Optimal (150-200T)', '${comp.optimalTrips}', _accent),
+                          _payloadStat('> 200 T', '${comp.overloadTrips}', const Color(0xFFD97706)),
+                        ],
+                      ),
+                      const Divider(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Min: ${comp.minNet.toStringAsFixed(1)} T', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
+                          Text('Avg: ${comp.avgNet.toStringAsFixed(1)} T', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _accentDark)),
+                          Text('Max: ${comp.maxNet.toStringAsFixed(1)} T', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 2. Period Switcher: Per Jam | Harian | Bulanan
+          Row(
+            children: [
+              _periodChip('Per Jam (${rep.date})', 0),
+              const SizedBox(width: 8),
+              _periodChip('Harian (${rep.month})', 1),
+              const SizedBox(width: 8),
+              _periodChip('Bulanan (12 Bln)', 2),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // 3. Detailed Period Table / Cards
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _reportPeriodIdx == 0
+                      ? 'Detail Timbangan Per Jam'
+                      : (_reportPeriodIdx == 1 ? 'Detail Timbangan Harian (${rep.month})' : 'Rekap Timbangan Bulanan (12 Bulan)'),
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                ),
+                const SizedBox(height: 10),
+                if (activeRows.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Center(child: Text('Belum ada data pada periode ini.', style: TextStyle(color: Color(0xFF64748B)))),
+                  )
+                else
+                  ...activeRows.map((row) {
+                    final ratio = (row.netTon / maxPeriodTon).clamp(0.04, 1.0);
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(row.label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(color: const Color(0xFFE0F2FE), borderRadius: BorderRadius.circular(6)),
+                                child: Text('${row.trips} rit', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF0284C7))),
+                              ),
+                              if (row.manualTrips > 0) ...[
+                                const SizedBox(width: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(6)),
+                                  child: Text('${row.manualTrips} manual', style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFFD97706))),
+                                ),
+                              ],
+                              if (row.voidTrips > 0) ...[
+                                const SizedBox(width: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(6)),
+                                  child: Text('${row.voidTrips} void', style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFFDC2626))),
+                                ),
+                              ],
+                              const Spacer(),
+                              Text('${_formatTon(row.netTon)} T', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: _accent)),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: ratio,
+                              minHeight: 5,
+                              backgroundColor: const Color(0xFFE2E8F0),
+                              valueColor: const AlwaysStoppedAnimation<Color>(_accent),
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text('Gross: ${_formatTon(row.grossTon)} T', style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+                              Text('Avg: ${row.avgNet.toStringAsFixed(2)} T/rit', style: const TextStyle(fontSize: 10, color: Color(0xFF475569), fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 4. Material Breakdown
+          if (rep.byMaterial.isNotEmpty) ...[
+            _buildGroupCard(
+              title: 'Rekap per Material',
+              icon: Icons.category_outlined,
+              items: rep.byMaterial,
+              showShare: false,
+              barColor: const Color(0xFF7C3AED),
+            ),
+            const SizedBox(height: 14),
+          ],
+
+          // 5. Top 10 Units
+          if (rep.topUnits.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.emoji_events_outlined, size: 18, color: Color(0xFFD97706)),
+                      SizedBox(width: 6),
+                      Text('Top 10 Unit Truk (Tonase Tertinggi)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ...rep.topUnits.asMap().entries.map((entry) {
+                    final idx = entry.key + 1;
+                    final u = entry.value;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 24,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: idx <= 3 ? const Color(0xFFFEF3C7) : const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text('$idx', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: idx <= 3 ? const Color(0xFFD97706) : const Color(0xFF475569))),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(u.unit, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                Text(u.contractor, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+                              ],
+                            ),
+                          ),
+                          Text('${_formatTon(u.netTon)} T (${u.trips}x)', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: _accent)),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _compliancePill(String title, String pct, String sub, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: color)),
+            const SizedBox(height: 2),
+            Text(pct, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: color)),
+            const SizedBox(height: 2),
+            Text(sub, style: const TextStyle(fontSize: 9.5, color: Color(0xFF475569), fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _payloadStat(String label, String val, Color color) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(val, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: color)),
+          const SizedBox(height: 2),
+          Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+        ],
+      ),
+    );
+  }
+
+  Widget _periodChip(String label, int idx) {
+    final selected = _reportPeriodIdx == idx;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(() => _reportPeriodIdx = idx),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? _accent : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: selected ? _accent : const Color(0xFFE2E8F0)),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: selected ? Colors.white : const Color(0xFF334155)),
+          ),
+        ),
+      ),
     );
   }
 

@@ -177,4 +177,182 @@ class WeighbridgeService {
     }
     throw Exception(body is Map ? (body['message'] ?? 'Gagal memuat data timbangan') : 'Respons tidak valid');
   }
+
+  Future<WeighbridgeReportData> getReports({String? date, String? month, bool refresh = false}) async {
+    final baseUrl = ApiService().baseUrl;
+    final resp = await _dio.get(
+      '$baseUrl/api/weighbridge/reports',
+      queryParameters: {
+        if (date != null && date.isNotEmpty) 'date': date,
+        if (month != null && month.isNotEmpty) 'month': month,
+        if (refresh) 'refresh': true,
+      },
+    );
+    final body = resp.data;
+    if (body is Map<String, dynamic> && body['status'] == true) {
+      return WeighbridgeReportData.fromJson(body);
+    }
+    throw Exception(body is Map ? (body['message'] ?? 'Gagal memuat report timbangan') : 'Respons tidak valid');
+  }
+}
+
+class WeighbridgeComplianceSummary {
+  final int validTrips;
+  final int voidTrips;
+  final double validRatePct;
+  final int autoTrips;
+  final int manualTrips;
+  final double autoRatePct;
+  final int underloadTrips;
+  final int optimalTrips;
+  final int overloadTrips;
+  final double minNet;
+  final double maxNet;
+  final double avgNet;
+  final double totalNet;
+  final double totalGross;
+
+  WeighbridgeComplianceSummary({
+    required this.validTrips,
+    required this.voidTrips,
+    required this.validRatePct,
+    required this.autoTrips,
+    required this.manualTrips,
+    required this.autoRatePct,
+    required this.underloadTrips,
+    required this.optimalTrips,
+    required this.overloadTrips,
+    required this.minNet,
+    required this.maxNet,
+    required this.avgNet,
+    required this.totalNet,
+    required this.totalGross,
+  });
+
+  factory WeighbridgeComplianceSummary.fromJson(Map<String, dynamic> json) {
+    return WeighbridgeComplianceSummary(
+      validTrips: json['validTrips'] is num ? (json['validTrips'] as num).toInt() : 0,
+      voidTrips: json['voidTrips'] is num ? (json['voidTrips'] as num).toInt() : 0,
+      validRatePct: json['validRatePct'] is num ? (json['validRatePct'] as num).toDouble() : 100.0,
+      autoTrips: json['autoTrips'] is num ? (json['autoTrips'] as num).toInt() : 0,
+      manualTrips: json['manualTrips'] is num ? (json['manualTrips'] as num).toInt() : 0,
+      autoRatePct: json['autoRatePct'] is num ? (json['autoRatePct'] as num).toDouble() : 100.0,
+      underloadTrips: json['underloadTrips'] is num ? (json['underloadTrips'] as num).toInt() : 0,
+      optimalTrips: json['optimalTrips'] is num ? (json['optimalTrips'] as num).toInt() : 0,
+      overloadTrips: json['overloadTrips'] is num ? (json['overloadTrips'] as num).toInt() : 0,
+      minNet: json['minNet'] is num ? (json['minNet'] as num).toDouble() : 0.0,
+      maxNet: json['maxNet'] is num ? (json['maxNet'] as num).toDouble() : 0.0,
+      avgNet: json['avgNet'] is num ? (json['avgNet'] as num).toDouble() : 0.0,
+      totalNet: json['totalNet'] is num ? (json['totalNet'] as num).toDouble() : 0.0,
+      totalGross: json['totalGross'] is num ? (json['totalGross'] as num).toDouble() : 0.0,
+    );
+  }
+}
+
+class WeighbridgePeriodReportRow {
+  final String label;
+  final int trips;
+  final double netTon;
+  final double grossTon;
+  final double avgNet;
+  final int manualTrips;
+  final int voidTrips;
+  final int activeUnits;
+
+  WeighbridgePeriodReportRow({
+    required this.label,
+    required this.trips,
+    required this.netTon,
+    required this.grossTon,
+    required this.avgNet,
+    required this.manualTrips,
+    required this.voidTrips,
+    this.activeUnits = 0,
+  });
+
+  factory WeighbridgePeriodReportRow.fromJson(Map<String, dynamic> json) {
+    return WeighbridgePeriodReportRow(
+      label: (json['label'] ?? '-').toString(),
+      trips: json['trips'] is num ? (json['trips'] as num).toInt() : 0,
+      netTon: json['netTon'] is num ? (json['netTon'] as num).toDouble() : 0.0,
+      grossTon: json['grossTon'] is num ? (json['grossTon'] as num).toDouble() : 0.0,
+      avgNet: json['avgNet'] is num ? (json['avgNet'] as num).toDouble() : 0.0,
+      manualTrips: json['manualTrips'] is num ? (json['manualTrips'] as num).toInt() : 0,
+      voidTrips: json['voidTrips'] is num ? (json['voidTrips'] as num).toInt() : 0,
+      activeUnits: json['activeUnits'] is num ? (json['activeUnits'] as num).toInt() : 0,
+    );
+  }
+}
+
+class WeighbridgeTopUnit {
+  final String unit;
+  final String contractor;
+  final int trips;
+  final double netTon;
+
+  WeighbridgeTopUnit({
+    required this.unit,
+    required this.contractor,
+    required this.trips,
+    required this.netTon,
+  });
+
+  factory WeighbridgeTopUnit.fromJson(Map<String, dynamic> json) {
+    return WeighbridgeTopUnit(
+      unit: (json['unit'] ?? '-').toString(),
+      contractor: (json['contractor'] ?? '-').toString(),
+      trips: json['trips'] is num ? (json['trips'] as num).toInt() : 0,
+      netTon: json['netTon'] is num ? (json['netTon'] as num).toDouble() : 0.0,
+    );
+  }
+}
+
+class WeighbridgeReportData {
+  final String date;
+  final String month;
+  final WeighbridgeComplianceSummary compliance;
+  final List<WeighbridgePeriodReportRow> hourlyReport;
+  final List<WeighbridgePeriodReportRow> dailyReport;
+  final List<WeighbridgePeriodReportRow> monthlyReport;
+  final List<WeighbridgeTopUnit> topUnits;
+  final List<WeighbridgeGroupStat> byMaterial;
+
+  WeighbridgeReportData({
+    required this.date,
+    required this.month,
+    required this.compliance,
+    required this.hourlyReport,
+    required this.dailyReport,
+    required this.monthlyReport,
+    required this.topUnits,
+    required this.byMaterial,
+  });
+
+  factory WeighbridgeReportData.fromJson(Map<String, dynamic> json) {
+    List<WeighbridgePeriodReportRow> parseRows(String key) {
+      return (json[key] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => WeighbridgePeriodReportRow.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+
+    return WeighbridgeReportData(
+      date: (json['date'] ?? '').toString(),
+      month: (json['month'] ?? '').toString(),
+      compliance: WeighbridgeComplianceSummary.fromJson(
+        json['compliance'] as Map<String, dynamic>? ?? {},
+      ),
+      hourlyReport: parseRows('hourlyReport'),
+      dailyReport: parseRows('dailyReport'),
+      monthlyReport: parseRows('monthlyReport'),
+      topUnits: (json['topUnits'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => WeighbridgeTopUnit.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      byMaterial: (json['byMaterial'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => WeighbridgeGroupStat.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+    );
+  }
 }
