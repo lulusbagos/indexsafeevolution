@@ -51,6 +51,10 @@ namespace Indexsafe.Api.Controllers
                 await using var conn = new SqlConnection(_connStr);
                 await conn.OpenAsync();
 
+                // 1. Read user-specific rules from tbl_m_menu_akses
+                var activeOverrides = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var deniedOverrides = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
                 const string sql = @"
                     IF OBJECT_ID('dbo.tbl_m_menu_akses', 'U') IS NOT NULL
                     BEGIN
@@ -59,32 +63,103 @@ namespace Indexsafe.Api.Controllers
                         WHERE LTRIM(RTRIM(nik)) = @nik;
                     END";
 
-                await using var cmd = new SqlCommand(sql, conn);
-                cmd.Parameters.AddWithValue("@nik", resolvedNik);
-
-                await using var reader = await cmd.ExecuteReaderAsync();
-                while (await reader.ReadAsync())
+                await using (var cmd = new SqlCommand(sql, conn))
                 {
-                    string code = reader.IsDBNull(0) ? "" : reader.GetString(0).Trim().ToUpperInvariant();
-                    bool isActive = !reader.IsDBNull(1) && reader.GetBoolean(1);
-                    if (string.IsNullOrEmpty(code)) continue;
+                    cmd.Parameters.AddWithValue("@nik", resolvedNik);
+                    await using var reader = await cmd.ExecuteReaderAsync();
+                    while (await reader.ReadAsync())
+                    {
+                        string code = reader.IsDBNull(0) ? "" : reader.GetString(0).Trim().ToUpperInvariant();
+                        bool isActive = !reader.IsDBNull(1) && reader.GetBoolean(1);
+                        if (string.IsNullOrEmpty(code)) continue;
 
-                    if (isActive)
-                        allowed.Add(code);
-                    else
-                        allowed.Remove(code);
+                        if (isActive)
+                            activeOverrides.Add(code);
+                        else
+                            deniedOverrides.Add(code);
+                    }
+                }
+
+                // 2. Read master hierarchy to expand stage wildcards (e.g. XMINE_CPP, XMINE_BARGE, XMINE_PORT, XMINE_ALL)
+                var childrenByParent = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                var allXmineLeafCodes = new List<string>();
+
+                const string masterSql = @"
+                    IF OBJECT_ID('dbo.tbl_m_menu_master', 'U') IS NOT NULL
+                    BEGIN
+                        SELECT UPPER(LTRIM(RTRIM(menu_code))), UPPER(LTRIM(RTRIM(ISNULL(parent_code, ''))))
+                        FROM dbo.tbl_m_menu_master;
+                    END";
+
+                await using (var cmd = new SqlCommand(masterSql, conn))
+                await using (var reader = await cmd.ExecuteReaderAsync())
+                {
+                    while (await reader.ReadAsync())
+                    {
+                        string code = reader.GetString(0);
+                        string parent = reader.GetString(1);
+                        if (!string.IsNullOrEmpty(parent))
+                        {
+                            if (!childrenByParent.TryGetValue(parent, out var list))
+                            {
+                                list = new List<string>();
+                                childrenByParent[parent] = list;
+                            }
+                            list.Add(code);
+
+                            if (code.StartsWith("XMINE_", StringComparison.OrdinalIgnoreCase) &&
+                                !code.Equals("XMINE_ALL", StringComparison.OrdinalIgnoreCase))
+                            {
+                                allXmineLeafCodes.Add(code);
+                            }
+                        }
+                    }
+                }
+
+                // Alias XMINE_PORT -> XMINE_BARGE
+                if (activeOverrides.Contains("XMINE_PORT"))
+                {
+                    activeOverrides.Add("XMINE_BARGE");
+                }
+
+                // Apply active codes & expand wildcards
+                foreach (var code in activeOverrides)
+                {
+                    allowed.Add(code);
+
+                    if (code.Equals("XMINE_ALL", StringComparison.OrdinalIgnoreCase))
+                    {
+                        allowed.Add("X_MINE");
+                        foreach (var leaf in allXmineLeafCodes)
+                            allowed.Add(leaf);
+                    }
+                    else if (childrenByParent.TryGetValue(code, out var children))
+                    {
+                        foreach (var child in children)
+                            allowed.Add(child);
+                    }
+
+                    if (code.StartsWith("XMINE_", StringComparison.OrdinalIgnoreCase))
+                    {
+                        allowed.Add("X_MINE");
+                    }
+                }
+
+                // Apply explicit denies last so admin can exclude specific items from a wildcard
+                foreach (var denied in deniedOverrides)
+                {
+                    allowed.Remove(denied);
                 }
 
                 return Ok(new
                 {
                     status = true,
                     nik = resolvedNik,
-                    allowedMenus = allowed.ToList()
+                    allowedMenus = allowed.OrderBy(x => x).ToList()
                 });
             }
             catch (Exception ex)
             {
-                // Safe fallback to defaults if DB query fails
                 return Ok(new
                 {
                     status = true,

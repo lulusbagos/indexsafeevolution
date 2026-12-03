@@ -1,4 +1,6 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../../services/api.dart';
 import '../../services/preference.dart';
 import 'imora_early_warning_page.dart';
 import 'jembatan_timbang_page.dart';
@@ -33,6 +35,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
 
   // Set of subscribed module notifications
   final Set<String> _subscribedModules = {};
+  Set<String> _allowedMenus = {};
 
   @override
   void initState() {
@@ -40,6 +43,44 @@ class _MiningHubPageState extends State<MiningHubPage> {
     final profile = PreferenceService.getProfile();
     _myName = profile?.namaLengkap ?? _myName;
     _myDept = profile?.depart ?? _myDept;
+    _loadMenuAccess();
+  }
+
+  Future<void> _loadMenuAccess() async {
+    final profile = PreferenceService.getProfile();
+    final nik = (profile?.noNik ?? PreferenceService.getOfflineNik() ?? '').trim();
+    if (nik.isEmpty) return;
+
+    final cached = PreferenceService.getCachedMenuAccess(nik);
+    if (cached != null && mounted) {
+      setState(() {
+        _allowedMenus = cached.map((e) => e.toUpperCase()).toSet();
+      });
+    }
+
+    try {
+      final dio = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 10),
+      ));
+      final resp = await dio.get(
+        '${ApiService().baseUrl}/api/menu-access',
+        queryParameters: {'nik': nik},
+      );
+      final data = resp.data;
+      if (data is Map && data['status'] == true && data['allowedMenus'] is List) {
+        final list = (data['allowedMenus'] as List)
+            .map((e) => e.toString().trim().toUpperCase())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        await PreferenceService.setCachedMenuAccess(nik, list);
+        if (mounted) {
+          setState(() {
+            _allowedMenus = list.toSet();
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   @override
@@ -868,6 +909,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
     if (_matchesTab(1)) {
       final items = [
         MiningMenuItem(
+          code: 'XMINE_PIT_GEOMETRY',
           title: 'Pit Geometry & 3D',
           categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.architecture_rounded,
@@ -879,6 +921,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Surpac / Minex Integration', 'Drone LiDAR 3D Topography', 'Orebody Block Model'],
         ),
         MiningMenuItem(
+          code: 'XMINE_DRILLING',
           title: 'Drilling & Blasting',
           categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.flash_on_rounded,
@@ -890,6 +933,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Blast Vibration Seismograph', 'Drill Depth Smart Sensor', 'AI Rock Fragmentation Vision'],
         ),
         MiningMenuItem(
+          code: 'XMINE_OB_STRIPPING',
           title: 'Overburden Stripping',
           categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.landscape_rounded,
@@ -901,6 +945,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Payload Monitor Realtime', 'Haul Cycle Time Analyzer', 'Disposal Dump Sensor'],
         ),
         MiningMenuItem(
+          code: 'XMINE_CCM',
           title: 'Clean Coal (CCM)',
           categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.cleaning_services_rounded,
@@ -912,6 +957,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Spectrometer Ash Scanner', 'Coal Exposed Surface Cam', 'Parting Loss Estimator'],
         ),
         MiningMenuItem(
+          code: 'XMINE_FLEET_DISPATCH',
           title: 'Fleet Dispatch Telemetry',
           categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.hub_rounded,
@@ -923,6 +969,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['GPS Fleet Telematics 1Hz', 'Excavator Queue Optimizer', 'Fuel Level Telemetry'],
         ),
         MiningMenuItem(
+          code: 'XMINE_SLOPE_RADAR',
           title: 'Slope Stability Radar',
           categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.radar_rounded,
@@ -934,6 +981,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Reutech / GroundProbe Radar', 'Sub-millimeter Displacement', 'Slope Velocity Heatmap'],
         ),
         MiningMenuItem(
+          code: 'XMINE_PRISMA_DEFORMASI',
           title: 'Prisma Deformasi',
           categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.filter_center_focus_rounded,
@@ -945,6 +993,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Automated Motorized Total Station', 'Inclinometer Multi-depth', 'GNSS RTK Base Station'],
         ),
         MiningMenuItem(
+          code: 'XMINE_EWS',
           title: 'Early Warning (EWS)',
           categoryLabel: 'PIT TO PORT • 1. MINING',
           icon: Icons.warning_amber_rounded,
@@ -976,6 +1025,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
     if (_matchesTab(2)) {
       final items = [
         MiningMenuItem(
+          code: 'XMINE_ROM_STOCKPILE',
           title: 'ROM Stockpile',
           categoryLabel: 'PIT TO PORT • 2. CPP',
           icon: Icons.layers_rounded,
@@ -987,6 +1037,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Laser Scanner Volume Timbunan', 'Seam Allocation Tracker', 'FIFO Age Monitoring'],
         ),
         MiningMenuItem(
+          code: 'XMINE_CRUSHING_PLANT',
           title: 'Crushing Plant',
           categoryLabel: 'PIT TO PORT • 2. CPP',
           icon: Icons.precision_manufacturing_rounded,
@@ -998,6 +1049,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Feeder Speed Inverter', 'Motor Current Telemetry', 'Choke Feeder Sensor'],
         ),
         MiningMenuItem(
+          code: 'XMINE_SIZING_SCREEN',
           title: 'Sizing Screen',
           categoryLabel: 'PIT TO PORT • 2. CPP',
           icon: Icons.filter_alt_rounded,
@@ -1009,6 +1061,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Screen Vibration Accelerometer', 'Product Size AI Cam', 'Oversize Return Loop'],
         ),
         MiningMenuItem(
+          code: 'XMINE_CONVEYOR_SCALE',
           title: 'Conveyor Scale',
           categoryLabel: 'PIT TO PORT • 2. CPP',
           icon: Icons.linear_scale_rounded,
@@ -1020,6 +1073,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Belt Scale Weightometer', 'Metal Detector Trip Sensor', 'Belt Misalignment Switch'],
         ),
         MiningMenuItem(
+          code: 'XMINE_HOTSPOT_THERMAL',
           title: 'Hotspot Thermal',
           categoryLabel: 'PIT TO PORT • 2. CPP',
           icon: Icons.local_fire_department_rounded,
@@ -1031,6 +1085,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Thermal IR Panoramic Cam', 'Gas CO Sensor Array', 'Water Mist Sprinkler Trigger'],
         ),
         MiningMenuItem(
+          code: 'XMINE_COAL_BLENDING_CPP',
           title: 'Coal Blending CPP',
           categoryLabel: 'PIT TO PORT • 2. CPP',
           icon: Icons.tune_rounded,
@@ -1062,6 +1117,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
     if (_matchesTab(3)) {
       final items = [
         MiningMenuItem(
+          code: 'XMINE_HAULING_ROAD',
           title: 'Hauling KM 0-48',
           categoryLabel: 'PIT TO PORT • 3. HAULING',
           icon: Icons.alt_route_rounded,
@@ -1073,6 +1129,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['AI Dashcam Road Profiler', 'Corridor Speed Sensor', 'Bridge Load Cell Sensor'],
         ),
         MiningMenuItem(
+          code: 'XMINE_DUST_SUPPRESSION',
           title: 'Dust Suppression',
           categoryLabel: 'PIT TO PORT • 3. HAULING',
           icon: Icons.opacity_rounded,
@@ -1084,6 +1141,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Road Dust PM10 Particle Sensor', 'Water Truck Telematics Flow', 'Smart Sprayer GPS Trigger'],
         ),
         MiningMenuItem(
+          code: 'XMINE_SPEED_FATIGUE',
           title: 'Speed & Fatigue AI',
           categoryLabel: 'PIT TO PORT • 3. HAULING',
           icon: Icons.speed_rounded,
@@ -1095,6 +1153,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Doppler Speed Radar Camera', 'In-Cabin AI Fatigue Cam', 'Automated Over-speed Warning'],
         ),
         MiningMenuItem(
+          code: 'XMINE_JEMBATAN_TIMBANG',
           title: 'Jembatan Timbang',
           categoryLabel: 'PIT TO PORT • 3. HAULING',
           icon: Icons.scale_rounded,
@@ -1106,6 +1165,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Digital Load Cell 100T', 'RFID Truck Scanner Auto', 'ANPR License Plate Cam'],
         ),
         MiningMenuItem(
+          code: 'XMINE_TRAFFIC_DISPATCH',
           title: 'Traffic Dispatch',
           categoryLabel: 'PIT TO PORT • 3. HAULING',
           icon: Icons.traffic_rounded,
@@ -1137,6 +1197,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
     if (_matchesTab(4)) {
       final items = [
         MiningMenuItem(
+          code: 'XMINE_BARGE_LOADING',
           title: 'Barge Loading (BLC)',
           categoryLabel: 'PIT TO PORT • 4. BARGE',
           icon: Icons.directions_boat_filled_rounded,
@@ -1148,6 +1209,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Conveyor Speed SCADA Live', 'Tide Gauge Water Sensor', 'Chute Trimming Controller'],
         ),
         MiningMenuItem(
+          code: 'XMINE_JETTY_STOCKPILE',
           title: 'Jetty Stockpile',
           categoryLabel: 'PIT TO PORT • 4. BARGE',
           icon: Icons.warehouse_rounded,
@@ -1159,6 +1221,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Port Stockpile 3D Sonar', 'High-capacity Stacker Telemetry', 'Marine Weather Station'],
         ),
         MiningMenuItem(
+          code: 'XMINE_AIS_RADAR',
           title: 'AIS Radar Tongkang',
           categoryLabel: 'PIT TO PORT • 4. BARGE',
           icon: Icons.sailing_rounded,
@@ -1170,6 +1233,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Live Marine AIS Satellite', 'Berthing Queue Optimizer', 'Barge Cargo Manifest API'],
         ),
         MiningMenuItem(
+          code: 'XMINE_DRAUGHT_SURVEY',
           title: 'Draught Survey Cert',
           categoryLabel: 'PIT TO PORT • 4. BARGE',
           icon: Icons.verified_rounded,
@@ -1181,6 +1245,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Draft Mark Optical Sensor', 'Density Water Hydrometer', 'Digital COA Exporter'],
         ),
         MiningMenuItem(
+          code: 'XMINE_PORT_BLENDING',
           title: 'Port Blending Solver',
           categoryLabel: 'PIT TO PORT • 4. BARGE',
           icon: Icons.calculate_rounded,
@@ -1212,6 +1277,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
     if (_matchesTab(5)) {
       final items = [
         MiningMenuItem(
+          code: 'XMINE_IMORA',
           title: 'IMORA - Early Warning',
           categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.radar_rounded,
@@ -1224,6 +1290,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['19 Stasiun Pantau Tambang', 'Radar Curah Hujan Real-time', 'Early Warning Alert System'],
         ),
         MiningMenuItem(
+          code: 'XMINE_SETTLING_POND',
           title: 'Settling Pond',
           categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.waves_rounded,
@@ -1235,6 +1302,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Sediment Depth Sonar', 'Pond Inflow-Outflow Ratio', 'Desilting Fleet Tracking'],
         ),
         MiningMenuItem(
+          code: 'XMINE_CENTRAL_SUMP',
           title: 'Central Sump & Pump',
           categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.water_drop_rounded,
@@ -1246,6 +1314,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Ultrasonic Level Sensor', 'Magnetic Flowmeter Live', 'Pump Engine RPM CAN-Bus'],
         ),
         MiningMenuItem(
+          code: 'XMINE_KUALITAS_AIR',
           title: 'Kualitas Air (SPARING)',
           categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.biotech_rounded,
@@ -1257,6 +1326,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Digital pH Probe Live', 'Turbidity / TSS Optical Sensor', 'Telemetri KLHK Resmi'],
         ),
         MiningMenuItem(
+          code: 'XMINE_CHEMICAL_DOSING',
           title: 'Chemical Dosing AAT',
           categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.science_rounded,
@@ -1268,6 +1338,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           iotFeatures: ['Automated Lime Feeder', 'Smart Dosing Pump Controller', 'Chemical Consumption Log'],
         ),
         MiningMenuItem(
+          code: 'XMINE_NURSERY',
           title: 'Reklamasi & Nursery',
           categoryLabel: 'PIT TO PORT • 5. ENVIRO',
           icon: Icons.eco_rounded,
@@ -1333,8 +1404,11 @@ class _MiningHubPageState extends State<MiningHubPage> {
   }
 
   List<MiningMenuItem> _filterItems(List<MiningMenuItem> items) {
-    if (_searchQuery.isEmpty) return items;
-    return items.where((it) {
+    final accessFiltered = items.where((it) {
+      return _allowedMenus.contains('XMINE_ALL') || _allowedMenus.contains(it.code.toUpperCase());
+    });
+    if (_searchQuery.isEmpty) return accessFiltered.toList();
+    return accessFiltered.where((it) {
       return it.title.toLowerCase().contains(_searchQuery) ||
           it.categoryLabel.toLowerCase().contains(_searchQuery) ||
           it.description.toLowerCase().contains(_searchQuery) ||
@@ -1667,6 +1741,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
 }
 
 class MiningMenuItem {
+  final String code;
   final String title;
   final String categoryLabel;
   final IconData icon;
@@ -1678,6 +1753,7 @@ class MiningMenuItem {
   final List<String> iotFeatures;
 
   MiningMenuItem({
+    required this.code,
     required this.title,
     required this.categoryLabel,
     required this.icon,
