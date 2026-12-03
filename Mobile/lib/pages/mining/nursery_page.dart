@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import '../../services/nursery_service.dart';
+import '../../services/preference.dart';
 
 const Color _kEmerald = Color(0xFF059669);
 const Color _kNavy = Color(0xFF0F172A);
@@ -56,6 +57,51 @@ class _NurseryPageState extends State<NurseryPage> {
     }
   }
 
+  Future<void> _handleApproval(NurserySubmissionRecord item, String action) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(action == 'Approve' ? 'Setujui Pengajuan?' : 'Tolak Pengajuan?', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Text('${item.modul} (${item.id})\n${item.lokasi}\n${item.ringkasan}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Batal')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: action == 'Approve' ? _kEmerald : const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(action == 'Approve' ? 'Ya, Setujui' : 'Ya, Tolak'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
+    try {
+      final res = await NurseryService.approveSubmission(
+        modul: item.modul,
+        recordId: item.recordId,
+        documentNo: item.id,
+        action: action,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Berhasil: ${res['newStatus'] ?? action} oleh ${res['approvedBy'] ?? 'SPV'}'),
+          backgroundColor: action == 'Approve' ? _kEmerald : const Color(0xFFDC2626),
+        ),
+      );
+      _loadInitial();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: const Color(0xFFDC2626)),
+      );
+    }
+  }
+
   List<NurserySubmissionRecord> get _filteredHistory {
     if (_historyFilter == 'Semua') return _submissions;
     return _submissions.where((s) => s.status.toLowerCase().contains(_historyFilter.toLowerCase())).toList();
@@ -65,6 +111,7 @@ class _NurseryPageState extends State<NurseryPage> {
   Widget build(BuildContext context) {
     final pendingCount = _submissions.where((s) => s.status.contains('Pending')).length;
     final approvedCount = _submissions.where((s) => s.status.contains('Approved')).length;
+    final currentNik = PreferenceService.getProfile()?.noNik?.trim() ?? '';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -105,7 +152,6 @@ class _NurseryPageState extends State<NurseryPage> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  // Executive Summary Header Card
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -147,7 +193,7 @@ class _NurseryPageState extends State<NurseryPage> {
                                   ),
                                   SizedBox(height: 2),
                                   Text(
-                                    'Pilih jenis input laporan lapangan atau cek riwayat pengajuan',
+                                    'Pilih jenis input laporan atau pantau status approval SPV',
                                     style: TextStyle(fontSize: 11, color: Color(0xFFD1FAE5)),
                                   ),
                                 ],
@@ -208,7 +254,7 @@ class _NurseryPageState extends State<NurseryPage> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'Riwayat Input Data',
+                        'Riwayat & Status Approval',
                         style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: _kNavy),
                       ),
                       Text(
@@ -221,7 +267,7 @@ class _NurseryPageState extends State<NurseryPage> {
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
-                      children: ['Semua', 'Pending SPV', 'Verified SPV', 'Approved', 'Draft'].map((f) {
+                      children: ['Semua', 'Pending SPV', 'Approved', 'Rejected', 'Draft'].map((f) {
                         final sel = _historyFilter == f;
                         return Padding(
                           padding: const EdgeInsets.only(right: 6),
@@ -264,7 +310,7 @@ class _NurseryPageState extends State<NurseryPage> {
                       ),
                     )
                   else
-                    ..._filteredHistory.map(_buildHistoryCard),
+                    ..._filteredHistory.map((s) => _buildHistoryCard(s, currentNik)),
                 ],
               ),
             ),
@@ -326,17 +372,13 @@ class _NurseryPageState extends State<NurseryPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: Text(badge, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: color)),
-                      ),
-                    ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(badge, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: color)),
                   ),
                   const SizedBox(height: 4),
                   Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: _kNavy)),
@@ -352,11 +394,15 @@ class _NurseryPageState extends State<NurseryPage> {
     );
   }
 
-  Widget _buildHistoryCard(NurserySubmissionRecord s) {
+  Widget _buildHistoryCard(NurserySubmissionRecord s, String currentNik) {
     Color badgeColor = _kAmber;
     if (s.status.contains('Approved')) badgeColor = _kEmerald;
-    if (s.status.contains('Verified')) badgeColor = _kSky;
+    if (s.status.contains('Rejected')) badgeColor = const Color(0xFFDC2626);
     if (s.status.contains('Draft')) badgeColor = const Color(0xFF64748B);
+
+    final canApprove = s.recordId > 0 &&
+        s.status == 'Pending SPV' &&
+        (s.spvNik.isEmpty || s.spvNik == currentNik);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -399,6 +445,55 @@ class _NurseryPageState extends State<NurseryPage> {
           Text(s.ringkasan, style: const TextStyle(fontSize: 11.5, color: Color(0xFF334155))),
           const SizedBox(height: 4),
           Text('Pelaksana: ${s.pelaksana} • ${s.id}', style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8))),
+          if (s.spvNama.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'SPV Tujuan: ${s.spvNama} (${s.spvNik})',
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _kSky),
+              ),
+            ),
+          if (s.approvedBy.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: badgeColor.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                '${s.status == 'Rejected' ? 'Ditolak' : 'Disetujui'} oleh: ${s.approvedBy}',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: badgeColor),
+              ),
+            ),
+          if (canApprove) ...[
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton(
+                  onPressed: () => _handleApproval(s, 'Reject'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFDC2626),
+                    side: const BorderSide(color: Color(0xFFFCA5A5)),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  ),
+                  child: const Text('Tolak', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  onPressed: () => _handleApproval(s, 'Approve'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _kEmerald,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  ),
+                  icon: const Icon(Icons.check_rounded, size: 15),
+                  label: const Text('Approve SPV', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -406,7 +501,7 @@ class _NurseryPageState extends State<NurseryPage> {
 }
 
 // ============================================================================
-// SHARED SEARCHABLE PICKERS (PERUSAHAAN & KARYAWAN / CREW)
+// SHARED SEARCHABLE PICKERS (PERUSAHAAN & KARYAWAN / CREW / SPV ENV)
 // ============================================================================
 
 Future<NurseryCompanyOption?> _showCompanySearchSheet(
@@ -481,19 +576,43 @@ Future<NurseryCompanyOption?> _showCompanySearchSheet(
   );
 }
 
-Future<NurseryEmployeeOption?> _showEmployeeSearchSheet(BuildContext context, {String title = 'Cari Karyawan / Crew'}) {
+Future<NurseryEmployeeOption?> _showEmployeeSearchSheet(
+  BuildContext context, {
+  required String title,
+  String? subtitleFilterInfo,
+  int? companyId,
+  String? companyName,
+  bool envOnly = false,
+}) {
   return showModalBottomSheet<NurseryEmployeeOption>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-    builder: (ctx) => _EmployeeSearchSheetContent(title: title),
+    builder: (ctx) => _EmployeeSearchSheetContent(
+      title: title,
+      subtitleFilterInfo: subtitleFilterInfo,
+      companyId: companyId,
+      companyName: companyName,
+      envOnly: envOnly,
+    ),
   );
 }
 
 class _EmployeeSearchSheetContent extends StatefulWidget {
   final String title;
-  const _EmployeeSearchSheetContent({required this.title});
+  final String? subtitleFilterInfo;
+  final int? companyId;
+  final String? companyName;
+  final bool envOnly;
+
+  const _EmployeeSearchSheetContent({
+    required this.title,
+    this.subtitleFilterInfo,
+    this.companyId,
+    this.companyName,
+    this.envOnly = false,
+  });
 
   @override
   State<_EmployeeSearchSheetContent> createState() => _EmployeeSearchSheetContentState();
@@ -518,7 +637,12 @@ class _EmployeeSearchSheetContentState extends State<_EmployeeSearchSheetContent
 
   Future<void> _search(String q) async {
     setState(() => _loading = true);
-    final res = await NurseryService.searchEmployees(q);
+    final res = await NurseryService.searchEmployees(
+      q,
+      companyId: widget.companyId,
+      companyName: widget.companyName,
+      envOnly: widget.envOnly,
+    );
     if (!mounted) return;
     setState(() {
       _items = res;
@@ -547,14 +671,25 @@ class _EmployeeSearchSheetContentState extends State<_EmployeeSearchSheetContent
             ),
             const SizedBox(height: 12),
             Text(widget.title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: _kNavy)),
+            if (widget.subtitleFilterInfo != null) ...[
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: _kEmerald.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
+                child: Text(
+                  widget.subtitleFilterInfo!,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _kEmerald),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             TextField(
               autofocus: true,
               onChanged: (v) {
                 _debounce?.cancel();
-                _debounce = Timer(const Duration(milliseconds: 320), () => _search(v));
+                _debounce = Timer(const Duration(milliseconds: 300), () => _search(v));
               },
-              decoration: _sharedInputDeco('Ketik NIK, Nama, atau Perusahaan...').copyWith(
+              decoration: _sharedInputDeco('Ketik NIK atau Nama karyawan...').copyWith(
                 prefixIcon: const Icon(Icons.person_search_rounded, size: 20),
               ),
             ),
@@ -564,7 +699,7 @@ class _EmployeeSearchSheetContentState extends State<_EmployeeSearchSheetContent
                   ? const Center(child: CircularProgressIndicator(color: _kEmerald))
                   : _items.isEmpty
                       ? const Center(
-                          child: Text('Karyawan tidak ditemukan.', style: TextStyle(color: Color(0xFF64748B))),
+                          child: Text('Karyawan tidak ditemukan pada filter perusahaan ini.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF64748B))),
                         )
                       : ListView.builder(
                           controller: ctrl,
@@ -577,7 +712,10 @@ class _EmployeeSearchSheetContentState extends State<_EmployeeSearchSheetContent
                                 child: const Icon(Icons.person_rounded, color: _kSky, size: 18),
                               ),
                               title: Text(e.nama, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-                              subtitle: Text('${e.nik} • ${e.jabatan} • ${e.perusahaan}', style: const TextStyle(fontSize: 11)),
+                              subtitle: Text(
+                                '${e.nik} • ${e.jabatan}${e.departemen.isNotEmpty ? " • ${e.departemen}" : ""}',
+                                style: const TextStyle(fontSize: 11),
+                              ),
                               onTap: () => Navigator.of(context).pop(e),
                             );
                           },
@@ -609,7 +747,8 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
   NurseryLocationMaster? _loc;
   NurseryCompanyOption? _selectedCompany;
   final List<NurseryEmployeeOption> _crewMembers = [];
-  final _workersCtrl = TextEditingController(text: '10');
+  NurseryEmployeeOption? _spvEnv;
+  final _workersCtrl = TextEditingController(text: '0');
   final _hoursCtrl = TextEditingController(text: '8.0');
   NurseryIdName? _jobType;
   final _luasCtrl = TextEditingController();
@@ -622,7 +761,6 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
     super.initState();
     _pit = widget.masters.pits.isNotEmpty ? widget.masters.pits.first : null;
     _loc = _filteredLocs.isNotEmpty ? _filteredLocs.first : null;
-    _selectedCompany = widget.companies.isNotEmpty ? widget.companies.first : null;
     _jobType = widget.masters.jobTypes.isNotEmpty ? widget.masters.jobTypes.first : null;
     if (widget.masters.species.isNotEmpty) {
       _rows.add(_DynamicAssetRow(isMaterial: false, species: widget.masters.species.first));
@@ -652,7 +790,19 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
   }
 
   Future<void> _addCrewMember() async {
-    final emp = await _showEmployeeSearchSheet(context, title: 'Pilih Crew / Karyawan');
+    if (_selectedCompany == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih Perusahaan Pelaksana terlebih dahulu'), backgroundColor: _kAmber),
+      );
+      return;
+    }
+    final emp = await _showEmployeeSearchSheet(
+      context,
+      title: 'Pilih Crew / Karyawan',
+      subtitleFilterInfo: 'Filter: ${_selectedCompany!.nama}',
+      companyId: _selectedCompany!.id,
+      companyName: _selectedCompany!.nama,
+    );
     if (emp != null && !_crewMembers.any((c) => c.nik == emp.nik)) {
       setState(() {
         _crewMembers.add(emp);
@@ -665,6 +815,12 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
     if (_loc == null || _jobType == null || _selectedCompany == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Lengkapi lokasi blok, perusahaan pelaksana, dan jenis pekerjaan'), backgroundColor: Color(0xFFDC2626)),
+      );
+      return;
+    }
+    if (!isDraft && _spvEnv == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih SPV Environmental (PT Indexim Coalindo) untuk approval'), backgroundColor: Color(0xFFDC2626)),
       );
       return;
     }
@@ -687,13 +843,13 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
     }
 
     final totalQty = details.fold<double>(0, (a, b) => a + ((b['jumlah'] as num?)?.toDouble() ?? 0));
-    final crewText = _crewMembers.isNotEmpty
-        ? _crewMembers.map((c) => '${c.nama} (${c.nik})').join(', ')
-        : 'Crew Lapangan';
+    final crewText = _crewMembers.isNotEmpty ? _crewMembers.map((c) => '${c.nama} (${c.nik})').join(', ') : 'Crew Lapangan';
 
     setState(() => _submitting = true);
+    int recId = 0;
+    String docId = 'REV-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
     try {
-      await NurseryService.submitRevegetasi({
+      final res = await NurseryService.submitRevegetasi({
         'tanggal': DateFormat('yyyy-MM-dd').format(_date),
         'weekNo': _isoWeek(_date),
         'lokasiId': _loc!.lokasiId,
@@ -704,20 +860,34 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
         'pekerjaanId': _jobType!.id,
         'luasDikerjakanHa': luas,
         'statusApproval': isDraft ? 'Draft' : 'Pending SPV',
+        'spvNik': _spvEnv?.nik,
+        'spvNama': _spvEnv?.nama,
         'details': details,
       });
-    } catch (_) {}
+      recId = (res['recordId'] as num?)?.toInt() ?? 0;
+      docId = res['id']?.toString() ?? docId;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: const Color(0xFFDC2626)),
+      );
+      return;
+    }
 
     if (!mounted) return;
     Navigator.of(context).pop(
       NurserySubmissionRecord(
-        id: 'REV-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+        recordId: recId,
+        id: docId,
         modul: 'Revegetasi',
         tanggal: DateFormat('dd MMM yyyy').format(_date),
         lokasi: _loc!.displayLabel,
         ringkasan: '${_jobType!.nama} • ${luas.toStringAsFixed(2)} Ha • ${totalQty.toStringAsFixed(0)} btg',
         status: isDraft ? 'Draft' : 'Pending SPV',
         pelaksana: _selectedCompany!.nama,
+        spvNik: _spvEnv?.nik ?? '',
+        spvNama: _spvEnv?.nama ?? '',
       ),
     );
   }
@@ -738,16 +908,15 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          _formCard(
-            'A. Waktu & Lokasi Blok STL',
-            Column(
+          _premiumFormCard(
+            step: 'A',
+            title: 'Waktu & Lokasi Blok STL',
+            accent: _kEmerald,
+            child: Column(
               children: [
                 Row(
                   children: [
-                    Expanded(
-                      flex: 3,
-                      child: _dateSelector('Tanggal', _date, (d) => setState(() => _date = d), context),
-                    ),
+                    Expanded(flex: 3, child: _dateSelector('Tanggal', _date, (d) => setState(() => _date = d), context)),
                     const SizedBox(width: 10),
                     Expanded(
                       flex: 2,
@@ -780,24 +949,34 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
             ),
           ),
           const SizedBox(height: 12),
-          _formCard(
-            'B. Pelaksana (Perusahaan) & Crew (Karyawan)',
-            Column(
+          _premiumFormCard(
+            step: 'B',
+            title: 'Pelaksana & Crew Lapangan',
+            accent: _kSky,
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _pickerField(
                   label: 'Perusahaan Pelaksana *',
-                  value: _selectedCompany?.nama ?? 'Ketuk untuk cari perusahaan...',
+                  value: _selectedCompany?.nama ?? 'Ketuk untuk pilih perusahaan...',
+                  isPlaceholder: _selectedCompany == null,
                   icon: Icons.business_rounded,
                   onTap: () async {
                     final res = await _showCompanySearchSheet(context, widget.companies);
-                    if (res != null) setState(() => _selectedCompany = res);
+                    if (res != null && res.id != _selectedCompany?.id) {
+                      setState(() {
+                        _selectedCompany = res;
+                        _crewMembers.clear();
+                        _workersCtrl.text = '0';
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 10),
                 _pickerField(
-                  label: 'Tambah Crew dari Data Karyawan',
+                  label: 'Tambah Crew (Karyawan Perusahaan Terpilih)',
                   value: _crewMembers.isEmpty ? 'Ketuk untuk cari NIK / Nama karyawan...' : '${_crewMembers.length} karyawan dipilih',
+                  isPlaceholder: _crewMembers.isEmpty,
                   icon: Icons.person_search_rounded,
                   onTap: _addCrewMember,
                 ),
@@ -821,30 +1000,20 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _workersCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: _sharedInputDeco('Jumlah Pekerja'),
-                      ),
-                    ),
+                    Expanded(child: TextFormField(controller: _workersCtrl, keyboardType: TextInputType.number, decoration: _sharedInputDeco('Jumlah Pekerja'))),
                     const SizedBox(width: 10),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _hoursCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: _sharedInputDeco('Jam Kerja'),
-                      ),
-                    ),
+                    Expanded(child: TextFormField(controller: _hoursCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: _sharedInputDeco('Jam Kerja'))),
                   ],
                 ),
               ],
             ),
           ),
           const SizedBox(height: 12),
-          _formCard(
-            'C. Detail Pekerjaan & Spesies',
-            Column(
+          _premiumFormCard(
+            step: 'C',
+            title: 'Detail Pekerjaan & Spesies',
+            accent: _kEmerald,
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 DropdownButtonFormField<NurseryIdName>(
@@ -855,11 +1024,7 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
                   onChanged: (v) => setState(() => _jobType = v),
                 ),
                 const SizedBox(height: 10),
-                TextFormField(
-                  controller: _luasCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: _sharedInputDeco('Luas Pekerjaan (Ha)', hint: 'Contoh: 0.93'),
-                ),
+                TextFormField(controller: _luasCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: _sharedInputDeco('Luas Pekerjaan (Ha)', hint: 'Contoh: 0.93')),
                 const SizedBox(height: 10),
                 Row(
                   children: ['Pionir', 'Primer', 'Fruits'].map((cat) {
@@ -887,26 +1052,15 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
                         Expanded(
                           flex: 3,
                           child: DropdownButtonFormField<NurserySpeciesMaster>(
-                            initialValue: spList.contains(row.species)
-                                ? row.species
-                                : (spList.isNotEmpty ? spList.first : widget.masters.species.first),
+                            initialValue: spList.contains(row.species) ? row.species : (spList.isNotEmpty ? spList.first : widget.masters.species.first),
                             isExpanded: true,
                             decoration: _sharedInputDeco('Spesies #${idx + 1}'),
-                            items: (spList.isNotEmpty ? spList : widget.masters.species)
-                                .map((s) => DropdownMenuItem(value: s, child: Text(s.namaSpesies)))
-                                .toList(),
+                            items: (spList.isNotEmpty ? spList : widget.masters.species).map((s) => DropdownMenuItem(value: s, child: Text(s.namaSpesies))).toList(),
                             onChanged: (v) => setState(() => row.species = v),
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Expanded(
-                          flex: 2,
-                          child: TextFormField(
-                            controller: row.qtyCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: _sharedInputDeco('Jumlah', hint: 'Btg'),
-                          ),
-                        ),
+                        Expanded(flex: 2, child: TextFormField(controller: row.qtyCtrl, keyboardType: TextInputType.number, decoration: _sharedInputDeco('Jumlah', hint: 'Btg'))),
                         if (_rows.length > 1)
                           IconButton(
                             icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 20),
@@ -927,13 +1081,34 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          _premiumFormCard(
+            step: 'D',
+            title: 'SPV Penyetuju (PT Indexim Coalindo • Environmental)',
+            accent: _kAmber,
+            child: _pickerField(
+              label: 'Pilih SPV Environmental untuk Notifikasi & Approval *',
+              value: _spvEnv != null ? '${_spvEnv!.nama} (${_spvEnv!.nik})' : 'Ketuk untuk pilih SPV Environmental...',
+              isPlaceholder: _spvEnv == null,
+              icon: Icons.verified_user_rounded,
+              onTap: () async {
+                final res = await _showEmployeeSearchSheet(
+                  context,
+                  title: 'Pilih SPV Environmental',
+                  subtitleFilterInfo: 'PT INDEXIM COALINDO • Dept. ENVIRONMENTAL',
+                  envOnly: true,
+                );
+                if (res != null) setState(() => _spvEnv = res);
+              },
+            ),
+          ),
+          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
                 child: OutlinedButton(
                   onPressed: _submitting ? null : () => _submit(isDraft: true),
-                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 13), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                   child: const Text('Simpan Draft', style: TextStyle(fontWeight: FontWeight.w700, color: _kNavy)),
                 ),
               ),
@@ -945,11 +1120,11 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _kEmerald,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   icon: const Icon(Icons.send_rounded, size: 18),
-                  label: const Text('Submit ke SPV', style: TextStyle(fontWeight: FontWeight.w800)),
+                  label: const Text('Ajukan ke SPV', style: TextStyle(fontWeight: FontWeight.w800)),
                 ),
               ),
             ],
@@ -979,6 +1154,7 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
   NurseryIdName? _txType;
   NurseryCompanyOption? _company;
   NurseryEmployeeOption? _pic;
+  NurseryEmployeeOption? _spvEnv;
   NurserySpeciesMaster? _species;
   NurseryLocationMaster? _destLoc;
   final _qtyCtrl = TextEditingController();
@@ -989,7 +1165,6 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
   void initState() {
     super.initState();
     _txType = widget.masters.txTypes.isNotEmpty ? widget.masters.txTypes.first : null;
-    _company = widget.companies.isNotEmpty ? widget.companies.first : null;
     _species = widget.masters.species.isNotEmpty ? widget.masters.species.first : null;
   }
 
@@ -1002,15 +1177,17 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
 
   Future<void> _submit() async {
     final qty = int.tryParse(_qtyCtrl.text) ?? 0;
-    if (_txType == null || _species == null || qty <= 0) {
+    if (_txType == null || _species == null || qty <= 0 || _spvEnv == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih jenis transaksi, spesies, dan isi jumlah > 0'), backgroundColor: Color(0xFFDC2626)),
+        const SnackBar(content: Text('Lengkapi jenis transaksi, spesies, jumlah > 0, dan pilih SPV Environmental'), backgroundColor: Color(0xFFDC2626)),
       );
       return;
     }
     setState(() => _submitting = true);
+    int recId = 0;
+    String docId = 'NRS-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
     try {
-      await NurseryService.submitNurseryTx({
+      final res = await NurseryService.submitNurseryTx({
         'tanggal': DateFormat('yyyy-MM-dd').format(_date),
         'jenisTxId': _txType!.id,
         'perusahaan': _company?.nama,
@@ -1019,19 +1196,33 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
         'jumlah': qty,
         'lokasiId': _destLoc?.lokasiId,
         'keterangan': _noteCtrl.text.trim(),
+        'spvNik': _spvEnv!.nik,
+        'spvNama': _spvEnv!.nama,
       });
-    } catch (_) {}
+      recId = (res['recordId'] as num?)?.toInt() ?? 0;
+      docId = res['id']?.toString() ?? docId;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: const Color(0xFFDC2626)),
+      );
+      return;
+    }
 
     if (!mounted) return;
     Navigator.of(context).pop(
       NurserySubmissionRecord(
-        id: 'NRS-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+        recordId: recId,
+        id: docId,
         modul: 'Nursery',
         tanggal: DateFormat('dd MMM yyyy').format(_date),
         lokasi: _destLoc?.displayLabel ?? 'Nursery IPM',
         ringkasan: '${_txType!.nama} • ${_species!.namaSpesies} ($qty ${_species!.satuan})',
         status: 'Pending SPV',
         pelaksana: _company?.nama ?? 'Nursery IPM',
+        spvNik: _spvEnv!.nik,
+        spvNama: _spvEnv!.nama,
       ),
     );
   }
@@ -1049,9 +1240,11 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          _formCard(
-            'Data Transaksi Nursery',
-            Column(
+          _premiumFormCard(
+            step: 'A',
+            title: 'Data Transaksi Nursery',
+            accent: _kSky,
+            child: Column(
               children: [
                 _dateSelector('Tanggal Transaksi', _date, (d) => setState(() => _date = d), context),
                 const SizedBox(height: 10),
@@ -1065,20 +1258,39 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
                 const SizedBox(height: 10),
                 _pickerField(
                   label: 'Perusahaan Pelaksana',
-                  value: _company?.nama ?? 'Pilih perusahaan...',
+                  value: _company?.nama ?? 'Ketuk untuk pilih perusahaan...',
+                  isPlaceholder: _company == null,
                   icon: Icons.business_rounded,
                   onTap: () async {
                     final res = await _showCompanySearchSheet(context, widget.companies);
-                    if (res != null) setState(() => _company = res);
+                    if (res != null && res.id != _company?.id) {
+                      setState(() {
+                        _company = res;
+                        _pic = null;
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 10),
                 _pickerField(
-                  label: 'PIC / Crew Pengawas (Karyawan)',
+                  label: 'PIC / Crew Pengawas (Perusahaan Terpilih)',
                   value: _pic != null ? '${_pic!.nama} (${_pic!.nik})' : 'Ketuk untuk cari karyawan...',
+                  isPlaceholder: _pic == null,
                   icon: Icons.person_search_rounded,
                   onTap: () async {
-                    final res = await _showEmployeeSearchSheet(context, title: 'Pilih PIC Nursery');
+                    if (_company == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Pilih Perusahaan Pelaksana terlebih dahulu'), backgroundColor: _kAmber),
+                      );
+                      return;
+                    }
+                    final res = await _showEmployeeSearchSheet(
+                      context,
+                      title: 'Pilih PIC Nursery',
+                      subtitleFilterInfo: 'Filter: ${_company!.nama}',
+                      companyId: _company!.id,
+                      companyName: _company!.nama,
+                    );
                     if (res != null) setState(() => _pic = res);
                   },
                 ),
@@ -1108,15 +1320,32 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
                   onChanged: (v) => setState(() => _destLoc = v),
                 ),
                 const SizedBox(height: 10),
-                TextFormField(
-                  controller: _noteCtrl,
-                  maxLines: 2,
-                  decoration: _sharedInputDeco('Keterangan / Catatan'),
-                ),
+                TextFormField(controller: _noteCtrl, maxLines: 2, decoration: _sharedInputDeco('Keterangan / Catatan')),
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          _premiumFormCard(
+            step: 'B',
+            title: 'SPV Penyetuju (PT Indexim Coalindo • Environmental)',
+            accent: _kAmber,
+            child: _pickerField(
+              label: 'Pilih SPV Environmental untuk Notifikasi & Approval *',
+              value: _spvEnv != null ? '${_spvEnv!.nama} (${_spvEnv!.nik})' : 'Ketuk untuk pilih SPV Environmental...',
+              isPlaceholder: _spvEnv == null,
+              icon: Icons.verified_user_rounded,
+              onTap: () async {
+                final res = await _showEmployeeSearchSheet(
+                  context,
+                  title: 'Pilih SPV Environmental',
+                  subtitleFilterInfo: 'PT INDEXIM COALINDO • Dept. ENVIRONMENTAL',
+                  envOnly: true,
+                );
+                if (res != null) setState(() => _spvEnv = res);
+              },
+            ),
+          ),
+          const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: _submitting ? null : _submit,
             style: ElevatedButton.styleFrom(
@@ -1125,8 +1354,8 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-            label: const Text('Submit Transaksi Nursery', style: TextStyle(fontWeight: FontWeight.w800)),
+            icon: const Icon(Icons.send_rounded, size: 18),
+            label: const Text('Ajukan Transaksi ke SPV', style: TextStyle(fontWeight: FontWeight.w800)),
           ),
         ],
       ),
@@ -1154,6 +1383,8 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
   final _locCtrl = TextEditingController();
   final _luasCtrl = TextEditingController();
   final _coordCtrl = TextEditingController();
+  String _pemohonNik = '';
+  NurseryEmployeeOption? _spvEnv;
   String _program = 'Penghijauan Area Kantor / Camp';
   DateTime _pickupDate = DateTime.now().add(const Duration(days: 3));
   final List<_DynamicAssetRow> _rows = [];
@@ -1162,6 +1393,13 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
   @override
   void initState() {
     super.initState();
+    final prof = PreferenceService.getProfile();
+    if (prof != null) {
+      _pemohonNik = prof.noNik ?? '';
+      _nameCtrl.text = prof.namaLengkap ?? '';
+      _companyCtrl.text = prof.company ?? '';
+      _phoneCtrl.text = prof.hp ?? '';
+    }
     if (widget.masters.species.isNotEmpty) {
       _rows.add(_DynamicAssetRow(isMaterial: false, species: widget.masters.species.first));
     }
@@ -1198,6 +1436,12 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
       );
       return;
     }
+    if (_spvEnv == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih SPV Environmental (PT Indexim Coalindo) untuk approval'), backgroundColor: Color(0xFFDC2626)),
+      );
+      return;
+    }
     final details = _rows
         .where((r) => (double.tryParse(r.qtyCtrl.text) ?? 0) > 0)
         .map((r) => {
@@ -1217,9 +1461,12 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
     }
 
     setState(() => _submitting = true);
+    int recId = 0;
+    String docId = 'REQ-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
     try {
-      await NurseryService.submitPermintaanBibit({
+      final res = await NurseryService.submitPermintaanBibit({
         'namaPemohon': _nameCtrl.text.trim(),
+        'pemohonNik': _pemohonNik,
         'perusahaanInstansi': _companyCtrl.text.trim(),
         'noHp': _phoneCtrl.text.trim(),
         'kategoriProgram': _program,
@@ -1227,20 +1474,35 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
         'estimasiLuasHa': double.tryParse(_luasCtrl.text.replaceAll(',', '.')) ?? 0,
         'titikKoordinat': _coordCtrl.text.trim(),
         'tanggalRencanaAmbil': DateFormat('yyyy-MM-dd').format(_pickupDate),
+        'spvNik': _spvEnv!.nik,
+        'spvNama': _spvEnv!.nama,
         'details': details,
       });
-    } catch (_) {}
+      recId = (res['recordId'] as num?)?.toInt() ?? 0;
+      docId = res['id']?.toString() ?? docId;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: const Color(0xFFDC2626)),
+      );
+      return;
+    }
 
     if (!mounted) return;
     Navigator.of(context).pop(
       NurserySubmissionRecord(
-        id: 'REQ-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+        recordId: recId,
+        id: docId,
         modul: 'Permintaan Bibit',
         tanggal: DateFormat('dd MMM yyyy').format(DateTime.now()),
         lokasi: _locCtrl.text.trim(),
         ringkasan: '${_nameCtrl.text.trim()} • ${details.length} item ($_program)',
         status: 'Pending SPV',
         pelaksana: _companyCtrl.text.trim().isNotEmpty ? _companyCtrl.text.trim() : 'Internal',
+        spvNik: _spvEnv!.nik,
+        spvNama: _spvEnv!.nama,
+        createdByNik: _pemohonNik,
       ),
     );
   }
@@ -1258,13 +1520,16 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          _formCard(
-            'A. Identitas Pemohon & Perusahaan',
-            Column(
+          _premiumFormCard(
+            step: 'A',
+            title: 'Identitas Pemohon & Perusahaan',
+            accent: _kAmber,
+            child: Column(
               children: [
                 TextFormField(
                   controller: _nameCtrl,
                   decoration: _sharedInputDeco('Nama Pemohon *').copyWith(
+                    helperText: _pemohonNik.isNotEmpty ? 'Auto-terisi dari akun login (NIK: $_pemohonNik)' : null,
                     suffixIcon: IconButton(
                       tooltip: 'Cari dari Karyawan',
                       icon: const Icon(Icons.person_search_rounded, color: _kEmerald, size: 20),
@@ -1272,6 +1537,7 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
                         final emp = await _showEmployeeSearchSheet(context, title: 'Pilih Pemohon (Karyawan)');
                         if (emp != null) {
                           setState(() {
+                            _pemohonNik = emp.nik;
                             _nameCtrl.text = emp.nama;
                             if (emp.perusahaan.isNotEmpty) _companyCtrl.text = emp.perusahaan;
                           });
@@ -1300,9 +1566,11 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
             ),
           ),
           const SizedBox(height: 12),
-          _formCard(
-            'B. Lokasi & Program Penanaman',
-            Column(
+          _premiumFormCard(
+            step: 'B',
+            title: 'Lokasi & Program Penanaman',
+            accent: _kSky,
+            child: Column(
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: _program,
@@ -1345,9 +1613,11 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
             ),
           ),
           const SizedBox(height: 12),
-          _formCard(
-            'C. Rincian Permintaan Bibit / Material',
-            Column(
+          _premiumFormCard(
+            step: 'C',
+            title: 'Rincian Permintaan Bibit / Material',
+            accent: _kEmerald,
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ..._rows.asMap().entries.map((entry) {
@@ -1435,7 +1705,28 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          _premiumFormCard(
+            step: 'D',
+            title: 'SPV Penyetuju (PT Indexim Coalindo • Environmental)',
+            accent: _kAmber,
+            child: _pickerField(
+              label: 'Pilih SPV Environmental untuk Notifikasi & Approval *',
+              value: _spvEnv != null ? '${_spvEnv!.nama} (${_spvEnv!.nik})' : 'Ketuk untuk pilih SPV Environmental...',
+              isPlaceholder: _spvEnv == null,
+              icon: Icons.verified_user_rounded,
+              onTap: () async {
+                final res = await _showEmployeeSearchSheet(
+                  context,
+                  title: 'Pilih SPV Environmental',
+                  subtitleFilterInfo: 'PT INDEXIM COALINDO • Dept. ENVIRONMENTAL',
+                  envOnly: true,
+                );
+                if (res != null) setState(() => _spvEnv = res);
+              },
+            ),
+          ),
+          const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: _submitting ? null : _submit,
             style: ElevatedButton.styleFrom(
@@ -1458,18 +1749,41 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
 // UI HELPERS
 // ============================================================================
 
-Widget _formCard(String title, Widget child) {
+Widget _premiumFormCard({
+  required String step,
+  required String title,
+  required Color accent,
+  required Widget child,
+}) {
   return Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
       border: Border.all(color: const Color(0xFFE2E8F0)),
+      boxShadow: const [BoxShadow(color: Color(0x07000000), blurRadius: 10, offset: Offset(0, 3))],
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: _kNavy)),
+        Row(
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(step, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: accent)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: _kNavy)),
+            ),
+          ],
+        ),
         const Divider(height: 18),
         child,
       ],
@@ -1482,6 +1796,7 @@ Widget _pickerField({
   required String value,
   required IconData icon,
   required VoidCallback onTap,
+  bool isPlaceholder = false,
 }) {
   return InkWell(
     onTap: onTap,
@@ -1493,7 +1808,16 @@ Widget _pickerField({
           Icon(icon, size: 18, color: _kEmerald),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isPlaceholder ? FontWeight.w500 : FontWeight.w700,
+                color: isPlaceholder ? const Color(0xFF94A3B8) : _kNavy,
+              ),
+            ),
           ),
           const Icon(Icons.search_rounded, size: 18, color: Color(0xFF64748B)),
         ],

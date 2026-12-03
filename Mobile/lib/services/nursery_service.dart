@@ -203,15 +203,21 @@ class NurseryMasterBundle {
 }
 
 class NurserySubmissionRecord {
+  final int recordId;
   final String id;
-  final String modul; // Revegetasi | Nursery | Material | Permintaan Bibit
+  final String modul;
   final String tanggal;
   final String lokasi;
   final String ringkasan;
-  final String status; // Pending SPV | Verified SPV | Approved | Draft
+  final String status;
   final String pelaksana;
+  final String spvNik;
+  final String spvNama;
+  final String approvedBy;
+  final String createdByNik;
 
   NurserySubmissionRecord({
+    this.recordId = 0,
     required this.id,
     required this.modul,
     required this.tanggal,
@@ -219,9 +225,14 @@ class NurserySubmissionRecord {
     required this.ringkasan,
     required this.status,
     required this.pelaksana,
+    this.spvNik = '',
+    this.spvNama = '',
+    this.approvedBy = '',
+    this.createdByNik = '',
   });
 
   factory NurserySubmissionRecord.fromJson(Map<String, dynamic> j) => NurserySubmissionRecord(
+        recordId: _toInt(j['recordId']),
         id: j['id']?.toString() ?? '',
         modul: j['modul']?.toString() ?? '',
         tanggal: j['tanggal']?.toString() ?? '-',
@@ -229,13 +240,12 @@ class NurserySubmissionRecord {
         ringkasan: j['ringkasan']?.toString() ?? '-',
         status: j['status']?.toString() ?? 'Pending SPV',
         pelaksana: j['pelaksana']?.toString() ?? '-',
+        spvNik: j['spvNik']?.toString() ?? '',
+        spvNama: j['spvNama']?.toString() ?? '',
+        approvedBy: j['approvedBy']?.toString() ?? '',
+        createdByNik: j['createdByNik']?.toString() ?? '',
       );
 }
-
-Map<String, dynamic> _asMap(dynamic v) => v is Map<String, dynamic> ? v : (v is Map ? Map<String, dynamic>.from(v) : {});
-List<dynamic> _asList(dynamic v) => v is List ? v : const [];
-int _toInt(dynamic v, [int fb = 0]) => v is int ? v : int.tryParse(v?.toString() ?? '') ?? fb;
-double _toDouble(dynamic v, [double fb = 0.0]) => v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? fb;
 
 class NurseryCompanyOption {
   final int id;
@@ -257,6 +267,7 @@ class NurseryEmployeeOption {
   final String jabatan;
   final String departemen;
   final String perusahaan;
+  final int companyId;
 
   NurseryEmployeeOption({
     required this.nik,
@@ -264,6 +275,7 @@ class NurseryEmployeeOption {
     required this.jabatan,
     required this.departemen,
     required this.perusahaan,
+    this.companyId = 0,
   });
 
   factory NurseryEmployeeOption.fromJson(Map<String, dynamic> j) => NurseryEmployeeOption(
@@ -272,10 +284,26 @@ class NurseryEmployeeOption {
         jabatan: j['jabatan']?.toString() ?? '',
         departemen: j['departemen']?.toString() ?? '',
         perusahaan: j['perusahaan']?.toString() ?? '',
+        companyId: _toInt(j['companyId']),
       );
 }
 
+Map<String, dynamic> _asMap(dynamic v) => v is Map<String, dynamic> ? v : (v is Map ? Map<String, dynamic>.from(v) : {});
+List<dynamic> _asList(dynamic v) => v is List ? v : const [];
+int _toInt(dynamic v, [int fb = 0]) => v is int ? v : int.tryParse(v?.toString() ?? '') ?? fb;
+double _toDouble(dynamic v, [double fb = 0.0]) => v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? fb;
+
 class NurseryService {
+  static Future<NurseryMasterBundle> fetchMasters() async {
+    try {
+      final resp = await ApiService().dio.get('/nursery/masters');
+      if (resp.data is Map && resp.data['status'] == true) {
+        return NurseryMasterBundle.fromJson(_asMap(resp.data['data']));
+      }
+    } catch (_) {}
+    return NurseryMasterBundle.defaultFallback();
+  }
+
   static Future<List<NurseryCompanyOption>> fetchCompanies() async {
     try {
       final raw = await ApiService().getCompanies();
@@ -293,14 +321,21 @@ class NurseryService {
     ];
   }
 
-  static Future<List<NurseryEmployeeOption>> searchEmployees(String query) async {
+  static Future<List<NurseryEmployeeOption>> searchEmployees(
+    String query, {
+    int? companyId,
+    String? companyName,
+    bool envOnly = false,
+  }) async {
     try {
       final resp = await ApiService().dio.get(
-        '/master/employees',
+        '/nursery/employees',
         queryParameters: {
-          'query': query.trim(),
-          'lintasPerusahaan': true,
-          'limit': 40,
+          if (query.trim().isNotEmpty) 'query': query.trim(),
+          if (companyId != null && companyId > 0) 'companyId': companyId,
+          if (companyName != null && companyName.isNotEmpty) 'companyName': companyName,
+          if (envOnly) 'envOnly': true,
+          'limit': 50,
         },
       );
       final raw = resp.data is Map ? resp.data['data'] : resp.data;
@@ -313,15 +348,6 @@ class NurseryService {
       }
     } catch (_) {}
     return [];
-  }
-  static Future<NurseryMasterBundle> fetchMasters() async {
-    try {
-      final resp = await ApiService().dio.get('/nursery/masters');
-      if (resp.data is Map && resp.data['status'] == true) {
-        return NurseryMasterBundle.fromJson(_asMap(resp.data['data']));
-      }
-    } catch (_) {}
-    return NurseryMasterBundle.defaultFallback();
   }
 
   static Future<List<NurserySubmissionRecord>> fetchRecentSubmissions() async {
@@ -363,6 +389,28 @@ class NurseryService {
     } on DioException catch (e) {
       final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : e.message;
       throw Exception(msg ?? 'Gagal mengajukan permintaan bibit');
+    }
+  }
+
+  static Future<Map<String, dynamic>> approveSubmission({
+    required String modul,
+    required int recordId,
+    required String documentNo,
+    required String action,
+    String? catatan,
+  }) async {
+    try {
+      final resp = await ApiService().dio.post('/nursery/approve', data: {
+        'modul': modul,
+        'recordId': recordId,
+        'documentNo': documentNo,
+        'action': action,
+        if (catatan != null && catatan.isNotEmpty) 'catatan': catatan,
+      });
+      return _asMap(resp.data);
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : e.message;
+      throw Exception(msg ?? 'Gagal memproses approval');
     }
   }
 }
