@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/preference.dart';
 import 'imora_early_warning_page.dart';
+import 'jembatan_timbang_page.dart';
 import 'kualitas_air_page.dart';
 import 'nursery_page.dart';
 import 'settling_pond_page.dart';
@@ -1099,7 +1100,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           icon: Icons.scale_rounded,
           gradientStart: const Color(0xFF059669),
           gradientEnd: const Color(0xFF10B981),
-          badge: 'SOON',
+          badge: 'LIVE',
           description:
               'Jembatan timbang (weighbridge) otomatis keluar pit menuju port, pembacaan RFID truk, dan audit kelebihan muatan (overload).',
           iotFeatures: ['Digital Load Cell 100T', 'RFID Truck Scanner Auto', 'ANPR License Plate Cam'],
@@ -1491,6 +1492,8 @@ class _MiningHubPageState extends State<MiningHubPage> {
           targetPage = const KualitasAirPage();
         } else if (titleLower.contains('nursery')) {
           targetPage = const NurseryPage();
+        } else if (titleLower.contains('jembatan timbang')) {
+          targetPage = const JembatanTimbangPage();
         }
 
         if (targetPage != null) {
