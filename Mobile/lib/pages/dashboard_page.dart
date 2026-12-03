@@ -2783,7 +2783,6 @@ class _DashboardPageState extends State<DashboardPage>
     'SAP',
     'OHS',
     'PERFORMANCE_HUB',
-    'DOKUMEN_MANAGEMENT',
     'ONE_DB_EVOLUTION',
   };
   Set<String> _allowedMenus = Set<String>.from(_defaultAllowedMenus);

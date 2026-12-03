@@ -20,7 +20,6 @@ namespace Indexsafe.Api.Controllers
             "SAP",
             "OHS",
             "PERFORMANCE_HUB",
-            "DOKUMEN_MANAGEMENT",
             "ONE_DB_EVOLUTION"
         };
 
