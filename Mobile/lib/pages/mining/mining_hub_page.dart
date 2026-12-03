@@ -462,128 +462,99 @@ class _MiningHubPageState extends State<MiningHubPage> {
     );
   }
 
-  // 1. Clean Modern Hero Banner
+  // 1. Clean Modern Hero Banner (Executive Compact)
   Widget _buildCleanHeroBanner() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: const [
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.28)),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x08000000),
+            color: const Color(0xFF0F172A).withValues(alpha: 0.16),
             blurRadius: 14,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 5),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // 3D Logo Container with subtle glow
-              Container(
-                width: 62,
-                height: 62,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A),
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.25),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.all(6),
-                child: Image.asset(
-                  'assets/images/home-mining-ops.png',
-                  fit: BoxFit.contain,
-                  errorBuilder: (ctx, _, __) => const Icon(
-                    Icons.terrain_rounded,
-                    color: Color(0xFFD97706),
-                    size: 32,
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            ),
+            padding: const EdgeInsets.all(6),
+            child: Image.asset(
+              'assets/images/home-mining-ops.png',
+              fit: BoxFit.contain,
+              errorBuilder: (ctx, _, __) => const Icon(
+                Icons.terrain_rounded,
+                color: Color(0xFFFBBF24),
+                size: 28,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'X-MINE OPERATIONS',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                    letterSpacing: -0.2,
                   ),
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFEF3C7),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'FASE 4.0 • PIT TO PORT ECOSYSTEM',
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFFB45309),
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'X-MINE OPERATIONS',
-                      style: TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFF0F172A),
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Mining • CPP • Hauling • Barge • Enviro',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFD97706),
-                      ),
-                    ),
-                  ],
+                SizedBox(height: 3),
+                Text(
+                  'Mining • CPP • Hauling • Barge • Enviro',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFFBBF24),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Ekosistem telemetri tambang terpadu end-to-end: dari Pit Tambang, Coal Processing Plant (CPP), Koridor Hauling, Dermaga Pengapalan Tongkang (Barge), hingga Pengelolaan Lingkungan (Enviro).',
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.45,
-              color: Color(0xFF475569),
-              fontWeight: FontWeight.w500,
+              ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(width: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              color: const Color(0xFF10B981).withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.45)),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                _buildStatPill('30 Modul', 'Pit to Port', const Color(0xFF0284C7)),
-                _buildStatDivider(),
-                _buildStatPill('5 Tahapan', 'Rantai Nilai', const Color(0xFFD97706)),
-                _buildStatDivider(),
-                _buildStatPill('IoT Live', 'Rancang Bangun', const Color(0xFF059669)),
-                _buildStatDivider(),
-                _buildStatPill('Q3 2026', 'Target Rilis', const Color(0xFF7C3AED)),
+                Icon(Icons.circle, size: 7, color: Color(0xFF34D399)),
+                SizedBox(width: 5),
+                Text(
+                  'LIVE',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF6EE7B7),
+                    letterSpacing: 0.5,
+                  ),
+                ),
               ],
             ),
           ),
@@ -775,38 +746,6 @@ class _MiningHubPageState extends State<MiningHubPage> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildStatPill(String value, String label, Color accentColor) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w900,
-            color: accentColor,
-          ),
-        ),
-        const SizedBox(height: 1),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 9.5,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF64748B),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatDivider() {
-    return Container(
-      width: 1,
-      height: 20,
-      color: const Color(0xFFCBD5E1),
     );
   }
 
