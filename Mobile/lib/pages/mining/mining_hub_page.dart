@@ -8,6 +8,7 @@ import 'kualitas_air_page.dart';
 import 'nursery_page.dart';
 import 'sea_way_page.dart';
 import 'settling_pond_page.dart';
+import 'slope_stability_page.dart';
 
 class MiningHubPage extends StatefulWidget {
   const MiningHubPage({super.key});
@@ -976,10 +977,10 @@ class _MiningHubPageState extends State<MiningHubPage> {
           icon: Icons.radar_rounded,
           gradientStart: const Color(0xFFEA580C),
           gradientEnd: const Color(0xFFF97316),
-          badge: 'SOON',
+          badge: 'LIVE',
           description:
-              'Pemantauan radar SSR 24/7 terhadap deformasi mikro dinding lereng pit (sub-milimeter) untuk mendeteksi potensi longsor secara dini.',
-          iotFeatures: ['Reutech / GroundProbe Radar', 'Sub-millimeter Displacement', 'Slope Velocity Heatmap'],
+              'Pemantauan pergerakan lereng tambang secara real-time menggunakan sensor Extensometer (WEB MBS Display 5), lengkap dengan AI prediksi risiko & alarm rotary.',
+          iotFeatures: ['Extensometer Telemetry Live', 'AI Creep & Risk Forecast', 'Rotary Alarm > 200 mm'],
         ),
         MiningMenuItem(
           code: 'XMINE_PRISMA_DEFORMASI',
@@ -1572,6 +1573,8 @@ class _MiningHubPageState extends State<MiningHubPage> {
           targetPage = const JembatanTimbangPage();
         } else if (titleLower.contains('sea way')) {
           targetPage = const SeaWayPage();
+        } else if (titleLower.contains('slope stability')) {
+          targetPage = const SlopeStabilityPage();
         }
 
         if (targetPage != null) {
