@@ -238,6 +238,84 @@ namespace Indexsafe.Api.Controllers
             }
         }
 
+        [AllowAnonymous]
+        [HttpGet("tracks-all")]
+        public async Task<IActionResult> GetAllTracks(
+            [FromQuery] int hours = 24,
+            [FromQuery] bool refresh = false)
+        {
+            hours = Math.Clamp(hours, 1, 72);
+            string cacheKey = $"SEAWAY_TRACKS_ALL_{hours}";
+            if (!refresh && _cache.TryGetValue(cacheKey, out object? cached) && cached != null)
+            {
+                return Ok(cached);
+            }
+
+            try
+            {
+                await using var conn = new NpgsqlConnection(_connStr);
+                await conn.OpenAsync();
+
+                var cutoffUtc = DateTime.UtcNow.AddHours(-hours);
+                const string sql = @"
+                    SELECT unit_id, latitude, longitude
+                    FROM public.tbl_m_history_track
+                    WHERE recorded_at >= @cutoff
+                      AND latitude IS NOT NULL
+                      AND longitude IS NOT NULL
+                    ORDER BY unit_id, recorded_at ASC;";
+
+                var grouped = new Dictionary<int, List<double[]>>();
+                await using var cmd = new NpgsqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("cutoff", cutoffUtc);
+
+                await using var r = await cmd.ExecuteReaderAsync();
+                while (await r.ReadAsync())
+                {
+                    int uid = r.GetInt32(0);
+                    double lat = r.GetDouble(1);
+                    double lon = r.GetDouble(2);
+                    if (!grouped.TryGetValue(uid, out var list))
+                    {
+                        list = new List<double[]>();
+                        grouped[uid] = list;
+                    }
+                    list.Add(new[] { lat, lon });
+                }
+
+                var tracks = grouped.Select(kv =>
+                {
+                    var pts = kv.Value;
+                    const int maxPts = 80;
+                    List<double[]> sampled;
+                    if (pts.Count <= maxPts)
+                    {
+                        sampled = pts;
+                    }
+                    else
+                    {
+                        sampled = new List<double[]>(maxPts);
+                        int step = Math.Max(1, pts.Count / maxPts);
+                        for (int i = 0; i < pts.Count; i += step) sampled.Add(pts[i]);
+                        if (sampled[^1] != pts[^1]) sampled.Add(pts[^1]);
+                    }
+                    return new { unitId = kv.Key, points = sampled };
+                }).ToList();
+
+                var payload = new { status = true, hours, tracks };
+                _cache.Set(cacheKey, payload, TimeSpan.FromSeconds(30));
+                return Ok(payload);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    status = false,
+                    message = $"Gagal memuat histori seluruh kapal: {ex.Message}"
+                });
+            }
+        }
+
         private static double HaversineNm(double lat1, double lon1, double lat2, double lon2)
         {
             const double earthRadiusNm = 3440.065;

@@ -31,6 +31,7 @@ class _SeaWayPageState extends State<SeaWayPage> {
   bool _showHistory = true;
   bool _isLoadingTrack = false;
   SeaWayTrackResponse? _trackData;
+  List<Map<String, dynamic>>? _allTracksData;
 
   @override
   void initState() {
@@ -94,6 +95,8 @@ class _SeaWayPageState extends State<SeaWayPage> {
       _pushVesselsToMap();
       if (_selectedVessel != null && !silent && _showHistory) {
         _loadTrackForVessel(_selectedVessel!.unitId, forceRefresh: forceRefresh);
+      } else if (_selectedVessel == null && !silent && _showHistory) {
+        _loadAllTracks(forceRefresh: forceRefresh);
       }
     } catch (e) {
       if (!mounted) return;
@@ -114,6 +117,9 @@ class _SeaWayPageState extends State<SeaWayPage> {
     if (vessel == null) {
       if (_mapReady) {
         _mapCtrl.runJavaScript('clearTrackAndFitAll();');
+      }
+      if (_showHistory) {
+        await _loadAllTracks();
       }
       return;
     }
@@ -147,6 +153,35 @@ class _SeaWayPageState extends State<SeaWayPage> {
       } else {
         await _loadTrackForVessel(_selectedVessel!.unitId);
       }
+    } else {
+      await _loadAllTracks();
+    }
+  }
+
+  Future<void> _loadAllTracks({bool forceRefresh = false}) async {
+    if (!forceRefresh && _allTracksData != null) {
+      if (_mapReady) {
+        final allowedIds = _filteredVessels.map((v) => v.unitId).toSet();
+        final filtered = _allTracksData!.where((t) => allowedIds.contains(t['unitId'])).toList();
+        _mapCtrl.runJavaScript('showAllTracks(${jsonEncode(filtered)});');
+      }
+      return;
+    }
+    setState(() => _isLoadingTrack = true);
+    try {
+      final tracks = await _service.getAllTracks(hours: 24, refresh: forceRefresh);
+      if (!mounted) return;
+      setState(() {
+        _allTracksData = tracks;
+        _isLoadingTrack = false;
+      });
+      if (_mapReady && _selectedVessel == null && _showHistory) {
+        final allowedIds = _filteredVessels.map((v) => v.unitId).toSet();
+        final filtered = tracks.where((t) => allowedIds.contains(t['unitId'])).toList();
+        _mapCtrl.runJavaScript('showAllTracks(${jsonEncode(filtered)});');
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingTrack = false);
     }
   }
 
@@ -300,46 +335,62 @@ class _SeaWayPageState extends State<SeaWayPage> {
                 ),
                 if (vessels.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  SizedBox(
-                    height: 34,
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: vessels.length + 1,
-                      itemBuilder: (context, idx) {
-                        if (idx == 0) {
-                          final sel = _selectedVessel == null;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: const Text('Semua Kapal'),
-                              selected: sel,
-                              selectedColor: _navy,
-                              backgroundColor: const Color(0xFFF1F5F9),
-                              labelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: sel ? Colors.white : _navy),
-                              onSelected: (_) => _selectVessel(null),
-                            ),
-                          );
-                        }
-                        final v = vessels[idx - 1];
-                        final sel = _selectedVessel?.unitId == v.unitId;
-                        final c = _vesselColor(v);
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            avatar: Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(color: sel ? Colors.white : c, shape: BoxShape.circle),
-                            ),
-                            label: Text(v.unitName),
-                            selected: sel,
-                            selectedColor: c,
-                            backgroundColor: const Color(0xFFF1F5F9),
-                            labelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: sel ? Colors.white : _navy),
-                            onSelected: (_) => _selectVessel(v),
+                  InkWell(
+                    onTap: () => _showVesselPickerSheet(vessels),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _selectedVessel != null
+                              ? _vesselColor(_selectedVessel!).withValues(alpha: 0.6)
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.directions_boat_filled_rounded,
+                            size: 18,
+                            color: _selectedVessel != null ? _vesselColor(_selectedVessel!) : _navy,
                           ),
-                        );
-                      },
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              _selectedVessel != null
+                                  ? _selectedVessel!.unitName
+                                  : 'Semua Kapal (${vessels.length})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: _navy,
+                              ),
+                            ),
+                          ),
+                          if (_selectedVessel != null)
+                            Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: _vesselColor(_selectedVessel!).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${_selectedVessel!.speedKnots.toStringAsFixed(1)} kn',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: _vesselColor(_selectedVessel!),
+                                ),
+                              ),
+                            ),
+                          const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Color(0xFF64748B)),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -463,6 +514,119 @@ class _SeaWayPageState extends State<SeaWayPage> {
                 : _buildFleetList(vessels),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showVesselPickerSheet(List<SeaWayVessel> vessels) {
+    String query = '';
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final filtered = vessels.where((v) {
+            if (query.isEmpty) return true;
+            return v.unitName.toLowerCase().contains(query.toLowerCase());
+          }).toList();
+          return DraggableScrollableSheet(
+            initialChildSize: 0.62,
+            maxChildSize: 0.88,
+            minChildSize: 0.4,
+            expand: false,
+            builder: (_, ctrl) => Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Pilih Kapal / Armada', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: _navy)),
+                  const SizedBox(height: 10),
+                  TextField(
+                    onChanged: (val) => setSheetState(() => query = val),
+                    decoration: InputDecoration(
+                      hintText: 'Cari nama kapal...',
+                      hintStyle: const TextStyle(fontSize: 12.5),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      filled: true,
+                      fillColor: const Color(0xFFF8FAFC),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: ListView(
+                      controller: ctrl,
+                      children: [
+                        ListTile(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          selected: _selectedVessel == null,
+                          selectedTileColor: _navy.withValues(alpha: 0.08),
+                          leading: const CircleAvatar(
+                            backgroundColor: _navy,
+                            radius: 18,
+                            child: Icon(Icons.layers_rounded, color: Colors.white, size: 18),
+                          ),
+                          title: Text('Semua Kapal (${vessels.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                          subtitle: const Text('Tampilkan seluruh armada di peta', style: TextStyle(fontSize: 11)),
+                          trailing: _selectedVessel == null ? const Icon(Icons.check_circle_rounded, color: _navy) : null,
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            _selectVessel(null);
+                          },
+                        ),
+                        const Divider(height: 12),
+                        ...filtered.map((v) {
+                          final c = _vesselColor(v);
+                          final sel = _selectedVessel?.unitId == v.unitId;
+                          return ListTile(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            selected: sel,
+                            selectedTileColor: c.withValues(alpha: 0.08),
+                            leading: CircleAvatar(
+                              backgroundColor: c.withValues(alpha: 0.14),
+                              radius: 18,
+                              child: Icon(Icons.directions_boat_filled_rounded, color: c, size: 18),
+                            ),
+                            title: Text(v.unitName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                            subtitle: Text(
+                              '${v.speedKnots.toStringAsFixed(1)} kn • ${v.headingDeg}° ${_compassDir(v.headingDeg)} • ${v.navStatus}',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            trailing: sel ? Icon(Icons.check_circle_rounded, color: c) : null,
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              _selectVessel(v);
+                            },
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -746,6 +910,16 @@ class _SeaWayPageState extends State<SeaWayPage> {
       var found = lastVessels.find(function(v) { return v.id === unitId; });
       if (found) map.setView([found.lat, found.lon], 11);
       renderVessels(lastVessels, unitId);
+    }
+
+    function showAllTracks(tracks) {
+      trackLayer.clearLayers();
+      var palette = ['#facc15', '#38bdf8', '#34d399', '#fb923c', '#c084fc', '#f472b6', '#2dd4bf', '#a3e635'];
+      tracks.forEach(function(t, idx) {
+        if (!t.points || t.points.length < 2) return;
+        var color = palette[idx % palette.length];
+        L.polyline(t.points, { color: color, weight: 2.8, opacity: 0.85 }).addTo(trackLayer);
+      });
     }
 
     function clearTrackOnly() {

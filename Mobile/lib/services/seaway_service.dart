@@ -182,4 +182,23 @@ class SeaWayService {
     }
     throw Exception(body is Map ? (body['message'] ?? 'Gagal memuat histori kapal') : 'Respons tidak valid');
   }
+
+  Future<List<Map<String, dynamic>>> getAllTracks({int hours = 24, bool refresh = false}) async {
+    final baseUrl = ApiService().baseUrl;
+    final resp = await _dio.get(
+      '$baseUrl/api/seaway/tracks-all',
+      queryParameters: {
+        'hours': hours,
+        if (refresh) 'refresh': true,
+      },
+    );
+    final body = resp.data;
+    if (body is Map<String, dynamic> && body['status'] == true) {
+      return (body['tracks'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    throw Exception(body is Map ? (body['message'] ?? 'Gagal memuat histori seluruh kapal') : 'Respons tidak valid');
+  }
 }
