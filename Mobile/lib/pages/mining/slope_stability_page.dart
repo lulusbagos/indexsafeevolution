@@ -1,4 +1,7 @@
+import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 import '../../services/slope_stability_service.dart';
 
 class SlopeStabilityPage extends StatefulWidget {
@@ -18,10 +21,38 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
   String _statusFilter = 'ALL'; // ALL, CRITICAL, WARNING, NORMAL
   String _coordQuery = '';
 
+  late final WebViewController _mapCtrl;
+  bool _mapReady = false;
+  bool _alertShown = false;
+  Map<String, dynamic>? _selectedMapPoint;
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
+    _mapCtrl = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0xFF0F172A))
+      ..addJavaScriptChannel(
+        'SlopeBridge',
+        onMessageReceived: (msg) {
+          try {
+            final decoded = jsonDecode(msg.message);
+            if (decoded is Map<String, dynamic> && mounted) {
+              setState(() => _selectedMapPoint = decoded);
+            }
+          } catch (_) {}
+        },
+      )
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) {
+            _mapReady = true;
+            _pushPointsToMap();
+          },
+        ),
+      )
+      ..loadHtmlString(_buildSlopeMapHtml());
     _loadData();
   }
 
@@ -50,6 +81,8 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
         _refreshing = false;
         _error = null;
       });
+      _pushPointsToMap();
+      _checkAndShowMovementAlert(result, forceShow: forceRefresh);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -139,6 +172,8 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
         ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           indicatorColor: const Color(0xFFF97316),
           indicatorWeight: 3,
           labelColor: Colors.white,
@@ -146,6 +181,7 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
           labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
           tabs: const [
             Tab(text: 'Unit & Sensor'),
+            Tab(text: 'Peta Lereng'),
             Tab(text: 'AI Prediksi'),
             Tab(text: 'Alert & Koordinat'),
           ],
@@ -173,8 +209,10 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                     Expanded(
                       child: TabBarView(
                         controller: _tabController,
+                        physics: const NeverScrollableScrollPhysics(),
                         children: [
                           _buildDevicesTab(),
+                          _buildMapTab(),
                           _buildAiTab(),
                           _buildAlertsAndCoordsTab(),
                         ],
@@ -953,6 +991,424 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                 ],
               ),
             )),
+      ],
+    );
+  }
+
+  List<double> _utm50nToLatLon(double easting, double northing) {
+    const a = 6378137.0;
+    const f = 1 / 298.257223563;
+    const k0 = 0.9996;
+    const e2 = f * (2 - f);
+    const ep2 = e2 / (1 - e2);
+    final x = easting - 500000.0;
+    final y = northing;
+    final m = y / k0;
+    final mu = m / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * math.pow(e2, 3) / 256));
+    final e1 = (1 - math.sqrt(1 - e2)) / (1 + math.sqrt(1 - e2));
+    final phi1 = mu +
+        (3 * e1 / 2 - 27 * math.pow(e1, 3) / 32) * math.sin(2 * mu) +
+        (21 * e1 * e1 / 16 - 55 * math.pow(e1, 4) / 32) * math.sin(4 * mu) +
+        (151 * math.pow(e1, 3) / 96) * math.sin(6 * mu);
+    final n1 = a / math.sqrt(1 - e2 * math.pow(math.sin(phi1), 2));
+    final t1 = math.pow(math.tan(phi1), 2);
+    final c1 = ep2 * math.pow(math.cos(phi1), 2);
+    final r1 = a * (1 - e2) / math.pow(1 - e2 * math.pow(math.sin(phi1), 2), 1.5);
+    final d = x / (n1 * k0);
+    final lat = phi1 -
+        (n1 * math.tan(phi1) / r1) *
+            (d * d / 2 -
+                (5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * ep2) * math.pow(d, 4) / 24 +
+                (61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * ep2 - 3 * c1 * c1) * math.pow(d, 6) / 720);
+    const lon0 = 117.0 * math.pi / 180.0;
+    final lon = lon0 +
+        (d -
+                (1 + 2 * t1 + c1) * math.pow(d, 3) / 6 +
+                (5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * ep2 + 24 * t1 * t1) * math.pow(d, 5) / 120) /
+            math.cos(phi1);
+    return [lat * 180.0 / math.pi, lon * 180.0 / math.pi];
+  }
+
+  List<Map<String, dynamic>> _buildMapPoints() {
+    final data = _data;
+    if (data == null) return [];
+    final pts = <Map<String, dynamic>>[];
+    final coveredIds = <String>{};
+
+    for (final dev in data.devices) {
+      for (final s in dev.sensors) {
+        if (s.coordinateN == null || s.coordinateE == null || s.coordinateN == 0 || s.coordinateE == 0) {
+          continue;
+        }
+        final latlon = _utm50nToLatLon(s.coordinateE!, s.coordinateN!);
+        final isMoving = s.deltaPreviousScan.abs() > 0.01 || s.velocityPerHour.abs() > 0.01;
+        final status = s.alertStatus.toUpperCase();
+        String color = '#10b981'; // NORMAL
+        if (status == 'CRITICAL') {
+          color = '#ef4444';
+        } else if (status == 'WARNING' || isMoving) {
+          color = '#f59e0b';
+        }
+        coveredIds.add(s.extensoId);
+        pts.add({
+          'id': 'S_${s.sensorId}',
+          'title': s.sensorName,
+          'device': dev.deviceName,
+          'extensoId': s.extensoId.isNotEmpty ? s.extensoId : s.sensorCode,
+          'area': s.area,
+          'location': s.locationCoord,
+          'lat': latlon[0],
+          'lon': latlon[1],
+          'n': s.coordinateN,
+          'e': s.coordinateE,
+          'latest': s.latestValue,
+          'accum': s.accumulativeDisplacement,
+          'delta': s.deltaPreviousScan,
+          'vel': s.velocityPerHour,
+          'status': status,
+          'moving': isMoving,
+          'color': color,
+          'isLive': true,
+        });
+      }
+    }
+
+    for (final c in data.extensometerCoordinates) {
+      if (c.n == 0 || c.e == 0 || coveredIds.contains(c.extensoId)) continue;
+      final latlon = _utm50nToLatLon(c.e, c.n);
+      pts.add({
+        'id': 'M_${c.no}',
+        'title': '${c.extensoId} (${c.uniqueId})',
+        'device': 'Master Titik #${c.no}',
+        'extensoId': c.extensoId,
+        'area': c.area,
+        'location': c.location,
+        'lat': latlon[0],
+        'lon': latlon[1],
+        'n': c.n,
+        'e': c.e,
+        'latest': 0.0,
+        'accum': 0.0,
+        'delta': 0.0,
+        'vel': 0.0,
+        'status': 'MASTER',
+        'moving': false,
+        'color': '#38bdf8',
+        'isLive': false,
+      });
+    }
+    return pts;
+  }
+
+  void _pushPointsToMap() {
+    if (!_mapReady || _data == null) return;
+    final pts = _buildMapPoints();
+    _mapCtrl.runJavaScript('renderSlopePoints(${jsonEncode(pts)});');
+  }
+
+  void _checkAndShowMovementAlert(SlopeDisplay5Data data, {bool forceShow = false}) {
+    if (_alertShown && !forceShow) return;
+    final movingSensors = <String>[];
+    for (final d in data.devices) {
+      for (final s in d.sensors) {
+        final hasMovement = s.deltaPreviousScan.abs() > 0.01 ||
+            s.velocityPerHour.abs() > 0.01 ||
+            s.alertStatus.toUpperCase() != 'NORMAL';
+        if (hasMovement) {
+          movingSensors.add(
+            '${s.sensorName} (${s.alertStatus}): ${s.latestValue.toStringAsFixed(1)} mm | Δ ${s.deltaPreviousScan.toStringAsFixed(2)} mm | Vel ${s.velocityPerHour.toStringAsFixed(2)} mm/j',
+          );
+        }
+      }
+    }
+    if (movingSensors.isEmpty && data.comparison.sensorsMovingUp == 0 && data.comparison.sensorsMovingDown == 0) {
+      return;
+    }
+    _alertShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              Icon(
+                data.summary.criticalCount > 0 ? Icons.warning_amber_rounded : Icons.notifications_active_rounded,
+                color: data.summary.criticalCount > 0 ? const Color(0xFFDC2626) : const Color(0xFFD97706),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Alert Pergerakan Lereng',
+                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Terdeteksi ${movingSensors.length} titik sensor dengan status waspada/kritis atau pergerakan aktif:',
+                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF334155)),
+                ),
+                const SizedBox(height: 10),
+                ...movingSensors.take(5).map((line) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('• ', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFDC2626))),
+                          Expanded(child: Text(line, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                        ],
+                      ),
+                    )),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Tutup'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFEA580C),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _tabController.animateTo(1);
+              },
+              icon: const Icon(Icons.map_rounded, size: 16),
+              label: const Text('Lihat di Peta'),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
+  Widget _buildMapTab() {
+    final sel = _selectedMapPoint;
+    return Stack(
+      children: [
+        WebViewWidget(controller: _mapCtrl),
+        // Legend top-left
+        Positioned(
+          top: 10,
+          left: 10,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F172A).withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+            ),
+            child: const Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                _SlopeLegendDot(color: Color(0xFFEF4444), label: 'Kritis'),
+                _SlopeLegendDot(color: Color(0xFFF59E0B), label: 'Bergerak'),
+                _SlopeLegendDot(color: Color(0xFF10B981), label: 'Stabil'),
+                _SlopeLegendDot(color: Color(0xFF38BDF8), label: 'Titik Master'),
+              ],
+            ),
+          ),
+        ),
+        // Fit all button top-right
+        Positioned(
+          top: 10,
+          right: 10,
+          child: InkWell(
+            onTap: () {
+              setState(() => _selectedMapPoint = null);
+              if (_mapReady) _mapCtrl.runJavaScript('fitAllSlopePoints();');
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F172A).withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.center_focus_strong_rounded, color: Colors.white, size: 15),
+                  SizedBox(width: 4),
+                  Text('Semua Titik', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ),
+          ),
+        ),
+        // Selected point card bottom
+        if (sel != null)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 4))],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              sel['title']?.toString() ?? '-',
+                              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                            ),
+                            Text(
+                              '${sel['device']} • Area ${sel['area']} (${sel['location']})',
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: _statusBg(sel['status']?.toString() ?? 'NORMAL'),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          sel['status']?.toString() ?? 'NORMAL',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            color: _statusColor(sel['status']?.toString() ?? 'NORMAL'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: () => setState(() => _selectedMapPoint = null),
+                        child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Nilai: ${(sel['latest'] as num?)?.toStringAsFixed(1) ?? '0'} mm',
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        'Δ Scan: ${(sel['delta'] as num?)?.toStringAsFixed(2) ?? '0'} mm',
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706)),
+                      ),
+                      Text(
+                        'Vel: ${(sel['vel'] as num?)?.toStringAsFixed(2) ?? '0'} mm/j',
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF0284C7)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'UTM N/E: ${(sel['n'] as num?)?.toStringAsFixed(0) ?? '-'} / ${(sel['e'] as num?)?.toStringAsFixed(0) ?? '-'}  •  GPS: ${(sel['lat'] as num?)?.toStringAsFixed(5)}, ${(sel['lon'] as num?)?.toStringAsFixed(5)}',
+                    style: const TextStyle(fontSize: 10.5, color: Color(0xFF475569)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  String _buildSlopeMapHtml() {
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0f172a; }
+    .slope-tip { background: rgba(15,23,42,0.88); color: #fff; border: 1px solid rgba(255,255,255,0.22); font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    var map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 5, maxZoom: 17 }).setView([1.02, 117.66], 12);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxNativeZoom: 16,
+      maxZoom: 17
+    }).addTo(map);
+
+    var layer = L.layerGroup().addTo(map);
+    var lastBounds = [];
+
+    function renderSlopePoints(pts) {
+      layer.clearLayers();
+      lastBounds = [];
+      pts.forEach(function(p) {
+        if (!p.lat || !p.lon) return;
+        lastBounds.push([p.lat, p.lon]);
+        var radius = p.isLive ? (p.status === 'CRITICAL' ? 10 : 8) : 5;
+        var marker = L.circleMarker([p.lat, p.lon], {
+          radius: radius,
+          color: '#ffffff',
+          weight: p.isLive ? 2 : 1.2,
+          fillColor: p.color,
+          fillOpacity: p.isLive ? 0.95 : 0.7
+        }).addTo(layer);
+        var label = p.isLive ? (p.extensoId + ' (' + Number(p.latest).toFixed(1) + ' mm)') : p.extensoId;
+        marker.bindTooltip(label, { direction: 'top', offset: [0, -6], className: 'slope-tip' });
+        marker.on('click', function() {
+          SlopeBridge.postMessage(JSON.stringify(p));
+          map.setView([p.lat, p.lon], Math.max(map.getZoom(), 14));
+        });
+      });
+      fitAllSlopePoints();
+    }
+
+    function fitAllSlopePoints() {
+      if (lastBounds.length > 0) {
+        map.fitBounds(lastBounds, { padding: [36, 36], maxZoom: 14 });
+      }
+    }
+  </script>
+</body>
+</html>
+''';
+  }
+}
+
+class _SlopeLegendDot extends StatelessWidget {
+  final Color color;
+  final String label;
+  const _SlopeLegendDot({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 4),
+        Text(label, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
       ],
     );
   }
