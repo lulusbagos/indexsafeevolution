@@ -12,8 +12,9 @@ class SlopeStabilityPage extends StatefulWidget {
 }
 
 class _SlopeStabilityPageState extends State<SlopeStabilityPage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late TabController _tabController;
+  late AnimationController _pulseCtrl;
   SlopeDisplay5Data? _data;
   bool _loading = true;
   bool _refreshing = false;
@@ -30,6 +31,10 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
     _mapCtrl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF0F172A))
@@ -58,6 +63,7 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
 
   @override
   void dispose() {
+    _pulseCtrl.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -280,10 +286,21 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
             ),
             child: Row(
               children: [
-                Icon(
-                  alarmActive ? Icons.warning_amber_rounded : Icons.verified_user_rounded,
-                  color: alarmActive ? const Color(0xFFFCA5A5) : const Color(0xFF6EE7B7),
-                  size: 22,
+                AnimatedBuilder(
+                  animation: _pulseCtrl,
+                  builder: (_, __) => Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: (alarmActive ? const Color(0xFFEF4444) : const Color(0xFF10B981))
+                          .withValues(alpha: alarmActive ? (0.18 + 0.32 * _pulseCtrl.value) : 0.2),
+                    ),
+                    child: Icon(
+                      alarmActive ? Icons.warning_amber_rounded : Icons.verified_user_rounded,
+                      color: alarmActive ? const Color(0xFFFCA5A5) : const Color(0xFF6EE7B7),
+                      size: 18,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -389,51 +406,12 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
       child: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          // Scan comparison card
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.compare_arrows_rounded, size: 18, color: Color(0xFF0284C7)),
-                    const SizedBox(width: 6),
-                    const Expanded(
-                      child: Text(
-                        'Perbandingan Scan Terakhir',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                      ),
-                    ),
-                    Text(
-                      'Scan: ${comp.lastScanTime}',
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  comp.summaryText,
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    _miniTag('Naik: ${comp.sensorsMovingUp}', const Color(0xFFEA580C)),
-                    const SizedBox(width: 6),
-                    _miniTag('Turun: ${comp.sensorsMovingDown}', const Color(0xFF0284C7)),
-                    const SizedBox(width: 6),
-                    _miniTag('Stabil: ${comp.sensorsStable}', const Color(0xFF059669)),
-                  ],
-                ),
-              ],
-            ),
-          ),
+          // Top Executive Charts Row: Donut Status + Scan Summary
+          _buildOverviewChartsRow(data, comp),
+          const SizedBox(height: 12),
+
+          // Displacement vs Threshold Horizontal Bar Chart
+          _buildDisplacementChartCard(data),
           const SizedBox(height: 12),
 
           // Filter Chips
@@ -738,21 +716,24 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
             children: [
               Row(
                 children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: riskColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Center(
-                      child: Text(
-                        ai.riskScore.toStringAsFixed(0),
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: riskColor),
+                  SizedBox(
+                    width: 82,
+                    height: 62,
+                    child: CustomPaint(
+                      painter: _RiskGaugePainter(score: ai.riskScore, color: riskColor),
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            ai.riskScore.toStringAsFixed(0),
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: riskColor),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1334,6 +1315,170 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
     );
   }
 
+  Widget _buildOverviewChartsRow(SlopeDisplay5Data data, SlopeComparison comp) {
+    final sum = data.summary;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [BoxShadow(color: Color(0x06000000), blurRadius: 10, offset: Offset(0, 3))],
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 78,
+            height: 78,
+            child: CustomPaint(
+              painter: _SensorDonutPainter(
+                normal: sum.normalCount,
+                warning: sum.warningCount,
+                critical: sum.criticalCount,
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('${sum.totalSensors}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
+                    const Text('Sensor', style: TextStyle(fontSize: 9, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Scan Terakhir', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                    Text(comp.lastScanTime, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF0284C7))),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(comp.summaryText, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                const SizedBox(height: 7),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    _miniTag('Naik: ${comp.sensorsMovingUp}', const Color(0xFFEA580C)),
+                    _miniTag('Turun: ${comp.sensorsMovingDown}', const Color(0xFF0284C7)),
+                    _miniTag('Stabil: ${comp.sensorsStable}', const Color(0xFF059669)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDisplacementChartCard(SlopeDisplay5Data data) {
+    final allSensors = data.devices.expand((d) => d.sensors).toList();
+    allSensors.sort((a, b) => b.latestValue.abs().compareTo(a.latestValue.abs()));
+    final topSensors = allSensors.take(6).toList();
+    if (topSensors.isEmpty) return const SizedBox.shrink();
+
+    final threshold = data.displacementThresholdMm > 0 ? data.displacementThresholdMm : 200.0;
+    final maxAbs = math.max(
+      threshold * 1.15,
+      topSensors.map((s) => s.latestValue.abs()).reduce(math.max) * 1.08,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [BoxShadow(color: Color(0x06000000), blurRadius: 10, offset: Offset(0, 3))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Grafik Pergerakan vs Threshold',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(6)),
+                child: Text(
+                  'Batas ${threshold.toInt()} mm',
+                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFFDC2626)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...topSensors.map((s) {
+            final absVal = s.latestValue.abs();
+            final ratio = (absVal / maxAbs).clamp(0.03, 1.0);
+            final threshRatio = (threshold / maxAbs).clamp(0.0, 1.0);
+            final barColor = _statusColor(s.alertStatus);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          s.sensorName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                        ),
+                      ),
+                      Text(
+                        '${s.latestValue.toStringAsFixed(1)} mm',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: barColor),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  LayoutBuilder(
+                    builder: (_, box) => Stack(
+                      children: [
+                        Container(
+                          height: 8,
+                          width: box.maxWidth,
+                          decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(4)),
+                        ),
+                        Container(
+                          height: 8,
+                          width: box.maxWidth * ratio,
+                          decoration: BoxDecoration(color: barColor, borderRadius: BorderRadius.circular(4)),
+                        ),
+                        Positioned(
+                          left: (box.maxWidth * threshRatio).clamp(0.0, box.maxWidth - 2),
+                          top: 0,
+                          bottom: 0,
+                          child: Container(width: 2, color: const Color(0xFFDC2626)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   String _buildSlopeMapHtml() {
     return '''
 <!DOCTYPE html>
@@ -1344,7 +1489,14 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0f172a; }
-    .slope-tip { background: rgba(15,23,42,0.88); color: #fff; border: 1px solid rgba(255,255,255,0.22); font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+    .slope-tip { background: rgba(15,23,42,0.9); color: #fff; border: 1px solid rgba(255,255,255,0.22); font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+    .pulse-wrap { position: relative; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
+    .pulse-ring { position: absolute; width: 38px; height: 38px; border-radius: 50%; animation: radarPulse 1.5s ease-out infinite; }
+    .pulse-core { position: relative; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid #ffffff; box-shadow: 0 0 10px rgba(0,0,0,0.5); }
+    @keyframes radarPulse {
+      0% { transform: scale(0.45); opacity: 0.95; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
   </style>
 </head>
 <body>
@@ -1366,16 +1518,29 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
       pts.forEach(function(p) {
         if (!p.lat || !p.lon) return;
         lastBounds.push([p.lat, p.lon]);
-        var radius = p.isLive ? (p.status === 'CRITICAL' ? 10 : 8) : 5;
-        var marker = L.circleMarker([p.lat, p.lon], {
-          radius: radius,
-          color: '#ffffff',
-          weight: p.isLive ? 2 : 1.2,
-          fillColor: p.color,
-          fillOpacity: p.isLive ? 0.95 : 0.7
-        }).addTo(layer);
+        var isAlert = p.status === 'CRITICAL' || p.status === 'WARNING' || p.moving === true;
         var label = p.isLive ? (p.extensoId + ' (' + Number(p.latest).toFixed(1) + ' mm)') : p.extensoId;
-        marker.bindTooltip(label, { direction: 'top', offset: [0, -6], className: 'slope-tip' });
+        var marker;
+        if (isAlert) {
+          var ringBg = p.status === 'CRITICAL' ? 'rgba(239,68,68,0.65)' : 'rgba(245,158,11,0.65)';
+          var icon = L.divIcon({
+            className: '',
+            iconSize: [40, 40],
+            iconAnchor: [20, 20],
+            html: '<div class="pulse-wrap"><div class="pulse-ring" style="background:' + ringBg + ';"></div><div class="pulse-core" style="background:' + p.color + ';"></div></div>'
+          });
+          marker = L.marker([p.lat, p.lon], { icon: icon, zIndexOffset: 500 }).addTo(layer);
+        } else {
+          var radius = p.isLive ? 8 : 5;
+          marker = L.circleMarker([p.lat, p.lon], {
+            radius: radius,
+            color: '#ffffff',
+            weight: p.isLive ? 2 : 1.2,
+            fillColor: p.color,
+            fillOpacity: p.isLive ? 0.95 : 0.7
+          }).addTo(layer);
+        }
+        marker.bindTooltip(label, { direction: 'top', offset: [0, -8], className: 'slope-tip' });
         marker.on('click', function() {
           SlopeBridge.postMessage(JSON.stringify(p));
           map.setView([p.lat, p.lon], Math.max(map.getZoom(), 14));
@@ -1412,4 +1577,106 @@ class _SlopeLegendDot extends StatelessWidget {
       ],
     );
   }
+}
+
+class _SensorDonutPainter extends CustomPainter {
+  final int normal;
+  final int warning;
+  final int critical;
+
+  _SensorDonutPainter({required this.normal, required this.warning, required this.critical});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final total = normal + warning + critical;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 5;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    const stroke = 9.0;
+
+    if (total <= 0) {
+      canvas.drawArc(
+        rect,
+        0,
+        math.pi * 2,
+        false,
+        Paint()
+          ..color = const Color(0xFFE2E8F0)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke,
+      );
+      return;
+    }
+
+    double startAngle = -math.pi / 2;
+    void drawSeg(int count, Color color) {
+      if (count <= 0) return;
+      final sweep = (count / total) * math.pi * 2;
+      canvas.drawArc(
+        rect,
+        startAngle,
+        sweep - 0.04,
+        false,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round,
+      );
+      startAngle += sweep;
+    }
+
+    drawSeg(normal, const Color(0xFF10B981));
+    drawSeg(warning, const Color(0xFFF59E0B));
+    drawSeg(critical, const Color(0xFFEF4444));
+  }
+
+  @override
+  bool shouldRepaint(covariant _SensorDonutPainter old) =>
+      old.normal != normal || old.warning != warning || old.critical != critical;
+}
+
+class _RiskGaugePainter extends CustomPainter {
+  final double score;
+  final Color color;
+
+  _RiskGaugePainter({required this.score, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height - 8);
+    final radius = math.min(size.width / 2 - 6, size.height - 14);
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    const stroke = 9.0;
+
+    canvas.drawArc(
+      rect,
+      math.pi,
+      math.pi,
+      false,
+      Paint()
+        ..color = const Color(0xFFE2E8F0)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round,
+    );
+
+    final sweep = (score.clamp(0, 100) / 100.0) * math.pi;
+    if (sweep > 0) {
+      canvas.drawArc(
+        rect,
+        math.pi,
+        sweep,
+        false,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RiskGaugePainter old) => old.score != score || old.color != color;
 }
