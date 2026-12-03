@@ -880,6 +880,97 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
     );
   }
 
+  InputDecoration _modernInputDeco({
+    required String label,
+    String? hint,
+    String? suffixText,
+    IconData? prefixIcon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      suffixText: suffixText,
+      prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 18, color: const Color(0xFF64748B)) : null,
+      labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+      hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+      suffixStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+      filled: true,
+      fillColor: const Color(0xFFF8FAFC),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: _accent, width: 1.6),
+      ),
+    );
+  }
+
+  Widget _buildSheetSectionTitle(String title, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: _accent),
+          const SizedBox(width: 6),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF334155),
+              letterSpacing: 0.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDevPreviewBadge(String label, double manual, double sensor, String unit) {
+    final diff = manual - sensor;
+    final sign = diff >= 0 ? '+' : '';
+    final pct = sensor.abs() > 0.0001 ? (diff / sensor) * 100.0 : null;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFBBF7D0)),
+      ),
+      child: Row(
+        children: [
+          Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Manual ${manual.toStringAsFixed(2)} vs Sensor ${sensor.toStringAsFixed(2)} $unit'.trim(),
+              style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: _accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              'Δ $sign${diff.toStringAsFixed(2)}${pct != null ? ' (${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(1)}%)' : ''}',
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _accentDark),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openManualInputSheet() {
     final locations = _data?.locations.isNotEmpty == true
         ? _data!.locations
@@ -905,6 +996,7 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) {
@@ -919,7 +1011,7 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
             final liveFlow = _data?.flowRate;
 
             return Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+              padding: EdgeInsets.fromLTRB(18, 12, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -927,28 +1019,83 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
                   children: [
                     Center(
                       child: Container(
-                        width: 42,
-                        height: 4,
+                        width: 44,
+                        height: 4.5,
                         decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(4)),
                       ),
                     ),
                     const SizedBox(height: 14),
-                    const Text(
-                      'Input Data Pengecekan Manual',
-                      style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Hasil pengecekan aktual lapangan akan dibandingkan langsung dengan data sensor SPARING.',
-                      style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-                    ),
-                    const SizedBox(height: 14),
 
-                    // Date & Location
+                    // Header with icon & close button
+                    Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(colors: [_accentDark, _accent]),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.fact_check_rounded, color: Colors.white, size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Input Pengecekan Manual',
+                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                              ),
+                              Text(
+                                'Bandingkan hasil lapangan vs sensor SPARING',
+                                style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                        ),
+                      ],
+                    ),
+
+                    // Live Sensor Reference Strip
+                    if (livePh != null || liveTss != null || liveFlow != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0F9FF),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFBAE6FD)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.sensors_rounded, size: 16, color: Color(0xFF0284C7)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Sensor Saat Ini: pH ${_formatNum(livePh)}  •  TSS ${_formatNum(liveTss, decimals: 1)} mg/L  •  Debit ${_formatNum(liveFlow)} m³/h',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF0369A1)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+
+                    // Section 1: Waktu & Titik Pantau
+                    _buildSheetSectionTitle('Waktu & Titik Pantau', Icons.location_on_outlined),
                     Row(
                       children: [
                         Expanded(
+                          flex: 4,
                           child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
                             onTap: () async {
                               final picked = await showDatePicker(
                                 context: context,
@@ -961,27 +1108,34 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
                               }
                             },
                             child: InputDecorator(
-                              decoration: const InputDecoration(
-                                labelText: 'Tanggal',
-                                border: OutlineInputBorder(),
-                                isDense: true,
+                              decoration: _modernInputDeco(
+                                label: 'Tanggal',
+                                prefixIcon: Icons.calendar_today_rounded,
                               ),
-                              child: Text(DateFormat('yyyy-MM-dd').format(selectedDate), style: const TextStyle(fontSize: 13)),
+                              child: Text(
+                                DateFormat('dd MMM yyyy').format(selectedDate),
+                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                              ),
                             ),
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          flex: 2,
+                          flex: 5,
                           child: DropdownButtonFormField<String>(
                             initialValue: selectedLoc,
-                            isDense: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Lokasi',
-                              border: OutlineInputBorder(),
+                            isExpanded: true,
+                            decoration: _modernInputDeco(
+                              label: 'Lokasi Settling Pond',
+                              prefixIcon: Icons.place_outlined,
                             ),
                             items: locations
-                                .map((l) => DropdownMenuItem(value: l, child: Text(l, style: const TextStyle(fontSize: 12.5))))
+                                .map(
+                                  (l) => DropdownMenuItem(
+                                    value: l,
+                                    child: Text(l, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                                  ),
+                                )
                                 .toList(),
                             onChanged: (v) {
                               if (v != null) setModalState(() => selectedLoc = v);
@@ -990,35 +1144,48 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
 
-                    // Main parameters
+                    // Section 2: Parameter Kualitas Air (2x2 spacious grid)
+                    _buildSheetSectionTitle('Parameter Kualitas Air', Icons.water_drop_outlined),
                     Row(
                       children: [
                         Expanded(
                           child: TextField(
                             controller: phCtrl,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'pH Aktual', border: OutlineInputBorder(), isDense: true),
+                            decoration: _modernInputDeco(label: 'pH Aktual', hint: '6.0 - 9.0', suffixText: 'pH'),
                             onChanged: (_) => setModalState(() {}),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: TextField(
                             controller: tssCtrl,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'TSS (mg/L)', border: OutlineInputBorder(), isDense: true),
+                            decoration: _modernInputDeco(label: 'TSS Aktual', hint: '< 300', suffixText: 'mg/L'),
                             onChanged: (_) => setModalState(() {}),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
                         Expanded(
                           child: TextField(
                             controller: debitCtrl,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'Debit Outlet', border: OutlineInputBorder(), isDense: true),
+                            decoration: _modernInputDeco(label: 'Debit Outlet', hint: '0.0', suffixText: 'm³/h'),
                             onChanged: (_) => setModalState(() {}),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: rainfallCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: _modernInputDeco(label: 'Curah Hujan', hint: '0.0', suffixText: 'mm'),
                           ),
                         ),
                       ],
@@ -1026,57 +1193,56 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
 
                     // Live deviation preview
                     if (parsedPh != null || parsedTss != null || parsedDebit != null) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: const Color(0xFFF0FDF4),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: const Color(0xFFBBF7D0)),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Preview Deviasi vs Sensor Saat Ini:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _accentDark)),
-                            const SizedBox(height: 4),
-                            if (parsedPh != null && livePh != null)
-                              Text(
-                                '• pH: Manual $parsedPh vs Sensor ${livePh.toStringAsFixed(2)} → Δ ${(parsedPh - livePh) >= 0 ? '+' : ''}${(parsedPh - livePh).toStringAsFixed(2)}',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF0F172A)),
-                              ),
-                            if (parsedTss != null && liveTss != null)
-                              Text(
-                                '• TSS: Manual $parsedTss vs Sensor ${liveTss.toStringAsFixed(1)} → Δ ${(parsedTss - liveTss) >= 0 ? '+' : ''}${(parsedTss - liveTss).toStringAsFixed(1)} mg/L',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF0F172A)),
-                              ),
+                            const Text(
+                              'Preview Deviasi vs Sensor Saat Ini',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _accentDark),
+                            ),
+                            const SizedBox(height: 6),
+                            if (parsedPh != null && livePh != null) ...[
+                              _buildDevPreviewBadge('pH', parsedPh, livePh, ''),
+                              const SizedBox(height: 6),
+                            ],
+                            if (parsedTss != null && liveTss != null) ...[
+                              _buildDevPreviewBadge('TSS', parsedTss, liveTss, 'mg/L'),
+                              const SizedBox(height: 6),
+                            ],
                             if (parsedDebit != null && liveFlow != null)
-                              Text(
-                                '• Debit: Manual $parsedDebit vs Sensor ${liveFlow.toStringAsFixed(2)} → Δ ${(parsedDebit - liveFlow) >= 0 ? '+' : ''}${(parsedDebit - liveFlow).toStringAsFixed(2)}',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF0F172A)),
-                              ),
+                              _buildDevPreviewBadge('Debit', parsedDebit, liveFlow, 'm³/h'),
                           ],
                         ),
                       ),
                     ],
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
 
-                    // Secondary parameters
+                    // Section 3: Bahan Kimia (2x2 spacious grid)
+                    _buildSheetSectionTitle('Pemakaian & Stok Kimia (Opsional)', Icons.science_outlined),
                     Row(
                       children: [
-                        Expanded(
-                          child: TextField(
-                            controller: rainfallCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'Rainfall (mm)', border: OutlineInputBorder(), isDense: true),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: caoUsageCtrl,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'Pemakaian CaO', border: OutlineInputBorder(), isDense: true),
+                            decoration: _modernInputDeco(label: 'Pemakaian CaO', hint: '0', suffixText: 'kg'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: stockCaoCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: _modernInputDeco(label: 'Stok CaO', hint: '0', suffixText: 'kg'),
                           ),
                         ),
                       ],
@@ -1086,41 +1252,38 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
                       children: [
                         Expanded(
                           child: TextField(
-                            controller: stockCaoCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'Stok CaO', border: OutlineInputBorder(), isDense: true),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
                             controller: stockNaohCtrl,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'Stok NaOH', border: OutlineInputBorder(), isDense: true),
+                            decoration: _modernInputDeco(label: 'Stok NaOH', hint: '0', suffixText: 'L'),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: TextField(
                             controller: stockAlumCtrl,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'Stok Alum', border: OutlineInputBorder(), isDense: true),
+                            decoration: _modernInputDeco(label: 'Stok Alum', hint: '0', suffixText: 'kg'),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 14),
+
+                    // Section 4: Catatan
                     TextField(
                       controller: remarksCtrl,
                       maxLines: 2,
-                      decoration: const InputDecoration(labelText: 'Catatan / Remarks (Opsional)', border: OutlineInputBorder(), isDense: true),
+                      decoration: _modernInputDeco(
+                        label: 'Catatan Lapangan / Remarks (Opsional)',
+                        hint: 'Kondisi air, cuaca, atau tindak lanjut...',
+                      ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
 
                     SizedBox(
                       width: double.infinity,
-                      height: 46,
-                      child: ElevatedButton(
+                      height: 48,
+                      child: ElevatedButton.icon(
                         onPressed: isSubmitting
                             ? null
                             : () async {
@@ -1176,11 +1339,16 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _accent,
                           foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          elevation: 2,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
-                        child: isSubmitting
-                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                            : const Text('Simpan & Bandingkan dengan Sensor', style: TextStyle(fontWeight: FontWeight.w800)),
+                        icon: isSubmitting
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            : const Icon(Icons.save_rounded, size: 19),
+                        label: Text(
+                          isSubmitting ? 'Menyimpan...' : 'Simpan & Bandingkan dengan Sensor',
+                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                        ),
                       ),
                     ),
                   ],
