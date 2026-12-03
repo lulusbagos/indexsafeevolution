@@ -841,18 +841,26 @@ namespace Indexsafe.Api.Controllers
                 }
                 else if (rostersByNik.TryGetValue(eNik, out var empRosters) && empRosters.Count > 0)
                 {
-                    hasRoster = true;
                     int computedOnsite = 0;
+                    int tugasDays = 0;
                     for (var cur = effStart.Date; cur <= endOfMonth.Date; cur = cur.AddDays(1))
                     {
                         bool isTugas = empRosters.Any(r => r.TipeRoster == "TUGAS" && r.AwalDinas.Date <= cur && cur <= r.AkhirDinas.Date);
-                        if (!isTugas)
+                        if (isTugas)
+                        {
+                            tugasDays++;
+                        }
+                        else
                         {
                             bool isDinas = empRosters.Any(r => r.TipeRoster != "TUGAS" && r.AwalDinas.Date <= cur && cur <= r.AkhirDinas.Date);
                             if (isDinas) computedOnsite++;
                         }
                     }
-                    onsiteDays = Math.Min(computedOnsite, totalDaysInMonth);
+                    if (computedOnsite > 0 || tugasDays > 0)
+                    {
+                        hasRoster = true;
+                        onsiteDays = Math.Min(computedOnsite, totalDaysInMonth);
+                    }
                 }
                 else if (effStart > startOfMonth)
                 {

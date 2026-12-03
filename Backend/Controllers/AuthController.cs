@@ -499,9 +499,13 @@ namespace Indexsafe.Api.Controllers
                 if (tugasDays > 0 && computedOnsite == 0)
                 {
                     isTugasExempt = true;
+                    hasRoster = true;
+                }
+                else if (computedOnsite > 0)
+                {
+                    hasRoster = true;
                 }
 
-                hasRoster = true;
                 computedOnsiteDays = Math.Min(computedOnsite, totalDaysInMonth);
             }
 
