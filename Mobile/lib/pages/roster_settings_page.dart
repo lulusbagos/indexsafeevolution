@@ -1367,32 +1367,34 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
                     height: 1.35,
                   ),
                 ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 36,
-                  child: ElevatedButton.icon(
-                    onPressed: _openReinductionForm,
-                    icon: Icon(
-                      _hasFilledReinduksiThisMonth ? Icons.visibility_rounded : Icons.edit_note_rounded,
-                      size: 16,
-                      color: Colors.white,
-                    ),
-                    label: Text(
-                      _hasFilledReinduksiThisMonth ? 'Lihat / Isi Ulang Re-Induksi' : 'Isi Form Re-Induksi Sekarang',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
+                if (!_hasFilledReinduksiThisMonth) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 36,
+                    child: ElevatedButton.icon(
+                      onPressed: _openReinductionForm,
+                      icon: const Icon(
+                        Icons.edit_note_rounded,
+                        size: 16,
                         color: Colors.white,
                       ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _hasFilledReinduksiThisMonth ? const Color(0xFF15803D) : const Color(0xFFD97706),
-                      elevation: 1,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      label: const Text(
+                        'Isi Form Re-Induksi Sekarang',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFD97706),
+                        elevation: 1,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -1441,30 +1443,32 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
                 height: 1.4,
               ),
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F766E),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+            if (!_hasFilledReinduksiThisMonth) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0F766E),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    elevation: 2,
                   ),
-                  elevation: 2,
-                ),
-                onPressed: _openReinductionForm,
-                icon: const Icon(Icons.assignment_turned_in_rounded, size: 18),
-                label: const Text(
-                  'Buka Formulir Re-Induksi K3LH',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
+                  onPressed: _openReinductionForm,
+                  icon: const Icon(Icons.assignment_turned_in_rounded, size: 18),
+                  label: const Text(
+                    'Buka Formulir Re-Induksi K3LH',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       );
