@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:dartz/dartz.dart' hide State;
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -2776,8 +2777,16 @@ class _DashboardPageState extends State<DashboardPage>
   final PageController _bannerController = PageController();
   Timer? _bannerTimer;
 
-  // Module Carousel State (Infinite Bidirectional Loop: 0 = SAP/OHS/PERF, 1 = DOC/XMINE/ONE EV)
+  // Module Carousel State (Dynamic menu access via tbl_m_menu_akses)
   static const int _moduleInitialPage = 1000;
+  static const Set<String> _defaultAllowedMenus = {
+    'SAP',
+    'OHS',
+    'PERFORMANCE_HUB',
+    'DOKUMEN_MANAGEMENT',
+    'ONE_DB_EVOLUTION',
+  };
+  Set<String> _allowedMenus = Set<String>.from(_defaultAllowedMenus);
   int _currentModulePage = 0;
   final PageController _modulePageController = PageController(initialPage: _moduleInitialPage);
 
@@ -2810,6 +2819,45 @@ class _DashboardPageState extends State<DashboardPage>
 
   // Data Ulang Tahun Hari Ini
   TodayBirthdayData? _todayBirthday;
+
+  Future<void> _loadAndRefreshMenuAccess() async {
+    final profile = PreferenceService.getProfile();
+    final nik = (profile?.noNik ?? PreferenceService.getOfflineNik() ?? '').trim();
+    if (nik.isEmpty) return;
+
+    final cached = PreferenceService.getCachedMenuAccess(nik);
+    if (cached != null && cached.isNotEmpty && mounted) {
+      setState(() {
+        _allowedMenus = cached.map((e) => e.toUpperCase()).toSet();
+      });
+    }
+
+    try {
+      final dio = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 10),
+      ));
+      final resp = await dio.get(
+        '${ApiService().baseUrl}/api/menu-access',
+        queryParameters: {'nik': nik},
+      );
+      final data = resp.data;
+      if (data is Map && data['status'] == true && data['allowedMenus'] is List) {
+        final list = (data['allowedMenus'] as List)
+            .map((e) => e.toString().trim().toUpperCase())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        await PreferenceService.setCachedMenuAccess(nik, list);
+        if (mounted) {
+          setState(() {
+            _allowedMenus = list.toSet();
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('[MenuAccess] Error fetching menu access: $e');
+    }
+  }
 
   void _openFullscreenHazardHunter(BuildContext context) {
     Navigator.of(context).push(
@@ -2869,6 +2917,9 @@ class _DashboardPageState extends State<DashboardPage>
     BirthdayService.instance.getTodayBirthdays().then((bData) {
       if (mounted) setState(() => _todayBirthday = bData);
     });
+
+    // Muat hak akses menu berbasis NIK dari cache lalu segarkan dari API (tbl_m_menu_akses)
+    _loadAndRefreshMenuAccess();
 
     _hazardMapCtrl
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -5677,259 +5728,272 @@ class _DashboardPageState extends State<DashboardPage>
               _buildHomeBannerSection(),
               Padding(
                 padding: const EdgeInsets.only(top: 14, bottom: 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      height: 142,
-                      child: PageView.builder(
-                        controller: _modulePageController,
-                        physics: const BouncingScrollPhysics(),
-                        onPageChanged: (virtualPage) {
-                          final actualPage = (virtualPage % 2 + 2) % 2;
-                          if (_currentModulePage != actualPage) {
-                            setState(() => _currentModulePage = actualPage);
-                          }
-                        },
-                        itemBuilder: (context, pageIndex) {
-                          final actualPageIndex = (pageIndex % 2 + 2) % 2;
-                          return AnimatedBuilder(
-                            animation: _modulePageController,
-                            builder: (context, child) {
-                              double page = _moduleInitialPage.toDouble();
-                              if (_modulePageController.position.haveDimensions &&
-                                  _modulePageController.page != null) {
-                                page = _modulePageController.page!;
-                              }
-                              final diff = pageIndex - page;
-                              final absDiff = diff.abs().clamp(0.0, 1.0);
-                              final opacity = (1.0 - (absDiff * 0.35)).clamp(0.65, 1.0);
-
-                              // PS5 3D Parallax Staggered Stack Card Builder
-                              Widget buildPs5Card({
-                                required int colIndex,
-                                required String title,
-                                required String imagePath,
-                                required Color labelColor,
-                                required double iconHeight,
-                                required VoidCallback onTap,
-                              }) {
-                                // 1. Staggered Horizontal Cascade (Bertumpuk Parallax)
-                                final staggerX = colIndex == 0
-                                    ? diff * 36.0
-                                    : colIndex == 1
-                                        ? diff * 14.0
-                                        : -diff * 8.0;
-
-                                // 2. 3D Y-Axis Tilt (PS5 Cover Flow / Cockpit Angle)
-                                final tiltY = colIndex == 0
-                                    ? diff * 0.16
-                                    : colIndex == 1
-                                        ? diff * 0.07
-                                        : -diff * 0.02;
-
-                                // 3. Scale with focal peak
-                                final cardScale = colIndex == 1
-                                    ? (1.0 - (absDiff * 0.06) + (1.0 - absDiff) * 0.03).clamp(0.92, 1.03)
-                                    : (1.0 - (absDiff * 0.08)).clamp(0.90, 1.0);
-
-                                // 4. Z-Depth Recession
-                                final zDepth = -absDiff * 36.0;
-
-                                // 5. Vertical Floating Lift for center card
-                                final liftY = colIndex == 1 ? -(1.0 - absDiff) * 3.5 : 0.0;
-
-                                return Expanded(
-                                  child: Transform(
-                                    alignment: colIndex == 0
-                                        ? Alignment.centerRight
-                                        : colIndex == 2
-                                            ? Alignment.centerLeft
-                                            : Alignment.center,
-                                    transform: Matrix4.identity()
-                                      ..setEntry(3, 2, 0.0012)
-                                      ..translate(staggerX, liftY, zDepth)
-                                      ..rotateY(tiltY)
-                                      ..scale(cardScale),
-                                    child: _HomeModuleCard(
-                                      title: title,
-                                      imagePath: imagePath,
-                                      labelColor: labelColor,
-                                      iconHeight: iconHeight,
-                                      parallaxOffset: diff,
-                                      depthFactor: absDiff,
-                                      onTap: onTap,
-                                    ),
-                                  ),
-                                );
-                              }
-
-                              return Opacity(
-                                opacity: opacity,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                                  child: Row(
-                                    children: [
-                                      buildPs5Card(
-                                        colIndex: 0,
-                                        title: actualPageIndex == 0 ? 'SAP' : 'DOKUMEN\nMANAGEMENT',
-                                        imagePath: actualPageIndex == 0
-                                            ? 'assets/images/home-sap.png'
-                                            : 'assets/images/home-doc-management.png',
-                                        labelColor: actualPageIndex == 0
-                                            ? const Color(0xFF174B83)
-                                            : const Color(0xFF0284C7),
-                                        iconHeight: 70,
-                                        onTap: () {
-                                          if (actualPageIndex == 0) {
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute(
-                                                builder: (context) => const SapPage(),
-                                              ),
-                                            );
-                                          } else {
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute(
-                                                builder: (context) => const DocumentManagementPage(),
-                                              ),
-                                            );
-                                          }
-                                        },
-                                      ),
-                                      const SizedBox(width: 12),
-                                      buildPs5Card(
-                                        colIndex: 1,
-                                        title: actualPageIndex == 0 ? 'OHS' : 'X MINE',
-                                        imagePath: actualPageIndex == 0
-                                            ? 'assets/images/home-ohs.png'
-                                            : 'assets/images/home-mining-ops.png',
-                                        labelColor: actualPageIndex == 0
-                                            ? const Color(0xFF0F9F8F)
-                                            : const Color(0xFFD97706),
-                                        iconHeight: 70,
-                                        onTap: () {
-                                          if (actualPageIndex == 0) {
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute(
-                                                builder: (context) => const OhsPage(),
-                                              ),
-                                            );
-                                          } else {
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute(
-                                                builder: (context) => const MiningHubPage(),
-                                              ),
-                                            );
-                                          }
-                                        },
-                                      ),
-                                      const SizedBox(width: 12),
-                                      buildPs5Card(
-                                        colIndex: 2,
-                                        title: actualPageIndex == 0 ? 'PERFORMANCE\nHUB' : 'ONE DB\nEVOLUTION',
-                                        imagePath: actualPageIndex == 0
-                                            ? 'assets/images/home-performance-hub.png'
-                                            : 'assets/images/home-employee-hub.png',
-                                        labelColor: actualPageIndex == 0
-                                            ? const Color(0xFFF08A00)
-                                            : const Color(0xFF6366F1),
-                                        iconHeight: actualPageIndex == 0 ? 66 : 70,
-                                        onTap: () {
-                                          if (actualPageIndex == 0) {
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute(
-                                                builder: (context) => const ExtraPage(),
-                                              ),
-                                            );
-                                          } else {
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute(
-                                                builder: (context) => const EmployeeHubPage(),
-                                              ),
-                                            );
-                                          }
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          );
-                        },
+                child: Builder(
+                  builder: (context) {
+                    final allModules = <({
+                      String code,
+                      String title,
+                      String imagePath,
+                      Color labelColor,
+                      double iconHeight,
+                      VoidCallback onTap,
+                    })>[
+                      (
+                        code: 'SAP',
+                        title: 'SAP',
+                        imagePath: 'assets/images/home-sap.png',
+                        labelColor: const Color(0xFF174B83),
+                        iconHeight: 70,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (context) => const SapPage()),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    // PS5 Smooth Morphing Realtime Indicator Pill
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(2, (idx) {
-                        return AnimatedBuilder(
-                          animation: _modulePageController,
-                          builder: (context, _) {
-                            double page = _moduleInitialPage.toDouble();
-                            if (_modulePageController.position.haveDimensions &&
-                                _modulePageController.page != null) {
-                              page = _modulePageController.page!;
-                            }
-                            final normalizedPage = (page % 2.0 + 2.0) % 2.0;
-                            double dist = (normalizedPage - idx).abs();
-                            if (dist > 1.0) dist = 2.0 - dist;
-                            final progress = (1.0 - dist).clamp(0.0, 1.0);
-                            final dotWidth = 6.0 + (progress * 20.0);
-                            final dotColor = Color.lerp(
-                              const Color(0xFFCBD5E1),
-                              const Color(0xFF1D4ED8),
-                              progress,
-                            )!;
+                      (
+                        code: 'OHS',
+                        title: 'OHS',
+                        imagePath: 'assets/images/home-ohs.png',
+                        labelColor: const Color(0xFF0F9F8F),
+                        iconHeight: 70,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (context) => const OhsPage()),
+                        ),
+                      ),
+                      (
+                        code: 'PERFORMANCE_HUB',
+                        title: 'PERFORMANCE\nHUB',
+                        imagePath: 'assets/images/home-performance-hub.png',
+                        labelColor: const Color(0xFFF08A00),
+                        iconHeight: 66,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (context) => const ExtraPage()),
+                        ),
+                      ),
+                      (
+                        code: 'DOKUMEN_MANAGEMENT',
+                        title: 'DOKUMEN\nMANAGEMENT',
+                        imagePath: 'assets/images/home-doc-management.png',
+                        labelColor: const Color(0xFF0284C7),
+                        iconHeight: 70,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (context) => const DocumentManagementPage()),
+                        ),
+                      ),
+                      (
+                        code: 'X_MINE',
+                        title: 'X MINE',
+                        imagePath: 'assets/images/home-mining-ops.png',
+                        labelColor: const Color(0xFFD97706),
+                        iconHeight: 70,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (context) => const MiningHubPage()),
+                        ),
+                      ),
+                      (
+                        code: 'ONE_DB_EVOLUTION',
+                        title: 'ONE DB\nEVOLUTION',
+                        imagePath: 'assets/images/home-employee-hub.png',
+                        labelColor: const Color(0xFF6366F1),
+                        iconHeight: 70,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (context) => const EmployeeHubPage()),
+                        ),
+                      ),
+                    ];
 
-                            return GestureDetector(
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                if (_modulePageController.position.haveDimensions &&
-                                    _modulePageController.page != null) {
-                                  final currentVirtual = _modulePageController.page!.round();
-                                  final currentActual = (currentVirtual % 2 + 2) % 2;
-                                  if (currentActual != idx) {
-                                    final target = currentVirtual + (idx == 0 ? (currentActual == 1 ? -1 : 1) : 1);
-                                    _modulePageController.animateToPage(
-                                      target,
-                                      duration: const Duration(milliseconds: 400),
-                                      curve: Curves.easeOutCubic,
+                    final visibleModules = allModules
+                        .where((m) => _allowedMenus.contains(m.code))
+                        .toList();
+                    if (visibleModules.isEmpty) {
+                      visibleModules.addAll(
+                        allModules.where((m) => _defaultAllowedMenus.contains(m.code)),
+                      );
+                    }
+                    final pageCount = (visibleModules.length / 3).ceil().clamp(1, 10);
+
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          height: 142,
+                          child: PageView.builder(
+                            controller: _modulePageController,
+                            physics: pageCount > 1
+                                ? const BouncingScrollPhysics()
+                                : const NeverScrollableScrollPhysics(),
+                            onPageChanged: (virtualPage) {
+                              final actualPage = (virtualPage % pageCount + pageCount) % pageCount;
+                              if (_currentModulePage != actualPage) {
+                                setState(() => _currentModulePage = actualPage);
+                              }
+                            },
+                            itemBuilder: (context, pageIndex) {
+                              final actualPageIndex = (pageIndex % pageCount + pageCount) % pageCount;
+                              final startIdx = actualPageIndex * 3;
+                              final endIdx = (startIdx + 3).clamp(0, visibleModules.length);
+                              final pageItems = visibleModules.sublist(startIdx, endIdx);
+
+                              return AnimatedBuilder(
+                                animation: _modulePageController,
+                                builder: (context, child) {
+                                  double page = _moduleInitialPage.toDouble();
+                                  if (_modulePageController.position.haveDimensions &&
+                                      _modulePageController.page != null) {
+                                    page = _modulePageController.page!;
+                                  }
+                                  final diff = pageIndex - page;
+                                  final absDiff = diff.abs().clamp(0.0, 1.0);
+                                  final opacity = (1.0 - (absDiff * 0.35)).clamp(0.65, 1.0);
+
+                                  Widget buildPs5Card({
+                                    required int colIndex,
+                                    required String title,
+                                    required String imagePath,
+                                    required Color labelColor,
+                                    required double iconHeight,
+                                    required VoidCallback onTap,
+                                  }) {
+                                    final staggerX = colIndex == 0
+                                        ? diff * 36.0
+                                        : colIndex == 1
+                                            ? diff * 14.0
+                                            : -diff * 8.0;
+                                    final tiltY = colIndex == 0
+                                        ? diff * 0.16
+                                        : colIndex == 1
+                                            ? diff * 0.07
+                                            : -diff * 0.02;
+                                    final cardScale = colIndex == 1
+                                        ? (1.0 - (absDiff * 0.06) + (1.0 - absDiff) * 0.03).clamp(0.92, 1.03)
+                                        : (1.0 - (absDiff * 0.08)).clamp(0.90, 1.0);
+                                    final zDepth = -absDiff * 36.0;
+                                    final liftY = colIndex == 1 ? -(1.0 - absDiff) * 3.5 : 0.0;
+
+                                    return Expanded(
+                                      child: Transform(
+                                        alignment: colIndex == 0
+                                            ? Alignment.centerRight
+                                            : colIndex == 2
+                                                ? Alignment.centerLeft
+                                                : Alignment.center,
+                                        transform: Matrix4.identity()
+                                          ..setEntry(3, 2, 0.0012)
+                                          ..translate(staggerX, liftY, zDepth)
+                                          ..rotateY(tiltY)
+                                          ..scale(cardScale),
+                                        child: _HomeModuleCard(
+                                          title: title,
+                                          imagePath: imagePath,
+                                          labelColor: labelColor,
+                                          iconHeight: iconHeight,
+                                          parallaxOffset: diff,
+                                          depthFactor: absDiff,
+                                          onTap: onTap,
+                                        ),
+                                      ),
                                     );
                                   }
-                                }
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    vertical: 4, horizontal: 2),
-                                color: Colors.transparent,
-                                child: Container(
-                                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                                  width: dotWidth,
-                                  height: 4.5,
-                                  decoration: BoxDecoration(
-                                    color: dotColor,
-                                    borderRadius: BorderRadius.circular(99),
-                                    boxShadow: progress > 0.4
-                                        ? [
-                                            BoxShadow(
-                                              color: const Color(0xFF1D4ED8)
-                                                  .withOpacity(0.35 * progress),
-                                              blurRadius: 5,
-                                              offset: const Offset(0, 1.5),
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        );
-                      }),
-                    ),
-                  ],
+
+                                  return Opacity(
+                                    opacity: opacity,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                                      child: Row(
+                                        children: [
+                                          for (int col = 0; col < 3; col++) ...[
+                                            if (col > 0) const SizedBox(width: 12),
+                                            if (col < pageItems.length)
+                                              buildPs5Card(
+                                                colIndex: col,
+                                                title: pageItems[col].title,
+                                                imagePath: pageItems[col].imagePath,
+                                                labelColor: pageItems[col].labelColor,
+                                                iconHeight: pageItems[col].iconHeight,
+                                                onTap: pageItems[col].onTap,
+                                              )
+                                            else
+                                              const Expanded(child: SizedBox.shrink()),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                        if (pageCount > 1) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: List.generate(pageCount, (idx) {
+                              return AnimatedBuilder(
+                                animation: _modulePageController,
+                                builder: (context, _) {
+                                  double page = _moduleInitialPage.toDouble();
+                                  if (_modulePageController.position.haveDimensions &&
+                                      _modulePageController.page != null) {
+                                    page = _modulePageController.page!;
+                                  }
+                                  final normalizedPage = (page % pageCount + pageCount) % pageCount;
+                                  double dist = (normalizedPage - idx).abs();
+                                  if (dist > pageCount / 2.0) dist = pageCount - dist;
+                                  final progress = (1.0 - dist).clamp(0.0, 1.0);
+                                  final dotWidth = 6.0 + (progress * 20.0);
+                                  final dotColor = Color.lerp(
+                                    const Color(0xFFCBD5E1),
+                                    const Color(0xFF1D4ED8),
+                                    progress,
+                                  )!;
+
+                                  return GestureDetector(
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      if (_modulePageController.position.haveDimensions &&
+                                          _modulePageController.page != null) {
+                                        final currentVirtual = _modulePageController.page!.round();
+                                        final currentActual = (currentVirtual % pageCount + pageCount) % pageCount;
+                                        if (currentActual != idx) {
+                                          final target = currentVirtual + (idx - currentActual);
+                                          _modulePageController.animateToPage(
+                                            target,
+                                            duration: const Duration(milliseconds: 400),
+                                            curve: Curves.easeOutCubic,
+                                          );
+                                        }
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                                      color: Colors.transparent,
+                                      child: Container(
+                                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                                        width: dotWidth,
+                                        height: 4.5,
+                                        decoration: BoxDecoration(
+                                          color: dotColor,
+                                          borderRadius: BorderRadius.circular(99),
+                                          boxShadow: progress > 0.4
+                                              ? [
+                                                  BoxShadow(
+                                                    color: const Color(0xFF1D4ED8).withValues(alpha: 0.35 * progress),
+                                                    blurRadius: 5,
+                                                    offset: const Offset(0, 1.5),
+                                                  ),
+                                                ]
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
+                            }),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ),
               // Quick Action Card: Approval Center (khusus user terdaftar di Bima)

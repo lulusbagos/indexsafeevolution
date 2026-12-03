@@ -436,4 +436,16 @@ class PreferenceService {
       await prefs?.setString('cached_home_banners_json', jsonEncode(jsonList));
     } catch (_) {}
   }
+
+  /// Cache daftar menu yang boleh diakses oleh NIK tertentu
+  static List<String>? getCachedMenuAccess(String nik) {
+    if (nik.isEmpty) return null;
+    final raw = prefs?.getStringList('menu_access_$nik');
+    return raw;
+  }
+
+  static Future<void> setCachedMenuAccess(String nik, List<String> menus) async {
+    if (nik.isEmpty) return;
+    await prefs?.setStringList('menu_access_$nik', menus);
+  }
 }
