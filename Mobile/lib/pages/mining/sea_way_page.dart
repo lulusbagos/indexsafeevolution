@@ -28,6 +28,7 @@ class _SeaWayPageState extends State<SeaWayPage> {
 
   String _statusFilter = 'Semua'; // Semua | Aktif | Non-Aktif
   SeaWayVessel? _selectedVessel;
+  bool _showHistory = true;
   bool _isLoadingTrack = false;
   SeaWayTrackResponse? _trackData;
 
@@ -91,7 +92,7 @@ class _SeaWayPageState extends State<SeaWayPage> {
         }
       });
       _pushVesselsToMap();
-      if (_selectedVessel != null && !silent) {
+      if (_selectedVessel != null && !silent && _showHistory) {
         _loadTrackForVessel(_selectedVessel!.unitId, forceRefresh: forceRefresh);
       }
     } catch (e) {
@@ -116,7 +117,37 @@ class _SeaWayPageState extends State<SeaWayPage> {
       }
       return;
     }
-    await _loadTrackForVessel(vessel.unitId);
+    if (_showHistory) {
+      await _loadTrackForVessel(vessel.unitId);
+    } else if (_mapReady) {
+      _mapCtrl.runJavaScript('focusVesselOnly(${vessel.unitId});');
+    }
+  }
+
+  Future<void> _toggleHistory(bool val) async {
+    setState(() => _showHistory = val);
+    if (!_mapReady) return;
+    if (!val) {
+      _mapCtrl.runJavaScript('clearTrackOnly();');
+      return;
+    }
+    if (_selectedVessel != null) {
+      if (_trackData != null && _trackData!.unitId == _selectedVessel!.unitId) {
+        final ptsJson = jsonEncode(
+          _trackData!.points
+              .map((p) => {
+                    'lat': p.latitude,
+                    'lon': p.longitude,
+                    'spd': p.speedKnots,
+                    'time': _formatDateTime(p.recordedAt),
+                  })
+              .toList(),
+        );
+        _mapCtrl.runJavaScript('showVesselTrack(${_selectedVessel!.unitId}, $ptsJson);');
+      } else {
+        await _loadTrackForVessel(_selectedVessel!.unitId);
+      }
+    }
   }
 
   Future<void> _loadTrackForVessel(int unitId, {bool forceRefresh = false}) async {
@@ -347,28 +378,69 @@ class _SeaWayPageState extends State<SeaWayPage> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.72),
+                      color: const Color(0xFF0F172A).withValues(alpha: 0.82),
                       borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _LegendDot(color: Color(0xFF10B981), label: 'Berlayar'),
                         SizedBox(width: 8),
-                        _LegendDot(color: Color(0xFF0284C7), label: 'Labuh'),
+                        _LegendDot(color: Color(0xFF38BDF8), label: 'Labuh'),
                         SizedBox(width: 8),
                         _LegendDot(color: Color(0xFFEF4444), label: 'Non-Aktif'),
                       ],
                     ),
                   ),
                 ),
+                // History Checkbox Toggle Overlay
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: InkWell(
+                    onTap: () => _toggleHistory(!_showHistory),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F172A).withValues(alpha: 0.84),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _showHistory
+                              ? const Color(0xFFFACC15).withValues(alpha: 0.75)
+                              : Colors.white.withValues(alpha: 0.16),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _showHistory ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                            size: 16,
+                            color: _showHistory ? const Color(0xFFFACC15) : Colors.white70,
+                          ),
+                          const SizedBox(width: 5),
+                          const Text(
+                            'Histori 24J',
+                            style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
                 if (_isLoadingTrack)
                   Positioned(
-                    top: 10,
-                    right: 10,
+                    bottom: 12,
+                    left: 10,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 6)],
+                      ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -450,10 +522,7 @@ class _SeaWayPageState extends State<SeaWayPage> {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-                  child: Transform.rotate(
-                    angle: (v.headingDeg * 3.14159265) / 180.0,
-                    child: Icon(Icons.navigation_rounded, color: c, size: 20),
-                  ),
+                  child: Icon(Icons.directions_boat_filled_rounded, color: c, size: 20),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -494,10 +563,7 @@ class _SeaWayPageState extends State<SeaWayPage> {
               Container(
                 padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-                child: Transform.rotate(
-                  angle: (v.headingDeg * 3.14159265) / 180.0,
-                  child: Icon(Icons.navigation_rounded, color: c, size: 22),
-                ),
+                child: Icon(Icons.directions_boat_filled_rounded, color: c, size: 22),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -598,15 +664,24 @@ class _SeaWayPageState extends State<SeaWayPage> {
 <body>
   <div id="map"></div>
   <script>
-    var map = L.map('map', { zoomControl: true }).setView([0.79, 117.89], 10);
-    // Satellite Imagery (Esri World Imagery)
+    var map = L.map('map', {
+      zoomControl: false,
+      attributionControl: false,
+      minZoom: 4,
+      maxZoom: 15
+    }).setView([0.79, 117.89], 10);
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    // Satellite Imagery (Esri World Imagery) with maxNativeZoom 13 so ocean zoom never shows "Map data not yet available"
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 18,
-      attribution: 'Esri Satellite'
+      maxNativeZoom: 13,
+      maxZoom: 15
     }).addTo(map);
     // Optional OpenSeaMap Seamarks overlay
     L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {
-      maxZoom: 18
+      maxNativeZoom: 15,
+      maxZoom: 15
     }).addTo(map);
 
     var vesselLayer = L.layerGroup().addTo(map);
@@ -615,17 +690,20 @@ class _SeaWayPageState extends State<SeaWayPage> {
 
     function makeShipIcon(hdg, active, spd, selected) {
       var color = !active ? '#ef4444' : (spd >= 0.4 ? '#10b981' : '#38bdf8');
-      var ring = selected ? '<circle cx="16" cy="16" r="14" fill="none" stroke="#facc15" stroke-width="2.5"/>' : '';
-      var svg = '<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">' +
+      var deckColor = !active ? '#991b1b' : (spd >= 0.4 ? '#047857' : '#0369a1');
+      var ring = selected ? '<circle cx="18" cy="18" r="16" fill="rgba(250,204,21,0.16)" stroke="#facc15" stroke-width="2.2"/>' : '';
+      var svg = '<svg width="36" height="36" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">' +
         ring +
-        '<g transform="rotate(' + hdg + ' 16 16)">' +
-        '<polygon points="16,4 23,25 16,21 9,25" fill="' + color + '" stroke="#ffffff" stroke-width="1.6"/>' +
+        '<g transform="rotate(' + hdg + ' 18 18)">' +
+        '<path d="M18 4 C22.5 9 23.5 16 23 27 L18 31 L13 27 C12.5 16 13.5 9 18 4 Z" fill="' + color + '" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>' +
+        '<path d="M18 8 L20.5 14 L20.5 24 L15.5 24 L15.5 14 Z" fill="' + deckColor + '" opacity="0.85"/>' +
+        '<rect x="15" y="19" width="6" height="4.5" rx="1" fill="#ffffff" opacity="0.92"/>' +
         '</g></svg>';
       return L.divIcon({
         html: svg,
         className: '',
-        iconSize: [32, 32],
-        iconAnchor: [16, 16]
+        iconSize: [36, 36],
+        iconAnchor: [18, 18]
       });
     }
 
@@ -639,13 +717,13 @@ class _SeaWayPageState extends State<SeaWayPage> {
         var marker = L.marker([v.lat, v.lon], {
           icon: makeShipIcon(v.hdg || 0, v.active, v.spd || 0, v.id === selectedId)
         }).addTo(vesselLayer);
-        marker.bindTooltip(v.name + ' (' + v.spd + ' kn)', { direction: 'top', offset: [0, -10], className: 'ship-label' });
+        marker.bindTooltip(v.name + ' (' + v.spd + ' kn)', { direction: 'top', offset: [0, -12], className: 'ship-label' });
         marker.on('click', function() {
           SeaWayBridge.postMessage(String(v.id));
         });
       });
       if (selectedId === -1 && bounds.length > 0) {
-        map.fitBounds(bounds, { padding: [30, 30], maxZoom: 12 });
+        map.fitBounds(bounds, { padding: [32, 32], maxZoom: 12 });
       }
     }
 
@@ -653,14 +731,25 @@ class _SeaWayPageState extends State<SeaWayPage> {
       trackLayer.clearLayers();
       var latlngs = pts.map(function(p) { return [p.lat, p.lon]; });
       if (latlngs.length > 1) {
-        L.polyline(latlngs, { color: '#facc15', weight: 3.5, opacity: 0.9 }).addTo(trackLayer);
+        L.polyline(latlngs, { color: '#facc15', weight: 3.5, opacity: 0.92 }).addTo(trackLayer);
         L.circleMarker(latlngs[0], { radius: 5, color: '#ffffff', fillColor: '#f59e0b', fillOpacity: 1 }).bindTooltip('Awal 24 Jam').addTo(trackLayer);
-        map.fitBounds(latlngs, { padding: [35, 35], maxZoom: 14 });
+        map.fitBounds(latlngs, { padding: [36, 36], maxZoom: 12 });
       } else {
         var found = lastVessels.find(function(v) { return v.id === unitId; });
-        if (found) map.setView([found.lat, found.lon], 13);
+        if (found) map.setView([found.lat, found.lon], 11);
       }
       renderVessels(lastVessels, unitId);
+    }
+
+    function focusVesselOnly(unitId) {
+      trackLayer.clearLayers();
+      var found = lastVessels.find(function(v) { return v.id === unitId; });
+      if (found) map.setView([found.lat, found.lon], 11);
+      renderVessels(lastVessels, unitId);
+    }
+
+    function clearTrackOnly() {
+      trackLayer.clearLayers();
     }
 
     function clearTrackAndFitAll() {
