@@ -380,6 +380,7 @@ class _DocumentManagementPageState extends State<DocumentManagementPage> {
       elevation: 0,
       scrolledUnderElevation: 1,
       centerTitle: false,
+      titleSpacing: 0,
       leading: IconButton(
         icon: Container(
           width: 36,
@@ -417,13 +418,20 @@ class _DocumentManagementPageState extends State<DocumentManagementPage> {
                 ),
               ),
               const SizedBox(width: 8),
-              const Text(
-                'Dokumen Manajemen',
-                style: TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.3,
+              const Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Dokumen Manajemen',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                      letterSpacing: -0.3,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -440,12 +448,16 @@ class _DocumentManagementPageState extends State<DocumentManagementPage> {
                 ),
               ),
               const SizedBox(width: 5),
-              Text(
-                'Repositori Resmi PT Indexim Coalindo',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey.shade600,
+              Expanded(
+                child: Text(
+                  'Repositori Resmi PT Indexim Coalindo',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
+                  ),
                 ),
               ),
             ],

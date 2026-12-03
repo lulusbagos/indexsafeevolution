@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../services/preference.dart';
 import 'imora_early_warning_page.dart';
+import 'kualitas_air_page.dart';
+import 'nursery_page.dart';
+import 'settling_pond_page.dart';
 
 class MiningHubPage extends StatefulWidget {
   const MiningHubPage({super.key});
@@ -1225,7 +1228,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           icon: Icons.waves_rounded,
           gradientStart: const Color(0xFF0D9488),
           gradientEnd: const Color(0xFF14B8A6),
-          badge: 'SOON',
+          badge: 'LIVE',
           description:
               'Pengelolaan kompartemen kolam pengendap sedimen tambang, waktu retensi air limpasan, dan jadwal pengerukan lumpur desilting.',
           iotFeatures: ['Sediment Depth Sonar', 'Pond Inflow-Outflow Ratio', 'Desilting Fleet Tracking'],
@@ -1247,7 +1250,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           icon: Icons.biotech_rounded,
           gradientStart: const Color(0xFF059669),
           gradientEnd: const Color(0xFF10B981),
-          badge: 'SOON',
+          badge: 'LIVE',
           description:
               'Sensor online parameter baku mutu lingkungan hidup di titik penaatan outflow: pH air (6–9), TSS (< 300 mg/L), Fe, dan Mn integrasi KLHK.',
           iotFeatures: ['Digital pH Probe Live', 'Turbidity / TSS Optical Sensor', 'Telemetri KLHK Resmi'],
@@ -1269,7 +1272,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
           icon: Icons.eco_rounded,
           gradientStart: const Color(0xFF059669),
           gradientEnd: const Color(0xFF34D399),
-          badge: 'SOON',
+          badge: 'LIVE',
           description:
               'Monitoring progres penatagunaan lahan bekas tambang, penyebaran tanah pucuk (topsoil), dan persemaian bibit nursery.',
           iotFeatures: ['Drone Multispectral NDVI', 'Topsoil Layer Profiler', 'Seedling Survival Counter'],
@@ -1478,10 +1481,22 @@ class _MiningHubPageState extends State<MiningHubPage> {
     final isLive = item.badge == 'LIVE';
     return InkWell(
       onTap: () {
-        if (item.title.toLowerCase().contains('imora')) {
+        final titleLower = item.title.toLowerCase();
+        Widget? targetPage;
+        if (titleLower.contains('imora')) {
+          targetPage = const ImoraEarlyWarningPage();
+        } else if (titleLower.contains('settling pond')) {
+          targetPage = const SettlingPondPage();
+        } else if (titleLower.contains('kualitas air')) {
+          targetPage = const KualitasAirPage();
+        } else if (titleLower.contains('nursery')) {
+          targetPage = const NurseryPage();
+        }
+
+        if (targetPage != null) {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => const ImoraEarlyWarningPage()),
+            MaterialPageRoute(builder: (context) => targetPage!),
           );
         } else {
           _showComingSoonModal(item);
