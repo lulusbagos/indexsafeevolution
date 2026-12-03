@@ -1,0 +1,693 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import '../../services/seaway_service.dart';
+
+class SeaWayPage extends StatefulWidget {
+  const SeaWayPage({super.key});
+
+  @override
+  State<SeaWayPage> createState() => _SeaWayPageState();
+}
+
+class _SeaWayPageState extends State<SeaWayPage> {
+  static const Color _navy = Color(0xFF0F172A);
+  static const Color _sky = Color(0xFF0284C7);
+  static const Color _emerald = Color(0xFF059669);
+
+  final SeaWayService _service = SeaWayService();
+  late final WebViewController _mapCtrl;
+  bool _mapReady = false;
+  Timer? _autoRefreshTimer;
+
+  bool _isLoading = true;
+  String? _errorMsg;
+  SeaWayVesselsResponse? _vesselsData;
+
+  String _statusFilter = 'Semua'; // Semua | Aktif | Non-Aktif
+  SeaWayVessel? _selectedVessel;
+  bool _isLoadingTrack = false;
+  SeaWayTrackResponse? _trackData;
+
+  @override
+  void initState() {
+    super.initState();
+    _mapCtrl = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0xFF0B192C))
+      ..addJavaScriptChannel(
+        'SeaWayBridge',
+        onMessageReceived: (msg) {
+          final id = int.tryParse(msg.message);
+          if (id != null && _vesselsData != null) {
+            final match = _vesselsData!.vessels.where((v) => v.unitId == id);
+            if (match.isNotEmpty) {
+              _selectVessel(match.first);
+            }
+          }
+        },
+      )
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) {
+            _mapReady = true;
+            _pushVesselsToMap();
+          },
+        ),
+      )
+      ..loadHtmlString(_buildLeafletHtml());
+
+    _loadVessels();
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      if (mounted) _loadVessels(silent: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoRefreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadVessels({bool silent = false, bool forceRefresh = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _errorMsg = null;
+      });
+    }
+    try {
+      final res = await _service.getVessels(refresh: forceRefresh);
+      if (!mounted) return;
+      setState(() {
+        _vesselsData = res;
+        _isLoading = false;
+        _errorMsg = null;
+        if (_selectedVessel != null) {
+          final updated = res.vessels.where((v) => v.unitId == _selectedVessel!.unitId);
+          if (updated.isNotEmpty) _selectedVessel = updated.first;
+        }
+      });
+      _pushVesselsToMap();
+      if (_selectedVessel != null && !silent) {
+        _loadTrackForVessel(_selectedVessel!.unitId, forceRefresh: forceRefresh);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        if (!silent || _vesselsData == null) {
+          _errorMsg = e.toString().replaceFirst('Exception: ', '');
+        }
+      });
+    }
+  }
+
+  Future<void> _selectVessel(SeaWayVessel? vessel) async {
+    setState(() {
+      _selectedVessel = vessel;
+      _trackData = null;
+    });
+    if (vessel == null) {
+      if (_mapReady) {
+        _mapCtrl.runJavaScript('clearTrackAndFitAll();');
+      }
+      return;
+    }
+    await _loadTrackForVessel(vessel.unitId);
+  }
+
+  Future<void> _loadTrackForVessel(int unitId, {bool forceRefresh = false}) async {
+    setState(() => _isLoadingTrack = true);
+    try {
+      final tr = await _service.getTrack(unitId, hours: 24, refresh: forceRefresh);
+      if (!mounted) return;
+      setState(() {
+        _trackData = tr;
+        _isLoadingTrack = false;
+      });
+      if (_mapReady) {
+        final ptsJson = jsonEncode(
+          tr.points
+              .map((p) => {
+                    'lat': p.latitude,
+                    'lon': p.longitude,
+                    'spd': p.speedKnots,
+                    'time': _formatDateTime(p.recordedAt),
+                  })
+              .toList(),
+        );
+        _mapCtrl.runJavaScript('showVesselTrack($unitId, $ptsJson);');
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingTrack = false);
+    }
+  }
+
+  List<SeaWayVessel> get _filteredVessels {
+    final all = _vesselsData?.vessels ?? [];
+    if (_statusFilter == 'Aktif') return all.where((v) => v.isActive).toList();
+    if (_statusFilter == 'Non-Aktif') return all.where((v) => !v.isActive).toList();
+    return all;
+  }
+
+  void _pushVesselsToMap() {
+    if (!_mapReady || _vesselsData == null) return;
+    final list = _filteredVessels
+        .where((v) => v.latitude != null && v.longitude != null)
+        .map((v) => {
+              'id': v.unitId,
+              'name': v.unitName,
+              'lat': v.latitude,
+              'lon': v.longitude,
+              'spd': v.speedKnots,
+              'hdg': v.headingDeg,
+              'active': v.isActive,
+              'status': v.navStatus,
+              'time': _formatDateTime(v.recordedAt),
+            })
+        .toList();
+    final encoded = jsonEncode(list);
+    final selectedId = _selectedVessel?.unitId ?? -1;
+    _mapCtrl.runJavaScript('renderVessels($encoded, $selectedId);');
+  }
+
+  String _formatDateTime(String? iso) {
+    if (iso == null || iso.isEmpty) return '-';
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return iso;
+    return DateFormat('dd MMM yyyy HH:mm').format(dt.toLocal());
+  }
+
+  String _compassDir(int deg) {
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    final idx = (((deg % 360) + 360) % 360 / 45.0).round() % 8;
+    return dirs[idx];
+  }
+
+  Color _vesselColor(SeaWayVessel v) {
+    if (!v.isActive) return const Color(0xFFEF4444);
+    if (v.speedKnots >= 0.4) return _emerald;
+    return _sky;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vessels = _filteredVessels;
+    final sum = _vesselsData;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 1,
+        centerTitle: false,
+        titleSpacing: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: _navy),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Row(
+          children: [
+            Image.asset('assets/images/seaway-logo.png', height: 28, fit: BoxFit.contain),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'SEA WAY',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: _navy),
+                  ),
+                  Text(
+                    sum != null
+                        ? '${sum.activeCount} Aktif • ${sum.inactiveCount} Non-Aktif'
+                        : 'Live AIS & Navigasi Kapal',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _sky),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          if (_selectedVessel != null)
+            TextButton(
+              onPressed: () => _selectVessel(null),
+              child: const Text('Semua Kapal', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: _sky)),
+            ),
+          IconButton(
+            tooltip: 'Segarkan',
+            icon: const Icon(Icons.refresh_rounded, color: _navy),
+            onPressed: () => _loadVessels(forceRefresh: true),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Filter & Vessel Selector Bar
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    _statusChip('Semua (${sum?.total ?? 0})', 'Semua', _navy),
+                    const SizedBox(width: 6),
+                    _statusChip('Aktif (${sum?.activeCount ?? 0})', 'Aktif', _emerald),
+                    const SizedBox(width: 6),
+                    _statusChip('Non-Aktif (${sum?.inactiveCount ?? 0})', 'Non-Aktif', const Color(0xFFEF4444)),
+                  ],
+                ),
+                if (vessels.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 34,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: vessels.length + 1,
+                      itemBuilder: (context, idx) {
+                        if (idx == 0) {
+                          final sel = _selectedVessel == null;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: const Text('Semua Kapal'),
+                              selected: sel,
+                              selectedColor: _navy,
+                              backgroundColor: const Color(0xFFF1F5F9),
+                              labelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: sel ? Colors.white : _navy),
+                              onSelected: (_) => _selectVessel(null),
+                            ),
+                          );
+                        }
+                        final v = vessels[idx - 1];
+                        final sel = _selectedVessel?.unitId == v.unitId;
+                        final c = _vesselColor(v);
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            avatar: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(color: sel ? Colors.white : c, shape: BoxShape.circle),
+                            ),
+                            label: Text(v.unitName),
+                            selected: sel,
+                            selectedColor: c,
+                            backgroundColor: const Color(0xFFF1F5F9),
+                            labelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: sel ? Colors.white : _navy),
+                            onSelected: (_) => _selectVessel(v),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          // Satellite Leaflet Map
+          Expanded(
+            flex: _selectedVessel != null ? 5 : 6,
+            child: Stack(
+              children: [
+                WebViewWidget(controller: _mapCtrl),
+                if (_isLoading && _vesselsData == null)
+                  const Center(child: CircularProgressIndicator(color: _sky)),
+                if (_errorMsg != null && _vesselsData == null)
+                  Center(
+                    child: Container(
+                      margin: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_errorMsg!, textAlign: TextAlign.center),
+                          const SizedBox(height: 10),
+                          ElevatedButton(onPressed: () => _loadVessels(forceRefresh: true), child: const Text('Coba Lagi')),
+                        ],
+                      ),
+                    ),
+                  ),
+                // Map Legend Overlay
+                Positioned(
+                  top: 10,
+                  left: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _LegendDot(color: Color(0xFF10B981), label: 'Berlayar'),
+                        SizedBox(width: 8),
+                        _LegendDot(color: Color(0xFF0284C7), label: 'Labuh'),
+                        SizedBox(width: 8),
+                        _LegendDot(color: Color(0xFFEF4444), label: 'Non-Aktif'),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_isLoadingTrack)
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: _sky)),
+                          SizedBox(width: 6),
+                          Text('Memuat track 24 jam...', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          // Bottom Panel: Selected Vessel Navigation Detail OR Fleet List
+          Expanded(
+            flex: _selectedVessel != null ? 5 : 4,
+            child: _selectedVessel != null
+                ? _buildSelectedVesselDetail(_selectedVessel!)
+                : _buildFleetList(vessels),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusChip(String label, String key, Color color) {
+    final sel = _statusFilter == key;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          setState(() => _statusFilter = key);
+          _pushVesselsToMap();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: sel ? color : const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: sel ? color : const Color(0xFFE2E8F0)),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: sel ? Colors.white : const Color(0xFF334155)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFleetList(List<SeaWayVessel> vessels) {
+    if (vessels.isEmpty) {
+      return const Center(child: Text('Tidak ada kapal pada filter ini.', style: TextStyle(color: Color(0xFF64748B))));
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.all(12),
+      itemCount: vessels.length,
+      itemBuilder: (context, idx) {
+        final v = vessels[idx];
+        final c = _vesselColor(v);
+        return InkWell(
+          onTap: () => _selectVessel(v),
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+                  child: Transform.rotate(
+                    angle: (v.headingDeg * 3.14159265) / 180.0,
+                    child: Icon(Icons.navigation_rounded, color: c, size: 20),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(v.unitName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _navy)),
+                      Text(
+                        '${v.speedKnots.toStringAsFixed(1)} kn • ${v.headingDeg}° ${_compassDir(v.headingDeg)} • ${_formatDateTime(v.recordedAt)}',
+                        style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                  child: Text(v.navStatus, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: c)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSelectedVesselDetail(SeaWayVessel v) {
+    final c = _vesselColor(v);
+    final kmh = v.speedKnots * 1.852;
+    return Container(
+      color: Colors.white,
+      child: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                child: Transform.rotate(
+                  angle: (v.headingDeg * 3.14159265) / 180.0,
+                  child: Icon(Icons.navigation_rounded, color: c, size: 22),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(v.unitName, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: _navy)),
+                    Text('${v.unitType} • ID: ${v.deviceIdno}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                child: Text(v.navStatus, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: c)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _navBox('Kecepatan (SOG)', '${v.speedKnots.toStringAsFixed(1)} kn', '${kmh.toStringAsFixed(1)} km/h', _emerald),
+              const SizedBox(width: 8),
+              _navBox('Heading (COG)', '${v.headingDeg}°', 'Arah ${_compassDir(v.headingDeg)}', _sky),
+              const SizedBox(width: 8),
+              _navBox('Sinyal Terakhir', v.isActive ? 'AKTIF' : 'OFFLINE', _formatDateTime(v.recordedAt), c),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Posisi: ${v.latitude?.toStringAsFixed(6) ?? '-'}, ${v.longitude?.toStringAsFixed(6) ?? '-'}',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _navy),
+                ),
+                if (_trackData != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Histori 24 Jam: ${_trackData!.distanceNm.toStringAsFixed(2)} NM', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _sky)),
+                      Text('Max ${_trackData!.maxSpeed} kn • Avg ${_trackData!.avgSpeed} kn', style: const TextStyle(fontSize: 10.5, color: Color(0xFF475569))),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _navBox(String title, String main, String sub, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+            const SizedBox(height: 3),
+            Text(main, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: color)),
+            const SizedBox(height: 2),
+            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9.5, color: Color(0xFF475569))),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _buildLeafletHtml() {
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0b192c; }
+    .ship-label { background: rgba(15,23,42,0.85); color: #fff; border: 1px solid rgba(255,255,255,0.25); font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    var map = L.map('map', { zoomControl: true }).setView([0.79, 117.89], 10);
+    // Satellite Imagery (Esri World Imagery)
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 18,
+      attribution: 'Esri Satellite'
+    }).addTo(map);
+    // Optional OpenSeaMap Seamarks overlay
+    L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {
+      maxZoom: 18
+    }).addTo(map);
+
+    var vesselLayer = L.layerGroup().addTo(map);
+    var trackLayer = L.layerGroup().addTo(map);
+    var lastVessels = [];
+
+    function makeShipIcon(hdg, active, spd, selected) {
+      var color = !active ? '#ef4444' : (spd >= 0.4 ? '#10b981' : '#38bdf8');
+      var ring = selected ? '<circle cx="16" cy="16" r="14" fill="none" stroke="#facc15" stroke-width="2.5"/>' : '';
+      var svg = '<svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">' +
+        ring +
+        '<g transform="rotate(' + hdg + ' 16 16)">' +
+        '<polygon points="16,4 23,25 16,21 9,25" fill="' + color + '" stroke="#ffffff" stroke-width="1.6"/>' +
+        '</g></svg>';
+      return L.divIcon({
+        html: svg,
+        className: '',
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+    }
+
+    function renderVessels(list, selectedId) {
+      lastVessels = list;
+      vesselLayer.clearLayers();
+      var bounds = [];
+      list.forEach(function(v) {
+        if (v.lat == null || v.lon == null) return;
+        bounds.push([v.lat, v.lon]);
+        var marker = L.marker([v.lat, v.lon], {
+          icon: makeShipIcon(v.hdg || 0, v.active, v.spd || 0, v.id === selectedId)
+        }).addTo(vesselLayer);
+        marker.bindTooltip(v.name + ' (' + v.spd + ' kn)', { direction: 'top', offset: [0, -10], className: 'ship-label' });
+        marker.on('click', function() {
+          SeaWayBridge.postMessage(String(v.id));
+        });
+      });
+      if (selectedId === -1 && bounds.length > 0) {
+        map.fitBounds(bounds, { padding: [30, 30], maxZoom: 12 });
+      }
+    }
+
+    function showVesselTrack(unitId, pts) {
+      trackLayer.clearLayers();
+      var latlngs = pts.map(function(p) { return [p.lat, p.lon]; });
+      if (latlngs.length > 1) {
+        L.polyline(latlngs, { color: '#facc15', weight: 3.5, opacity: 0.9 }).addTo(trackLayer);
+        L.circleMarker(latlngs[0], { radius: 5, color: '#ffffff', fillColor: '#f59e0b', fillOpacity: 1 }).bindTooltip('Awal 24 Jam').addTo(trackLayer);
+        map.fitBounds(latlngs, { padding: [35, 35], maxZoom: 14 });
+      } else {
+        var found = lastVessels.find(function(v) { return v.id === unitId; });
+        if (found) map.setView([found.lat, found.lon], 13);
+      }
+      renderVessels(lastVessels, unitId);
+    }
+
+    function clearTrackAndFitAll() {
+      trackLayer.clearLayers();
+      renderVessels(lastVessels, -1);
+    }
+  </script>
+</body>
+</html>
+''';
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  final Color color;
+  final String label;
+  const _LegendDot({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 4),
+        Text(label, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+      ],
+    );
+  }
+}

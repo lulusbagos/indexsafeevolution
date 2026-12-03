@@ -6,6 +6,7 @@ import 'imora_early_warning_page.dart';
 import 'jembatan_timbang_page.dart';
 import 'kualitas_air_page.dart';
 import 'nursery_page.dart';
+import 'sea_way_page.dart';
 import 'settling_pond_page.dart';
 
 class MiningHubPage extends StatefulWidget {
@@ -1222,15 +1223,16 @@ class _MiningHubPageState extends State<MiningHubPage> {
         ),
         MiningMenuItem(
           code: 'XMINE_AIS_RADAR',
-          title: 'AIS Radar Tongkang',
+          title: 'SEA WAY',
           categoryLabel: 'PIT TO PORT • 4. BARGE',
           icon: Icons.sailing_rounded,
-          gradientStart: const Color(0xFF0284C7),
-          gradientEnd: const Color(0xFF0EA5E9),
-          badge: 'SOON',
+          imageAsset: 'assets/images/seaway-logo.png',
+          gradientStart: const Color(0xFFFFFFFF),
+          gradientEnd: const Color(0xFFE0F2FE),
+          badge: 'LIVE',
           description:
-              'Pelacakan satelit AIS posisi tongkang 300 feet, estimasi waktu sandar (ETA), antrean tambat dermaga, dan alokasi tugboat.',
-          iotFeatures: ['Live Marine AIS Satellite', 'Berthing Queue Optimizer', 'Barge Cargo Manifest API'],
+              'Pelacakan satelit posisi kapal & tongkang live, kecepatan navigasi (knots), arah haluan (heading), status aktif/non-aktif, dan histori pergerakan 24 jam terakhir.',
+          iotFeatures: ['Satellite AIS Live Map', '24H Vessel Track History', 'Speed & Heading Telemetry'],
         ),
         MiningMenuItem(
           code: 'XMINE_DRAUGHT_SURVEY',
@@ -1568,6 +1570,8 @@ class _MiningHubPageState extends State<MiningHubPage> {
           targetPage = const NurseryPage();
         } else if (titleLower.contains('jembatan timbang')) {
           targetPage = const JembatanTimbangPage();
+        } else if (titleLower.contains('sea way')) {
+          targetPage = const SeaWayPage();
         }
 
         if (targetPage != null) {
