@@ -237,7 +237,83 @@ List<dynamic> _asList(dynamic v) => v is List ? v : const [];
 int _toInt(dynamic v, [int fb = 0]) => v is int ? v : int.tryParse(v?.toString() ?? '') ?? fb;
 double _toDouble(dynamic v, [double fb = 0.0]) => v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? fb;
 
+class NurseryCompanyOption {
+  final int id;
+  final String kode;
+  final String nama;
+
+  NurseryCompanyOption({required this.id, required this.kode, required this.nama});
+
+  factory NurseryCompanyOption.fromJson(Map<String, dynamic> j) => NurseryCompanyOption(
+        id: _toInt(j['id'] ?? j['Id']),
+        kode: j['kode']?.toString() ?? j['Kode']?.toString() ?? '',
+        nama: j['nama']?.toString() ?? j['Nama']?.toString() ?? j['namaPerusahaan']?.toString() ?? '',
+      );
+}
+
+class NurseryEmployeeOption {
+  final String nik;
+  final String nama;
+  final String jabatan;
+  final String departemen;
+  final String perusahaan;
+
+  NurseryEmployeeOption({
+    required this.nik,
+    required this.nama,
+    required this.jabatan,
+    required this.departemen,
+    required this.perusahaan,
+  });
+
+  factory NurseryEmployeeOption.fromJson(Map<String, dynamic> j) => NurseryEmployeeOption(
+        nik: j['nik']?.toString() ?? '',
+        nama: j['nama']?.toString() ?? '',
+        jabatan: j['jabatan']?.toString() ?? '',
+        departemen: j['departemen']?.toString() ?? '',
+        perusahaan: j['perusahaan']?.toString() ?? '',
+      );
+}
+
 class NurseryService {
+  static Future<List<NurseryCompanyOption>> fetchCompanies() async {
+    try {
+      final raw = await ApiService().getCompanies();
+      final list = raw
+          .map((e) => NurseryCompanyOption.fromJson(e))
+          .where((c) => c.nama.isNotEmpty)
+          .toList();
+      if (list.isNotEmpty) return list;
+    } catch (_) {}
+    return [
+      NurseryCompanyOption(id: 1, kode: 'IC', nama: 'PT. INDEXIM COALINDO'),
+      NurseryCompanyOption(id: 2, kode: 'ATAM', nama: 'PT. ATAM'),
+      NurseryCompanyOption(id: 3, kode: 'KPP', nama: 'PT. KPP'),
+      NurseryCompanyOption(id: 4, kode: 'UDU', nama: 'PT. UDU'),
+    ];
+  }
+
+  static Future<List<NurseryEmployeeOption>> searchEmployees(String query) async {
+    try {
+      final resp = await ApiService().dio.get(
+        '/master/employees',
+        queryParameters: {
+          'query': query.trim(),
+          'lintasPerusahaan': true,
+          'limit': 40,
+        },
+      );
+      final raw = resp.data is Map ? resp.data['data'] : resp.data;
+      if (raw is List) {
+        return raw
+            .whereType<Map>()
+            .map((e) => NurseryEmployeeOption.fromJson(Map<String, dynamic>.from(e)))
+            .where((e) => e.nama.isNotEmpty)
+            .toList();
+      }
+    } catch (_) {}
+    return [];
+  }
   static Future<NurseryMasterBundle> fetchMasters() async {
     try {
       final resp = await ApiService().dio.get('/nursery/masters');
