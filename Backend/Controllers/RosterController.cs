@@ -77,11 +77,17 @@ namespace Indexsafe.Api.Controllers
                 || (!string.IsNullOrEmpty(userDb?.Perusahaan) && userDb.Perusahaan.Contains("INDEXIM", StringComparison.OrdinalIgnoreCase));
 
             IndeximRosterMonthSummary? oneSum = null;
+            List<IndeximRosterPeriod> onePeriods = new();
             if (isIndexim)
             {
                 oneSum = await _indeximRosterService.GetEmployeeIndeximRosterAsync(userNik, today.Year, today.Month);
+                onePeriods = await _indeximRosterService.GetEmployeeRosterPeriodsAsync(userNik, today);
             }
-            bool hasOneData = oneSum != null && oneSum.HasOneRoster;
+            bool hasOneData = (oneSum != null && oneSum.HasOneRoster) || onePeriods.Count > 0;
+
+            IndeximRosterPeriod? activeOnePeriod = onePeriods.FirstOrDefault(p =>
+                today >= p.AwalDinas.Date && today <= (p.AkhirCuti?.Date ?? p.AkhirDinas.Date));
+            IndeximRosterPeriod? latestOnePeriod = activeOnePeriod ?? onePeriods.FirstOrDefault();
 
             // Roster dinyatakan sudah disetting jika:
             // 1. Karyawan PT Indexim Coalindo (roster dikelola di ONE DB)
@@ -122,7 +128,17 @@ namespace Indexsafe.Api.Controllers
                     currentMonthReinduksi.IsExempt,
                     CreatedAt = currentMonthReinduksi.CreatedAt.ToString("yyyy-MM-dd HH:mm")
                 } : null,
-                activeRoster = activeRoster != null ? new
+                activeRoster = (isIndexim && activeOnePeriod != null) ? (object)new
+                {
+                    Id = 0,
+                    AwalDinas = activeOnePeriod.AwalDinas.ToString("yyyy-MM-dd"),
+                    AkhirDinas = activeOnePeriod.AkhirDinas.ToString("yyyy-MM-dd"),
+                    AwalCuti = activeOnePeriod.AwalCuti?.ToString("yyyy-MM-dd") ?? "",
+                    AkhirCuti = activeOnePeriod.AkhirCuti?.ToString("yyyy-MM-dd") ?? "",
+                    Status = "ONE_DB",
+                    NikPengawas = latestReinduksi?.NikPengawas,
+                    NamaPengawas = latestReinduksi?.NamaPengawas
+                } : (activeRoster != null ? new
                 {
                     activeRoster.Id,
                     AwalDinas = activeRoster.AwalDinas.ToString("yyyy-MM-dd"),
@@ -132,7 +148,7 @@ namespace Indexsafe.Api.Controllers
                     Status = activeRoster.Status ?? "APPROVED",
                     activeRoster.NikPengawas,
                     activeRoster.NamaPengawas
-                } : null,
+                } : null),
                 reinduksi = latestReinduksi != null ? new
                 {
                     latestReinduksi.Id,
@@ -260,11 +276,17 @@ namespace Indexsafe.Api.Controllers
                 || (!string.IsNullOrEmpty(userDb?.Perusahaan) && userDb.Perusahaan.Contains("INDEXIM", StringComparison.OrdinalIgnoreCase));
 
             IndeximRosterMonthSummary? oneSum = null;
+            List<IndeximRosterPeriod> onePeriods = new();
             if (isIndexim)
             {
                 oneSum = await _indeximRosterService.GetEmployeeIndeximRosterAsync(userNik, today.Year, today.Month);
+                onePeriods = await _indeximRosterService.GetEmployeeRosterPeriodsAsync(userNik, today);
             }
-            bool hasOneData = oneSum != null && oneSum.HasOneRoster;
+            bool hasOneData = (oneSum != null && oneSum.HasOneRoster) || onePeriods.Count > 0;
+
+            IndeximRosterPeriod? activeOnePeriod = onePeriods.FirstOrDefault(p =>
+                today >= p.AwalDinas.Date && today <= (p.AkhirCuti?.Date ?? p.AkhirDinas.Date));
+            IndeximRosterPeriod? latestOnePeriod = activeOnePeriod ?? onePeriods.FirstOrDefault();
 
             double ratio = 1.0;
             if (hasOneData && !hasRoster && !isTugasExempt)
@@ -302,6 +324,116 @@ namespace Indexsafe.Api.Controllers
                 .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefaultAsync();
 
+            // Gabungkan jadwal ONE DB untuk karyawan PT Indexim Coalindo agar UI menampilkan periode aktual
+            object finalHistory = history;
+            object? finalActiveRoster = activeRoster != null ? new
+            {
+                activeRoster.Id,
+                AwalDinas = activeRoster.AwalDinas.ToString("yyyy-MM-dd"),
+                AkhirDinas = activeRoster.AkhirDinas.ToString("yyyy-MM-dd"),
+                AwalCuti = activeRoster.AwalCuti.ToString("yyyy-MM-dd"),
+                AkhirCuti = activeRoster.AkhirCuti.ToString("yyyy-MM-dd"),
+                TipeRoster = activeRoster.TipeRoster ?? "REGULER",
+                activeRoster.Keterangan,
+                ApprovalStatus = activeRoster.Status ?? "APPROVED",
+                activeRoster.IdReinduksi,
+                activeRoster.NikPengawas,
+                activeRoster.NamaPengawas
+            } : null;
+            object? finalLatestRoster = latestRoster != null ? new
+            {
+                latestRoster.Id,
+                AwalDinas = latestRoster.AwalDinas.ToString("yyyy-MM-dd"),
+                AkhirDinas = latestRoster.AkhirDinas.ToString("yyyy-MM-dd"),
+                AwalCuti = latestRoster.AwalCuti.ToString("yyyy-MM-dd"),
+                AkhirCuti = latestRoster.AkhirCuti.ToString("yyyy-MM-dd"),
+                TipeRoster = latestRoster.TipeRoster ?? "REGULER",
+                latestRoster.Keterangan,
+                ApprovalStatus = latestRoster.Status ?? "APPROVED"
+            } : null;
+
+            if (isIndexim && onePeriods.Count > 0)
+            {
+                string GetOneStatus(IndeximRosterPeriod p)
+                {
+                    if (today >= p.AwalDinas.Date && today <= p.AkhirDinas.Date) return "Dinas (Onsite)";
+                    if (p.AwalCuti.HasValue && p.AkhirCuti.HasValue && today >= p.AwalCuti.Value.Date && today <= p.AkhirCuti.Value.Date) return "Cuti (Offsite)";
+                    if (today < p.AwalDinas.Date) return "Akan Datang";
+                    return "Selesai";
+                }
+
+                var oneHistory = onePeriods.Select((p, idx) => new
+                {
+                    Id = -(idx + 1),
+                    Nik = userNik,
+                    AwalDinas = p.AwalDinas.ToString("yyyy-MM-dd"),
+                    AkhirDinas = p.AkhirDinas.ToString("yyyy-MM-dd"),
+                    AwalCuti = p.AwalCuti?.ToString("yyyy-MM-dd") ?? "",
+                    AkhirCuti = p.AkhirCuti?.ToString("yyyy-MM-dd") ?? "",
+                    AwalDinasFormatted = p.AwalDinas.ToString("dd MMM yyyy"),
+                    AkhirDinasFormatted = p.AkhirDinas.ToString("dd MMM yyyy"),
+                    AwalCutiFormatted = p.AwalCuti?.ToString("dd MMM yyyy") ?? "Belum Terjadwal",
+                    AkhirCutiFormatted = p.AkhirCuti?.ToString("dd MMM yyyy") ?? "-",
+                    TipeRoster = "REGULER",
+                    Keterangan = (string?)"Sinkronisasi Otomatis ONE DB",
+                    ApprovalStatus = "ONE DB SYNC",
+                    IdReinduksi = (int?)null,
+                    NikPengawas = latestReinduksi?.NikPengawas,
+                    NamaPengawas = latestReinduksi?.NamaPengawas,
+                    CreatedAt = "ONE DB",
+                    HariDinas = p.HariDinas,
+                    HariCuti = p.HariCuti,
+                    Status = GetOneStatus(p)
+                }).Cast<object>().ToList();
+
+                // Pertahankan riwayat TUGAS dari tbl_m_roster jika ada
+                foreach (var h in history)
+                {
+                    if (string.Equals(h.TipeRoster, "TUGAS", StringComparison.OrdinalIgnoreCase))
+                    {
+                        oneHistory.Add(h);
+                    }
+                }
+                finalHistory = oneHistory;
+
+                if (activeOnePeriod != null)
+                {
+                    finalActiveRoster = new
+                    {
+                        Id = 0,
+                        AwalDinas = activeOnePeriod.AwalDinas.ToString("yyyy-MM-dd"),
+                        AkhirDinas = activeOnePeriod.AkhirDinas.ToString("yyyy-MM-dd"),
+                        AwalCuti = activeOnePeriod.AwalCuti?.ToString("yyyy-MM-dd") ?? "",
+                        AkhirCuti = activeOnePeriod.AkhirCuti?.ToString("yyyy-MM-dd") ?? "",
+                        TipeRoster = "REGULER",
+                        Keterangan = (string?)"Sinkronisasi Otomatis ONE DB",
+                        ApprovalStatus = "ONE DB SYNC",
+                        IdReinduksi = (int?)null,
+                        NikPengawas = latestReinduksi?.NikPengawas,
+                        NamaPengawas = latestReinduksi?.NamaPengawas
+                    };
+                }
+                else
+                {
+                    finalActiveRoster = null;
+                }
+
+                if (latestOnePeriod != null)
+                {
+                    finalLatestRoster = new
+                    {
+                        Id = 0,
+                        AwalDinas = latestOnePeriod.AwalDinas.ToString("yyyy-MM-dd"),
+                        AkhirDinas = latestOnePeriod.AkhirDinas.ToString("yyyy-MM-dd"),
+                        AwalCuti = latestOnePeriod.AwalCuti?.ToString("yyyy-MM-dd") ?? "",
+                        AkhirCuti = latestOnePeriod.AkhirCuti?.ToString("yyyy-MM-dd") ?? "",
+                        TipeRoster = "REGULER",
+                        Keterangan = (string?)"Sinkronisasi Otomatis ONE DB",
+                        ApprovalStatus = "ONE DB SYNC"
+                    };
+                }
+            }
+
             return Ok(new
             {
                 success = true,
@@ -309,32 +441,9 @@ namespace Indexsafe.Api.Controllers
                 isOneSync = hasOneData,
                 isIndexim,
                 hasFilledReinduksiThisMonth,
-                history,
-                activeRoster = activeRoster != null ? new
-                {
-                    activeRoster.Id,
-                    AwalDinas = activeRoster.AwalDinas.ToString("yyyy-MM-dd"),
-                    AkhirDinas = activeRoster.AkhirDinas.ToString("yyyy-MM-dd"),
-                    AwalCuti = activeRoster.AwalCuti.ToString("yyyy-MM-dd"),
-                    AkhirCuti = activeRoster.AkhirCuti.ToString("yyyy-MM-dd"),
-                    TipeRoster = activeRoster.TipeRoster ?? "REGULER",
-                    activeRoster.Keterangan,
-                    ApprovalStatus = activeRoster.Status ?? "APPROVED",
-                    activeRoster.IdReinduksi,
-                    activeRoster.NikPengawas,
-                    activeRoster.NamaPengawas
-                } : null,
-                latestRoster = latestRoster != null ? new
-                {
-                    latestRoster.Id,
-                    AwalDinas = latestRoster.AwalDinas.ToString("yyyy-MM-dd"),
-                    AkhirDinas = latestRoster.AkhirDinas.ToString("yyyy-MM-dd"),
-                    AwalCuti = latestRoster.AwalCuti.ToString("yyyy-MM-dd"),
-                    AkhirCuti = latestRoster.AkhirCuti.ToString("yyyy-MM-dd"),
-                    TipeRoster = latestRoster.TipeRoster ?? "REGULER",
-                    latestRoster.Keterangan,
-                    ApprovalStatus = latestRoster.Status ?? "APPROVED"
-                } : null,
+                history = finalHistory,
+                activeRoster = finalActiveRoster,
+                latestRoster = finalLatestRoster,
                 lastSupervisor = latestReinduksi != null && !string.IsNullOrEmpty(latestReinduksi.NikPengawas) ? new
                 {
                     nik = latestReinduksi.NikPengawas,

@@ -34,6 +34,7 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
   DateTime _akhirDinas = DateTime.now().add(const Duration(days: 42));
   DateTime _awalCuti = DateTime.now().add(const Duration(days: 43));
   DateTime _akhirCuti = DateTime.now().add(const Duration(days: 56));
+  bool _hasCutiDates = true;
 
   // Date Values - Tugas
   DateTime _awalTugas = DateTime.now();
@@ -114,10 +115,17 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
                     DateTime.now();
                 _akhirDinas = DateTime.tryParse(target['akhirDinas'] ?? '') ??
                     DateTime.now().add(const Duration(days: 42));
-                _awalCuti = DateTime.tryParse(target['awalCuti'] ?? '') ??
-                    DateTime.now().add(const Duration(days: 43));
-                _akhirCuti = DateTime.tryParse(target['akhirCuti'] ?? '') ??
-                    DateTime.now().add(const Duration(days: 56));
+                final parsedAwalCuti =
+                    DateTime.tryParse(target['awalCuti']?.toString() ?? '');
+                final parsedAkhirCuti =
+                    DateTime.tryParse(target['akhirCuti']?.toString() ?? '');
+                if (parsedAwalCuti != null && parsedAkhirCuti != null) {
+                  _awalCuti = parsedAwalCuti;
+                  _akhirCuti = parsedAkhirCuti;
+                  _hasCutiDates = true;
+                } else {
+                  _hasCutiDates = false;
+                }
               }
             }
             _isFirstLoad = false;
@@ -768,10 +776,23 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
     );
   }
 
+  void _showOneDbReadOnlyNotice() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Roster Reguler dikelola terpusat di ONE DB PT Indexim Coalindo.',
+        ),
+        backgroundColor: Color(0xFF0284C7),
+      ),
+    );
+  }
+
   // Form Roster Reguler
   Widget _buildRegulerForm() {
     final hariDinas = _akhirDinas.difference(_awalDinas).inDays + 1;
-    final hariCuti = _akhirCuti.difference(_awalCuti).inDays + 1;
+    final hariCuti = _hasCutiDates
+        ? (_akhirCuti.difference(_awalCuti).inDays + 1)
+        : 0;
 
     return Column(
       key: const ValueKey('reguler_form'),
@@ -833,11 +854,17 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
                     child: _buildDatePickerField(
                       label: 'Mulai Dinas',
                       dateValue: _awalDinas,
-                      onTap: () => _pickDate(
-                        context: context,
-                        initialDate: _awalDinas,
-                        onDateSelected: (d) => setState(() => _awalDinas = d),
-                      ),
+                      onTap: () {
+                        if (_isIndexim) {
+                          _showOneDbReadOnlyNotice();
+                          return;
+                        }
+                        _pickDate(
+                          context: context,
+                          initialDate: _awalDinas,
+                          onDateSelected: (d) => setState(() => _awalDinas = d),
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -845,11 +872,17 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
                     child: _buildDatePickerField(
                       label: 'Akhir Dinas',
                       dateValue: _akhirDinas,
-                      onTap: () => _pickDate(
-                        context: context,
-                        initialDate: _akhirDinas,
-                        onDateSelected: (d) => setState(() => _akhirDinas = d),
-                      ),
+                      onTap: () {
+                        if (_isIndexim) {
+                          _showOneDbReadOnlyNotice();
+                          return;
+                        }
+                        _pickDate(
+                          context: context,
+                          initialDate: _akhirDinas,
+                          onDateSelected: (d) => setState(() => _akhirDinas = d),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -917,11 +950,21 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
                     child: _buildDatePickerField(
                       label: 'Mulai Cuti',
                       dateValue: _awalCuti,
-                      onTap: () => _pickDate(
-                        context: context,
-                        initialDate: _awalCuti,
-                        onDateSelected: (d) => setState(() => _awalCuti = d),
-                      ),
+                      emptyText: _hasCutiDates ? null : 'Belum Terjadwal',
+                      onTap: () {
+                        if (_isIndexim) {
+                          _showOneDbReadOnlyNotice();
+                          return;
+                        }
+                        _pickDate(
+                          context: context,
+                          initialDate: _awalCuti,
+                          onDateSelected: (d) => setState(() {
+                            _awalCuti = d;
+                            _hasCutiDates = true;
+                          }),
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -929,11 +972,21 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
                     child: _buildDatePickerField(
                       label: 'Akhir Cuti',
                       dateValue: _akhirCuti,
-                      onTap: () => _pickDate(
-                        context: context,
-                        initialDate: _akhirCuti,
-                        onDateSelected: (d) => setState(() => _akhirCuti = d),
-                      ),
+                      emptyText: _hasCutiDates ? null : 'Belum Terjadwal',
+                      onTap: () {
+                        if (_isIndexim) {
+                          _showOneDbReadOnlyNotice();
+                          return;
+                        }
+                        _pickDate(
+                          context: context,
+                          initialDate: _akhirCuti,
+                          onDateSelected: (d) => setState(() {
+                            _akhirCuti = d;
+                            _hasCutiDates = true;
+                          }),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -1159,6 +1212,7 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
     required String label,
     required DateTime dateValue,
     required VoidCallback onTap,
+    String? emptyText,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1189,11 +1243,13 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    _displayFormat.format(dateValue),
-                    style: const TextStyle(
+                    emptyText ?? _displayFormat.format(dateValue),
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: emptyText != null
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF0F172A),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1749,23 +1805,25 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
                               ),
                               const SizedBox(width: 4),
                             ],
-                            IconButton(
-                              padding: const EdgeInsets.all(4),
-                              constraints: const BoxConstraints(),
-                              icon: const Icon(Icons.edit_outlined,
-                                  size: 18, color: Color(0xFF0284C7)),
-                              tooltip: 'Edit',
-                              onPressed: () => _startEdit(item),
-                            ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              padding: const EdgeInsets.all(4),
-                              constraints: const BoxConstraints(),
-                              icon: const Icon(Icons.delete_outline_rounded,
-                                  size: 18, color: Color(0xFFDC2626)),
-                              tooltip: 'Hapus',
-                              onPressed: () => _deleteRosterItem(item),
-                            ),
+                            if (item.id > 0) ...[
+                              IconButton(
+                                padding: const EdgeInsets.all(4),
+                                constraints: const BoxConstraints(),
+                                icon: const Icon(Icons.edit_outlined,
+                                    size: 18, color: Color(0xFF0284C7)),
+                                tooltip: 'Edit',
+                                onPressed: () => _startEdit(item),
+                              ),
+                              const SizedBox(width: 4),
+                              IconButton(
+                                padding: const EdgeInsets.all(4),
+                                constraints: const BoxConstraints(),
+                                icon: const Icon(Icons.delete_outline_rounded,
+                                    size: 18, color: Color(0xFFDC2626)),
+                                tooltip: 'Hapus',
+                                onPressed: () => _deleteRosterItem(item),
+                              ),
+                            ],
                           ],
                         ),
                       ],
@@ -1830,11 +1888,15 @@ class _RosterSettingsPageState extends State<RosterSettingsPage>
                                       color: Color(0xFFEA580C)),
                                 ),
                                 Text(
-                                  '${item.awalCutiFormatted} - ${item.akhirCutiFormatted}',
-                                  style: const TextStyle(
+                                  item.awalCuti.isEmpty
+                                      ? 'Belum Terjadwal'
+                                      : '${item.awalCutiFormatted} - ${item.akhirCutiFormatted}',
+                                  style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
-                                    color: Color(0xFF0F172A),
+                                    color: item.awalCuti.isEmpty
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF0F172A),
                                   ),
                                 ),
                                 Text(
