@@ -408,7 +408,7 @@ class SlopeStabilityService {
   static Future<SlopeDisplay5Data> fetchDisplay5({bool refresh = false}) async {
     try {
       final resp = await ApiService().dio.get(
-        '/api/slope-stability/display5',
+        '/slope-stability/display5',
         queryParameters: refresh ? {'refresh': true} : null,
       );
       if (resp.data is Map<String, dynamic>) {
