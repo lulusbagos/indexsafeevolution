@@ -32,6 +32,7 @@ namespace Indexsafe.Api.Controllers
 
     [ApiController]
     [Route("api/qr")]
+    [Route("qr")]
     [Authorize]
     public class QrController : ControllerBase
     {
