@@ -3279,7 +3279,7 @@ class ApiService {
 
 
 
-      var res = await dio.post('qr/scan',
+      var res = await dio.post('/qr/scan',
 
 
 
@@ -8559,7 +8559,7 @@ class ApiService {
 
 
 
-      var res = await dio.post('qr/scan', data: json.encode(payload));
+      var res = await dio.post('/qr/scan', data: json.encode(payload));
 
 
 
@@ -9595,7 +9595,7 @@ class ApiService {
           }
         } catch (_) {}
       }
-      res ??= await dio.get('qr/my-permissions');
+      res ??= await dio.get('/qr/my-permissions');
 
 
 
