@@ -3279,7 +3279,7 @@ class ApiService {
 
 
 
-      var res = await dio.post('/qr/scan',
+      var res = await dio.post('$baseUrl/api/qr/scan',
 
 
 
@@ -8559,7 +8559,7 @@ class ApiService {
 
 
 
-      var res = await dio.post('/qr/scan', data: json.encode(payload));
+      var res = await dio.post('$baseUrl/api/qr/scan', data: json.encode(payload));
 
 
 
@@ -9575,7 +9575,7 @@ class ApiService {
 
 
 
-      final targets = _buildCandidateUrls('/qr/my-permissions');
+      final targets = _buildCandidateUrls('/api/qr/my-permissions');
       Response? res;
       for (final target in targets) {
         try {
@@ -9595,7 +9595,7 @@ class ApiService {
           }
         } catch (_) {}
       }
-      res ??= await dio.get('/qr/my-permissions');
+      res ??= await dio.get('$baseUrl/api/qr/my-permissions');
 
 
 
