@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
+import '../widgets/unique_logout_dialog.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -310,30 +310,22 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
 
 
   Future<bool> _showBackDialog() async {
-    HapticFeedback.lightImpact();
-    return (await showGeneralDialog<bool>(
+    final profile = PreferenceService.getProfile();
+    return (await showUniqueExitSessionDialog<bool>(
           context: context,
-          barrierDismissible: true,
-          barrierLabel: 'Tutup',
-          barrierColor: const Color(0xFF020617).withValues(alpha: .58),
-          transitionDuration: const Duration(milliseconds: 260),
-          pageBuilder: (ctx, anim1, anim2) => _ModernExitAppDialog(
-            onStay: () => Navigator.of(ctx).pop(false),
-            onExit: () {
-              HapticFeedback.mediumImpact();
-              exit(0);
-            },
-          ),
-          transitionBuilder: (ctx, anim, secAnim, child) {
-            final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutBack);
-            return FadeTransition(
-              opacity: anim,
-              child: ScaleTransition(
-                scale: Tween<double>(begin: 0.88, end: 1.0).animate(curved),
-                child: child,
-              ),
-            );
+          userName: profile?.namaLengkap ?? 'Pengguna Indexsafe',
+          userNik: profile?.noNik ?? PreferenceService.getOfflineNik() ?? '-',
+          userCompany: profile?.company ?? 'Indexsafe Evolution',
+          title: 'Keluar dari Aplikasi?',
+          subtitle: 'Sesi akun & data offline tetap tersimpan aman di perangkat ini',
+          sliderText: 'Geser untuk Keluar',
+          completedText: 'Menutup aplikasi...',
+          cancelText: 'Tetap di Sini',
+          onConfirmed: () {
+            HapticFeedback.mediumImpact();
+            exit(0);
           },
+          onCancelled: () => Navigator.of(context).pop(false),
         )) ??
         false;
   }
@@ -809,199 +801,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
     Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const HazardCreatePage()),
-    );
-  }
-}
-
-class _ModernExitAppDialog extends StatelessWidget {
-  final VoidCallback onStay;
-  final VoidCallback onExit;
-
-  const _ModernExitAppDialog({
-    required this.onStay,
-    required this.onExit,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: .97),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: const Color(0xFFE2E8F0),
-                width: 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: .16),
-                  blurRadius: 32,
-                  offset: const Offset(0, 16),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header: Editorial Icon + Title + Close button
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFF1F2),
-                        borderRadius: BorderRadius.circular(13),
-                        border: Border.all(color: const Color(0xFFFECDD3)),
-                      ),
-                      child: const Icon(
-                        Icons.power_settings_new_rounded,
-                        color: Color(0xFFE11D48),
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Keluar dari Aplikasi?',
-                            style: TextStyle(
-                              fontSize: 17.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Indexsafe Evolution',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    InkWell(
-                      onTap: onStay,
-                      borderRadius: BorderRadius.circular(999),
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFF1F5F9),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.close_rounded,
-                          size: 16,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 16),
-                const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                const SizedBox(height: 16),
-
-                // Clean status note
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      margin: const EdgeInsets.only(top: 5),
-                      width: 7,
-                      height: 7,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF10B981),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'Sesi akun dan data offline Anda tetap tersimpan aman di perangkat ini.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.45,
-                          color: Color(0xFF475569),
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 22),
-
-                // Action buttons
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: onStay,
-                        style: TextButton.styleFrom(
-                          backgroundColor: const Color(0xFFF1F5F9),
-                          foregroundColor: const Color(0xFF0F172A),
-                          padding: const EdgeInsets.symmetric(vertical: 13.5),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text(
-                          'Batal',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: onExit,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFE11D48),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 13.5),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text(
-                          'Ya, Keluar',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
