@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api.dart';
 import '../../services/nursery_service.dart';
 import '../../services/preference.dart';
@@ -2429,7 +2431,7 @@ class _PermintaanBibitFormPage extends StatefulWidget {
 class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
   final _nameCtrl = TextEditingController();
   final _companyCtrl = TextEditingController();
-  final _phoneCtrl = TextEditingController();
+  final _jabatanCtrl = TextEditingController();
   final _locCtrl = TextEditingController();
   final _luasCtrl = TextEditingController();
   final _coordCtrl = TextEditingController();
@@ -2439,6 +2441,8 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
   DateTime _pickupDate = DateTime.now().add(const Duration(days: 3));
   final List<_DynamicAssetRow> _rows = [];
   bool _submitting = false;
+  List<Map<String, String>> _locationHistory = [];
+  static const String _locHistoryKey = 'nursery_planting_location_history_v1';
 
   @override
   void initState() {
@@ -2448,18 +2452,56 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
       _pemohonNik = prof.noNik ?? '';
       _nameCtrl.text = prof.namaLengkap ?? '';
       _companyCtrl.text = prof.company ?? '';
-      _phoneCtrl.text = prof.hp ?? '';
+      _jabatanCtrl.text = prof.jabatan ?? prof.posisi ?? '-';
     }
     if (widget.masters.species.isNotEmpty) {
       _rows.add(_DynamicAssetRow(isMaterial: false, species: widget.masters.species.first));
     }
+    _loadLocationHistory();
+  }
+
+  Future<void> _loadLocationHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_locHistoryKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          if (!mounted) return;
+          setState(() {
+            _locationHistory = decoded
+                .whereType<Map>()
+                .map((e) => {
+                      'lokasi': e['lokasi']?.toString() ?? '',
+                      'luas': e['luas']?.toString() ?? '',
+                      'koordinat': e['koordinat']?.toString() ?? '',
+                    })
+                .where((e) => (e['lokasi'] ?? '').isNotEmpty)
+                .toList();
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveLocationToHistory(String lokasi, String luas, String koordinat) async {
+    try {
+      final cleanLoc = lokasi.trim();
+      if (cleanLoc.isEmpty) return;
+      final updated = <Map<String, String>>[
+        {'lokasi': cleanLoc, 'luas': luas.trim(), 'koordinat': koordinat.trim()},
+        ..._locationHistory.where((e) => (e['lokasi'] ?? '').toLowerCase() != cleanLoc.toLowerCase()),
+      ].take(20).toList();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_locHistoryKey, jsonEncode(updated));
+    } catch (_) {}
   }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
     _companyCtrl.dispose();
-    _phoneCtrl.dispose();
+    _jabatanCtrl.dispose();
     _locCtrl.dispose();
     _luasCtrl.dispose();
     _coordCtrl.dispose();
@@ -2518,7 +2560,6 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
         'namaPemohon': _nameCtrl.text.trim(),
         'pemohonNik': _pemohonNik,
         'perusahaanInstansi': _companyCtrl.text.trim(),
-        'noHp': _phoneCtrl.text.trim(),
         'kategoriProgram': _program,
         'rencanaLokasi': _locCtrl.text.trim(),
         'estimasiLuasHa': double.tryParse(_luasCtrl.text.replaceAll(',', '.')) ?? 0,
@@ -2528,6 +2569,7 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
         'spvNama': _spvEnv!.nama,
         'details': details,
       });
+      await _saveLocationToHistory(_locCtrl.text.trim(), _luasCtrl.text.trim(), _coordCtrl.text.trim());
       recId = (res['recordId'] as num?)?.toInt() ?? 0;
       docId = res['id']?.toString() ?? docId;
     } catch (e) {
@@ -2572,47 +2614,99 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
         children: [
           _premiumFormCard(
             step: 'A',
-            title: 'Identitas Pemohon & Perusahaan',
+            title: 'Identitas Pemohon',
             accent: _kAmber,
-            child: Column(
-              children: [
-                TextFormField(
-                  controller: _nameCtrl,
-                  decoration: _sharedInputDeco('Nama Pemohon *').copyWith(
-                    helperText: _pemohonNik.isNotEmpty ? 'Auto-terisi dari akun login (NIK: $_pemohonNik)' : null,
-                    suffixIcon: IconButton(
-                      tooltip: 'Cari dari Karyawan',
-                      icon: const Icon(Icons.person_search_rounded, color: _kEmerald, size: 20),
-                      onPressed: () async {
-                        final emp = await _showEmployeeSearchSheet(context, title: 'Pilih Pemohon (Karyawan)');
-                        if (emp != null) {
-                          setState(() {
-                            _pemohonNik = emp.nik;
-                            _nameCtrl.text = emp.nama;
-                            if (emp.perusahaan.isNotEmpty) _companyCtrl.text = emp.perusahaan;
-                          });
-                        }
-                      },
-                    ),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: _kNavy,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.person_rounded, color: Colors.white, size: 21),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _nameCtrl.text.isNotEmpty ? _nameCtrl.text : '-',
+                              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: _kNavy),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'NIK ${_pemohonNik.isNotEmpty ? _pemohonNik : '-'}',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: _kEmerald.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.lock_outline_rounded, size: 11, color: _kEmerald),
+                            SizedBox(width: 4),
+                            Text('Akun Login', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: _kEmerald)),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: _companyCtrl,
-                  decoration: _sharedInputDeco('Perusahaan / Instansi').copyWith(
-                    suffixIcon: IconButton(
-                      tooltip: 'Pilih dari Tabel Perusahaan',
-                      icon: const Icon(Icons.business_rounded, color: _kEmerald, size: 20),
-                      onPressed: () async {
-                        final comp = await _showCompanySearchSheet(context, widget.companies);
-                        if (comp != null) setState(() => _companyCtrl.text = comp.nama);
-                      },
-                    ),
+                  const SizedBox(height: 12),
+                  const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Perusahaan', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF94A3B8))),
+                            const SizedBox(height: 2),
+                            Text(
+                              _companyCtrl.text.isNotEmpty ? _companyCtrl.text : '-',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _kNavy),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Jabatan', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF94A3B8))),
+                            const SizedBox(height: 2),
+                            Text(
+                              _jabatanCtrl.text.isNotEmpty ? _jabatanCtrl.text : '-',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _kNavy),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 10),
-                TextFormField(controller: _phoneCtrl, keyboardType: TextInputType.phone, decoration: _sharedInputDeco('No HP / WA')),
-              ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -2631,7 +2725,78 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
                   onChanged: (v) => setState(() => _program = v ?? _program),
                 ),
                 const SizedBox(height: 10),
-                TextFormField(controller: _locCtrl, decoration: _sharedInputDeco('Rencana Lokasi Penanaman *')),
+                Autocomplete<Map<String, String>>(
+                  optionsBuilder: (TextEditingValue textEditingValue) {
+                    final q = textEditingValue.text.trim().toLowerCase();
+                    if (_locationHistory.isEmpty) return const Iterable<Map<String, String>>.empty();
+                    if (q.isEmpty) return _locationHistory;
+                    return _locationHistory.where(
+                      (item) => (item['lokasi'] ?? '').toLowerCase().contains(q),
+                    );
+                  },
+                  displayStringForOption: (opt) => opt['lokasi'] ?? '',
+                  onSelected: (opt) {
+                    setState(() {
+                      _locCtrl.text = opt['lokasi'] ?? '';
+                      if ((opt['luas'] ?? '').isNotEmpty) _luasCtrl.text = opt['luas']!;
+                      if ((opt['koordinat'] ?? '').isNotEmpty) _coordCtrl.text = opt['koordinat']!;
+                    });
+                  },
+                  fieldViewBuilder: (context, fieldCtrl, focusNode, onFieldSubmitted) {
+                    if (fieldCtrl.text != _locCtrl.text && _locCtrl.text.isNotEmpty && fieldCtrl.text.isEmpty) {
+                      fieldCtrl.text = _locCtrl.text;
+                    }
+                    return TextFormField(
+                      controller: fieldCtrl,
+                      focusNode: focusNode,
+                      onChanged: (v) => _locCtrl.text = v,
+                      decoration: _sharedInputDeco('Rencana Lokasi Penanaman *').copyWith(
+                        hintText: _locationHistory.isNotEmpty
+                            ? 'Ketik atau pilih dari riwayat lokasi...'
+                            : 'Contoh: Area Mess GPE / Pit West KM 14',
+                        suffixIcon: _locationHistory.isNotEmpty
+                            ? const Icon(Icons.history_rounded, color: _kSky, size: 19)
+                            : null,
+                      ),
+                    );
+                  },
+                  optionsViewBuilder: (context, onSelected, options) {
+                    return Align(
+                      alignment: Alignment.topLeft,
+                      child: Material(
+                        elevation: 6,
+                        borderRadius: BorderRadius.circular(14),
+                        color: Colors.white,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 200, maxWidth: 340),
+                          child: ListView.separated(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            shrinkWrap: true,
+                            itemCount: options.length,
+                            separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                            itemBuilder: (context, index) {
+                              final opt = options.elementAt(index);
+                              final sub = [
+                                if ((opt['luas'] ?? '').isNotEmpty) '${opt['luas']} Ha',
+                                if ((opt['koordinat'] ?? '').isNotEmpty) opt['koordinat']!,
+                              ].join(' • ');
+                              return ListTile(
+                                dense: true,
+                                leading: const Icon(Icons.place_rounded, size: 18, color: _kSky),
+                                title: Text(opt['lokasi'] ?? '',
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _kNavy)),
+                                subtitle: sub.isNotEmpty
+                                    ? Text(sub, style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)))
+                                    : null,
+                                onTap: () => onSelected(opt),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
