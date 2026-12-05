@@ -222,10 +222,17 @@ namespace Indexsafe.Api.Controllers
         }
 
         [HttpGet("submissions")]
-        public async Task<IActionResult> GetSubmissions()
+        public async Task<IActionResult> GetSubmissions([FromQuery] string? startDate = null, [FromQuery] string? endDate = null)
         {
             try
             {
+                DateTime filterStart = DateTime.Today.AddDays(-30);
+                DateTime filterEnd = DateTime.Today;
+                if (!string.IsNullOrWhiteSpace(startDate) && DateTime.TryParse(startDate, out var parsedStart))
+                    filterStart = parsedStart.Date;
+                if (!string.IsNullOrWhiteSpace(endDate) && DateTime.TryParse(endDate, out var parsedEnd))
+                    filterEnd = parsedEnd.Date;
+
                 await using var conn = new SqlConnection(_nursariConn);
                 await conn.OpenAsync();
                 await EnsureExtendedColumnsAsync(conn);
@@ -233,7 +240,7 @@ namespace Indexsafe.Api.Controllers
                 var items = new List<object>();
 
                 const string sqlRev = @"
-                    SELECT TOP 25 r.rev_id, ISNULL(r.no_dokumen, CONCAT('REV-', r.rev_id)), r.tanggal,
+                    SELECT TOP 50 r.rev_id, ISNULL(r.no_dokumen, CONCAT('REV-', r.rev_id)), r.tanggal,
                            CONCAT(ISNULL(p.kode_pit,''), ' • ', l.area, ' ', ISNULL(l.sub_area,'')),
                            CONCAT(j.nama_pekerjaan, ' • ', CAST(r.luas_dikerjakan_ha AS DECIMAL(10,2)), ' Ha'),
                            r.status_approval, ISNULL(r.perusahaan, ISNULL(pel.nama_pelaksana,'-')),
@@ -243,10 +250,13 @@ namespace Indexsafe.Api.Controllers
                     LEFT JOIN dbo.tbl_m_pit p ON l.pit_id = p.pit_id
                     LEFT JOIN dbo.tbl_m_jenis_pekerjaan j ON r.pekerjaan_id = j.pekerjaan_id
                     LEFT JOIN dbo.tbl_m_pelaksana pel ON r.pelaksana_id = pel.pelaksana_id
+                    WHERE CAST(r.tanggal AS DATE) >= @start AND CAST(r.tanggal AS DATE) <= @end
                     ORDER BY r.created_at DESC;";
                 await using (var cmd = new SqlCommand(sqlRev, conn))
-                await using (var r = await cmd.ExecuteReaderAsync())
                 {
+                    cmd.Parameters.AddWithValue("@start", filterStart);
+                    cmd.Parameters.AddWithValue("@end", filterEnd);
+                    await using var r = await cmd.ExecuteReaderAsync();
                     while (await r.ReadAsync())
                     {
                         items.Add(new
@@ -269,7 +279,7 @@ namespace Indexsafe.Api.Controllers
                 }
 
                 const string sqlNrs = @"
-                    SELECT TOP 25 n.tx_id, ISNULL(n.no_dokumen, CONCAT('NRS-', n.tx_id)), n.tanggal,
+                    SELECT TOP 50 n.tx_id, ISNULL(n.no_dokumen, CONCAT('NRS-', n.tx_id)), n.tanggal,
                            ISNULL(l.area, 'Nursery IPM'),
                            CONCAT(t.nama_tx, ' • ', s.nama_spesies, ' (', n.jumlah, ' ', s.satuan, ')'),
                            n.status_approval, ISNULL(n.perusahaan, ISNULL(pel.nama_pelaksana,'Nursery IPM')),
@@ -279,10 +289,13 @@ namespace Indexsafe.Api.Controllers
                     LEFT JOIN dbo.tbl_m_spesies s ON n.spesies_id = s.spesies_id
                     LEFT JOIN dbo.tbl_m_lokasi_reklamasi l ON n.lokasi_id = l.lokasi_id
                     LEFT JOIN dbo.tbl_m_pelaksana pel ON n.pelaksana_id = pel.pelaksana_id
+                    WHERE CAST(n.tanggal AS DATE) >= @start AND CAST(n.tanggal AS DATE) <= @end
                     ORDER BY n.created_at DESC;";
                 await using (var cmd = new SqlCommand(sqlNrs, conn))
-                await using (var r = await cmd.ExecuteReaderAsync())
                 {
+                    cmd.Parameters.AddWithValue("@start", filterStart);
+                    cmd.Parameters.AddWithValue("@end", filterEnd);
+                    await using var r = await cmd.ExecuteReaderAsync();
                     while (await r.ReadAsync())
                     {
                         items.Add(new
@@ -305,7 +318,7 @@ namespace Indexsafe.Api.Controllers
                 }
 
                 const string sqlReq = @"
-                    SELECT TOP 25 req_id, request_no, tanggal_pengajuan, ISNULL(rencana_lokasi,'-'),
+                    SELECT TOP 50 req_id, request_no, tanggal_pengajuan, ISNULL(rencana_lokasi,'-'),
                            CONCAT(nama_pemohon, ' • ', ISNULL(kategori_program,'')),
                            status_approval, ISNULL(perusahaan_instansi, 'Internal'),
                            ISNULL(spv_nik,''), ISNULL(spv_nama,''), ISNULL(approved_nama, ISNULL(approved_by_nik,'')), ISNULL(pemohon_nik,''),
@@ -316,11 +329,14 @@ namespace Indexsafe.Api.Controllers
                            ISNULL(cancelled_by_nama,''), cancelled_at, ISNULL(catatan_cancel,''),
                            ISNULL(delegation_log,'[]'), created_at
                     FROM dbo.tbl_t_permintaan_bibit
+                    WHERE CAST(tanggal_pengajuan AS DATE) >= @start AND CAST(tanggal_pengajuan AS DATE) <= @end
                     ORDER BY created_at DESC;";
                 var reqRawList = new List<(long ReqId, string ReqNo, DateTime Tgl, string Loc, string Ringkasan, string Status, string Comp, string SpvNik, string SpvNama, string AppBy, string PemohonNik, string NamaPemohon, DateTime? AppAt, string CatApp, string PicNik, string PicNama, DateTime? AssAt, string Foto, string CatLap, string ConfNik, string ConfNama, DateTime? ConfAt, string CancNama, DateTime? CancAt, string CatCanc, string DelegJson, DateTime CreatedAt)>();
                 await using (var cmd = new SqlCommand(sqlReq, conn))
-                await using (var r = await cmd.ExecuteReaderAsync())
                 {
+                    cmd.Parameters.AddWithValue("@start", filterStart);
+                    cmd.Parameters.AddWithValue("@end", filterEnd);
+                    await using var r = await cmd.ExecuteReaderAsync();
                     while (await r.ReadAsync())
                     {
                         reqRawList.Add((
@@ -535,6 +551,14 @@ namespace Indexsafe.Api.Controllers
                         $"{CurrentName} mengajukan transaksi Nursery ({docNo}, {dto.Jumlah} bibit) untuk dilakukan approval.",
                         "nursery");
                 }
+                if (!string.IsNullOrWhiteSpace(dto.PicNik) && dto.PicNik != dto.SpvNik)
+                {
+                    await SendSapNotificationAsync(
+                        dto.PicNik!,
+                        "Transaksi Nursery Baru (PIC)",
+                        $"Anda tercatat sebagai PIC / Pengawas transaksi Nursery ({docNo}, {dto.Jumlah} bibit) yang diajukan oleh {CurrentName}.",
+                        "nursery");
+                }
 
                 return Ok(new { status = true, id = docNo, recordId = txId });
             }
@@ -700,13 +724,15 @@ namespace Indexsafe.Api.Controllers
                 }
                 else if (dto.Modul == "Nursery")
                 {
-                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,'') FROM dbo.tbl_t_nursery_harian WHERE tx_id = @id", conn);
+                    string picNikNrs = "";
+                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,''), ISNULL(pic_nik,'') FROM dbo.tbl_t_nursery_harian WHERE tx_id = @id", conn);
                     sel.Parameters.AddWithValue("@id", dto.RecordId);
                     await using var r = await sel.ExecuteReaderAsync();
                     if (await r.ReadAsync())
                     {
                         requesterNik = r.GetString(0);
                         docNo = r.GetString(1);
+                        picNikNrs = r.GetString(2);
                     }
                     await r.CloseAsync();
 
@@ -718,6 +744,16 @@ namespace Indexsafe.Api.Controllers
                     upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
                     upd.Parameters.AddWithValue("@id", dto.RecordId);
                     await upd.ExecuteNonQueryAsync();
+
+                    if (!string.IsNullOrWhiteSpace(picNikNrs) && picNikNrs != requesterNik)
+                    {
+                        var stLbl = newStatus == "Approved" ? "DISETUJUI (MASUK DATA)" : "DITOLAK";
+                        await SendSapNotificationAsync(
+                            picNikNrs,
+                            $"Transaksi Nursery {docNo}: {newStatus}",
+                            $"Transaksi Nursery ({docNo}) yang Anda tangani telah {stLbl} oleh {approverDisplay}.",
+                            "nursery");
+                    }
                 }
                 else
                 {

@@ -474,9 +474,20 @@ class NurseryService {
     return [];
   }
 
-  static Future<List<NurserySubmissionRecord>> fetchRecentSubmissions() async {
+  static Future<List<NurserySubmissionRecord>> fetchRecentSubmissions({
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
     try {
-      final resp = await ApiService().dio.get('/nursery/submissions');
+      String fmt(DateTime d) =>
+          '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      final resp = await ApiService().dio.get(
+        '/nursery/submissions',
+        queryParameters: {
+          if (startDate != null) 'startDate': fmt(startDate),
+          if (endDate != null) 'endDate': fmt(endDate),
+        },
+      );
       if (resp.data is Map && resp.data['status'] == true) {
         return _asList(resp.data['data'])
             .map((e) => NurserySubmissionRecord.fromJson(_asMap(e)))

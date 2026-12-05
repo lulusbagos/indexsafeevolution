@@ -27,6 +27,10 @@ class _NurseryPageState extends State<NurseryPage> {
   List<NurseryCompanyOption> _companies = [];
   bool _loading = true;
   String _historyFilter = 'Semua';
+  String _datePreset = '30 Hari';
+  DateTime _filterStart = DateTime.now().subtract(const Duration(days: 30));
+  DateTime _filterEnd = DateTime.now();
+  bool _loadingHistory = false;
   final List<NurserySubmissionRecord> _submissions = [];
 
   @override
@@ -39,7 +43,7 @@ class _NurseryPageState extends State<NurseryPage> {
     final results = await Future.wait([
       NurseryService.fetchMasters(),
       NurseryService.fetchCompanies(),
-      NurseryService.fetchRecentSubmissions(),
+      NurseryService.fetchRecentSubmissions(startDate: _filterStart, endDate: _filterEnd),
     ]);
     if (!mounted) return;
     setState(() {
@@ -50,6 +54,57 @@ class _NurseryPageState extends State<NurseryPage> {
         ..addAll(results[2] as List<NurserySubmissionRecord>);
       _loading = false;
     });
+  }
+
+  Future<void> _reloadHistoryOnly() async {
+    setState(() => _loadingHistory = true);
+    final list = await NurseryService.fetchRecentSubmissions(startDate: _filterStart, endDate: _filterEnd);
+    if (!mounted) return;
+    setState(() {
+      _submissions
+        ..clear()
+        ..addAll(list);
+      _loadingHistory = false;
+    });
+  }
+
+  void _applyDatePreset(String preset) {
+    final now = DateTime.now();
+    DateTime start = now.subtract(const Duration(days: 30));
+    if (preset == '7 Hari') {
+      start = now.subtract(const Duration(days: 7));
+    } else if (preset == 'Bulan Ini') {
+      start = DateTime(now.year, now.month, 1);
+    }
+    setState(() {
+      _datePreset = preset;
+      _filterStart = start;
+      _filterEnd = now;
+    });
+    _reloadHistoryOnly();
+  }
+
+  Future<void> _pickCustomDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2024),
+      lastDate: DateTime(2030),
+      initialDateRange: DateTimeRange(start: _filterStart, end: _filterEnd),
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: const ColorScheme.light(primary: _kEmerald, onPrimary: Colors.white),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null) {
+      setState(() {
+        _datePreset = 'Custom';
+        _filterStart = picked.start;
+        _filterEnd = picked.end;
+      });
+      _reloadHistoryOnly();
+    }
   }
 
   Future<void> _openForm(Widget page) async {
@@ -815,6 +870,89 @@ class _NurseryPageState extends State<NurseryPage> {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  // Date Range Filter Bar (ringan saat load data)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.date_range_rounded, size: 16, color: _kEmerald),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: ['7 Hari', '30 Hari', 'Bulan Ini'].map((p) {
+                                final active = _datePreset == p;
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: InkWell(
+                                    onTap: () => _applyDatePreset(p),
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: active ? _kEmerald : const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        p,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: active ? Colors.white : const Color(0xFF475569),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ),
+                        InkWell(
+                          onTap: _pickCustomDateRange,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: _datePreset == 'Custom' ? _kSky : const Color(0xFFF0F9FF),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFBAE6FD)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.calendar_today_rounded,
+                                    size: 11, color: _datePreset == 'Custom' ? Colors.white : _kSky),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _datePreset == 'Custom'
+                                      ? '${DateFormat('dd/MM').format(_filterStart)}-${DateFormat('dd/MM').format(_filterEnd)}'
+                                      : 'Pilih Tgl',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: _datePreset == 'Custom' ? Colors.white : _kSky,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (_loadingHistory)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: LinearProgressIndicator(minHeight: 2, color: _kEmerald),
+                    ),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
@@ -970,6 +1108,16 @@ class _NurseryPageState extends State<NurseryPage> {
     if (s.status == 'Cancelled' || s.status.contains('Draft')) badgeColor = const Color(0xFF64748B);
 
     final isPermintaan = s.modul == 'Permintaan Bibit';
+    final isRevegetasi = s.modul == 'Revegetasi';
+    final Color moduleColor = isPermintaan
+        ? _kAmber
+        : (isRevegetasi ? _kEmerald : _kSky);
+    final IconData moduleIcon = isPermintaan
+        ? Icons.inventory_2_rounded
+        : (isRevegetasi ? Icons.forest_rounded : Icons.spa_rounded);
+    final String moduleLabel = isPermintaan
+        ? 'Permintaan Material'
+        : (isRevegetasi ? 'Revegetasi (P0/P1/P2)' : 'Nursery Harian');
     final isPendingSpv = s.status == 'Pending SPV';
     final isWaitingField = s.status == 'Menunggu Penyiapan';
     final isFinished = s.status.startsWith('Selesai');
@@ -991,46 +1139,67 @@ class _NurseryPageState extends State<NurseryPage> {
       borderRadius: BorderRadius.circular(16),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFE2E8F0)),
           boxShadow: const [BoxShadow(color: Color(0x06000000), blurRadius: 8, offset: Offset(0, 2))],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                  decoration: BoxDecoration(
-                    color: _kEmerald.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    isPermintaan ? 'Permintaan Material' : s.modul,
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: _kEmerald),
-                  ),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Strip warna pembeda jenis input (Revegetasi = Hijau, Nursery = Biru, Permintaan = Oranye)
+              Container(
+                width: 5,
+                decoration: BoxDecoration(
+                  color: moduleColor,
+                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(s.tanggal, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    _formatFriendlyStatus(s.status),
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: badgeColor),
-                  ),
-                ),
-              ],
-            ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: moduleColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(moduleIcon, size: 11, color: moduleColor),
+                                const SizedBox(width: 4),
+                                Text(
+                                  moduleLabel,
+                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: moduleColor),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(s.tanggal, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: badgeColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              _formatFriendlyStatus(s.status),
+                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: badgeColor),
+                            ),
+                          ),
+                        ],
+                      ),
             const SizedBox(height: 8),
             Text(s.lokasi, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: _kNavy)),
             const SizedBox(height: 2),
@@ -1179,7 +1348,12 @@ class _NurseryPageState extends State<NurseryPage> {
                 ],
               ),
             ],
-          ],
+                  ],
+                ),
+              ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2136,19 +2310,19 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
           const SizedBox(height: 12),
           _premiumFormCard(
             step: 'D',
-            title: 'SPV Penyetuju (PT Indexim Coalindo • Environmental)',
+            title: 'Atasan / Penyetuju (Approval)',
             accent: _kAmber,
             child: _pickerField(
-              label: 'Pilih SPV Environmental untuk Notifikasi & Approval *',
-              value: _spvEnv != null ? '${_spvEnv!.nama} (${_spvEnv!.nik})' : 'Ketuk untuk pilih SPV Environmental...',
+              label: 'Pilih Atasan / Penyetuju untuk Notifikasi & Approval *',
+              value: _spvEnv != null ? '${_spvEnv!.nama} (${_spvEnv!.nik})' : 'Ketuk untuk pilih Atasan / Penyetuju...',
               isPlaceholder: _spvEnv == null,
               icon: Icons.verified_user_rounded,
               onTap: () async {
                 final res = await _showEmployeeSearchSheet(
                   context,
-                  title: 'Pilih SPV Environmental',
-                  subtitleFilterInfo: 'PT INDEXIM COALINDO • Dept. ENVIRONMENTAL',
-                  envOnly: true,
+                  title: 'Pilih Atasan / Penyetuju',
+                  subtitleFilterInfo: 'Atasan / SPV yang akan menyetujui transaksi',
+                  envOnly: false,
                 );
                 if (res != null) setState(() => _spvEnv = res);
               },
@@ -2379,19 +2553,19 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
           const SizedBox(height: 12),
           _premiumFormCard(
             step: 'B',
-            title: 'SPV Penyetuju (PT Indexim Coalindo • Environmental)',
+            title: 'Atasan / Penyetuju (Approval)',
             accent: _kAmber,
             child: _pickerField(
-              label: 'Pilih SPV Environmental untuk Notifikasi & Approval *',
-              value: _spvEnv != null ? '${_spvEnv!.nama} (${_spvEnv!.nik})' : 'Ketuk untuk pilih SPV Environmental...',
+              label: 'Pilih Atasan / Penyetuju untuk Notifikasi & Approval *',
+              value: _spvEnv != null ? '${_spvEnv!.nama} (${_spvEnv!.nik})' : 'Ketuk untuk pilih Atasan / Penyetuju...',
               isPlaceholder: _spvEnv == null,
               icon: Icons.verified_user_rounded,
               onTap: () async {
                 final res = await _showEmployeeSearchSheet(
                   context,
-                  title: 'Pilih SPV Environmental',
-                  subtitleFilterInfo: 'PT INDEXIM COALINDO • Dept. ENVIRONMENTAL',
-                  envOnly: true,
+                  title: 'Pilih Atasan / Penyetuju',
+                  subtitleFilterInfo: 'Atasan / SPV yang akan menyetujui transaksi',
+                  envOnly: false,
                 );
                 if (res != null) setState(() => _spvEnv = res);
               },
