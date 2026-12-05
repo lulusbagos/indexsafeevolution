@@ -23,6 +23,12 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
   String? _errorMsg;
   SparingDashboardData? _data;
   String _selectedLocation = 'Semua';
+  int _chartModeIdx = 0; // 0: Multi-Sensor Overlay, 1: Antar SPARING
+  bool _showPhSeries = true;
+  bool _showTssSeries = true;
+  bool _showFlowSeries = true;
+  bool _showMudSeries = false;
+  bool _showAllStandby = false;
 
   @override
   void initState() {
@@ -210,46 +216,8 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
         children: [
-          // Live status banner
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [_accentDark, _accent]),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.sensors_rounded, color: Colors.white, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Monitoring Kualitas Air Real-time',
-                        style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800),
-                      ),
-                      Text(
-                        'Terakhir update: ${_formatDateTime(data.phTime)}',
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Text(
-                    'LIVE',
-                    style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          // Executive SPARING Telemetry Illustration Card
+          _buildSparingIllustrationCard(data),
           const SizedBox(height: 14),
 
           // 2x2 Live Sensor Grid
@@ -310,7 +278,11 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
           ),
           const SizedBox(height: 16),
 
-          // Trend Charts
+          // Multi-Sensor & Station Comparison Chart
+          _buildMultiSensorComparisonCard(data),
+          const SizedBox(height: 14),
+
+          // Individual Sensor Trend Charts
           _buildTrendSection('Tren pH Air (Real-time)', data.phTrend, const Color(0xFF059669), 'pH', thresholdMin: 6.0, thresholdMax: 9.0),
           const SizedBox(height: 12),
           _buildTrendSection('Tren TSS (mg/L)', data.tssTrend, const Color(0xFF0284C7), 'mg/L', thresholdMax: 300),
@@ -321,9 +293,26 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
           const SizedBox(height: 18),
 
           // SPARING Devices
-          const Text(
-            'Logger SPARING Aktif',
-            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Logger SPARING Aktif',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${data.sparingDevices.where((d) => d.ph != null || d.tss != null).length} ONLINE',
+                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: _accentDark),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 4),
           Text(
@@ -334,42 +323,438 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
           ...data.sparingDevices.where((d) => d.ph != null || d.tss != null).map(_buildSucofindoDeviceCard),
           if (data.sparingDevices.any((d) => d.ph == null && d.tss == null)) ...[
             const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Logger Terdaftar Lainnya (Standby)',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+            _buildStandbyLoggersCard(
+              data.sparingDevices.where((d) => d.ph == null && d.tss == null).toList(),
+              data.sparingDevices.where((d) => d.ph != null || d.tss != null).length,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSparingIllustrationCard(SparingDashboardData data) {
+    final ph = data.phValue;
+    final tss = data.tssValue;
+    final flow = data.flowRate;
+    final isCompliant = (ph == null || (ph >= 6.0 && ph <= 9.0)) && (tss == null || tss <= 300.0);
+    final activeCount = data.sparingDevices.where((d) => d.ph != null || d.tss != null).length;
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0F172A), Color(0xFF064E3B)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.22), blurRadius: 18, offset: const Offset(0, 6)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(color: Color(0xFF10B981), shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 7),
+                const Expanded(
+                  child: Text(
+                    'TELEMETRI SPARING • OUTFLOW SETTLING POND',
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF6EE7B7), letterSpacing: 0.4),
                   ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: data.sparingDevices
-                        .where((d) => d.ph == null && d.tss == null)
-                        .map(
-                          (d) => Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${d.uid} (${d.location})',
-                              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (isCompliant ? const Color(0xFF10B981) : const Color(0xFFEF4444)).withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: (isCompliant ? const Color(0xFF34D399) : const Color(0xFFFCA5A5)).withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Text(
+                    isCompliant ? 'BAKU MUTU AMAN' : 'PERLU TINDAKAN',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w900,
+                      color: isCompliant ? const Color(0xFF6EE7B7) : const Color(0xFFFECACA),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 112,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _SparingStationPainter(
+                ph: ph,
+                tss: tss,
+                waterLevel: data.waterLevel,
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.24),
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
+            ),
+            child: Row(
+              children: [
+                _illusMetric('pH Probe', _formatNum(ph), '', const Color(0xFF34D399)),
+                _illusDivider(),
+                _illusMetric('TSS Optical', _formatNum(tss, decimals: 1), 'mg/L', const Color(0xFF38BDF8)),
+                _illusDivider(),
+                _illusMetric('Debit Outflow', _formatNum(flow, decimals: 1), 'm³/h', const Color(0xFF2DD4BF)),
+                _illusDivider(),
+                _illusMetric('Station', '${activeCount + 1}', 'Aktif', const Color(0xFFFBBF24)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _illusMetric(String label, String val, String unit, Color color) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 9.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          RichText(
+            text: TextSpan(
+              text: val,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: color),
+              children: [
+                if (unit.isNotEmpty)
+                  TextSpan(
+                    text: ' $unit',
+                    style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: Color(0xFFCBD5E1)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _illusDivider() => Container(width: 1, height: 24, color: Colors.white.withValues(alpha: 0.12));
+
+  Widget _buildMultiSensorComparisonCard(SparingDashboardData data) {
+    final activeDevices = data.sparingDevices.where((d) => d.ph != null || d.tss != null).toList();
+    final stations = <({String label, double? ph, double? tss, double? debit, Color color})>[
+      (label: 'Enviro Central', ph: data.phValue, tss: data.tssValue, debit: data.flowRate, color: const Color(0xFF059669)),
+      for (int i = 0; i < activeDevices.length; i++)
+        (
+          label: activeDevices[i].location.isNotEmpty && activeDevices[i].location != '-'
+              ? activeDevices[i].location
+              : activeDevices[i].name,
+          ph: activeDevices[i].ph,
+          tss: activeDevices[i].tss,
+          debit: activeDevices[i].debit,
+          color: i == 0 ? const Color(0xFF0284C7) : const Color(0xFF7C3AED),
+        ),
+      if (data.manualEntries.isNotEmpty)
+        (
+          label: 'Manual (${data.manualEntries.first.location})',
+          ph: data.manualEntries.first.ph,
+          tss: data.manualEntries.first.tss,
+          debit: data.manualEntries.first.debitOutlet,
+          color: const Color(0xFFD97706),
+        ),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.04), blurRadius: 12, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.multiline_chart_rounded, size: 18, color: _accent),
+              const SizedBox(width: 7),
+              const Expanded(
+                child: Text(
+                  'Komparasi Multi-Sensor & SPARING',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                ),
+              ),
+              _modeChip('Multi-Sensor', _chartModeIdx == 0, () => setState(() => _chartModeIdx = 0)),
+              const SizedBox(width: 5),
+              _modeChip('Antar SPARING', _chartModeIdx == 1, () => setState(() => _chartModeIdx = 1)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_chartModeIdx == 0) ...[
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _seriesToggleChip('pH', const Color(0xFF059669), _showPhSeries, () => setState(() => _showPhSeries = !_showPhSeries)),
+                _seriesToggleChip('TSS', const Color(0xFF0284C7), _showTssSeries, () => setState(() => _showTssSeries = !_showTssSeries)),
+                _seriesToggleChip('Debit', const Color(0xFF0D9488), _showFlowSeries, () => setState(() => _showFlowSeries = !_showFlowSeries)),
+                _seriesToggleChip('Mud', const Color(0xFFD97706), _showMudSeries, () => setState(() => _showMudSeries = !_showMudSeries)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 118,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _MultiSensorOverlayPainter(
+                  phPoints: _showPhSeries ? data.phTrend : const [],
+                  tssPoints: _showTssSeries ? data.tssTrend : const [],
+                  flowPoints: _showFlowSeries ? data.flowTrend : const [],
+                  mudPoints: _showMudSeries ? data.mudTrend : const [],
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Grafik overlay ternormalisasi (0–100% rentang) untuk membandingkan pola antar 4 sensor secara bersamaan.',
+              style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+            ),
+          ] else ...[
+            ...stations.map((s) {
+              final phVal = s.ph;
+              final tssVal = s.tss;
+              final phRatio = phVal != null ? (phVal / 14.0).clamp(0.05, 1.0) : 0.0;
+              final tssRatio = tssVal != null ? (tssVal / 300.0).clamp(0.03, 1.0) : 0.0;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(width: 8, height: 8, decoration: BoxDecoration(color: s.color, shape: BoxShape.circle)),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(s.label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                        ),
+                        Text(
+                          'Debit: ${_formatNum(s.debit, decimals: 1)} m³/h',
+                          style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 7),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 72,
+                          child: Text('pH ${_formatNum(phVal)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                        ),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: phRatio,
+                              minHeight: 6,
+                              backgroundColor: const Color(0xFFE2E8F0),
+                              valueColor: AlwaysStoppedAnimation<Color>(s.color),
                             ),
                           ),
-                        )
-                        .toList(),
-                  ),
-                ],
+                        ),
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          width: 86,
+                          child: Text('TSS ${_formatNum(tssVal, decimals: 1)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                        ),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: tssRatio,
+                              minHeight: 6,
+                              backgroundColor: const Color(0xFFE2E8F0),
+                              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF0284C7)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _modeChip(String label, bool active, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: active ? _accent : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: active ? Colors.white : const Color(0xFF475569)),
+        ),
+      ),
+    );
+  }
+
+  Widget _seriesToggleChip(String label, Color color, bool active, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: active ? color.withValues(alpha: 0.14) : const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: active ? color : const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 7, height: 7, decoration: BoxDecoration(color: active ? color : const Color(0xFF94A3B8), shape: BoxShape.circle)),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: active ? color : const Color(0xFF94A3B8)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStandbyLoggersCard(List<SparingDeviceReading> standby, int onlineCount) {
+    final visible = _showAllStandby ? standby : standby.take(4).toList();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(9)),
+                child: const Icon(Icons.pause_circle_outline_rounded, size: 17, color: Color(0xFFD97706)),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Armada Logger SPARING (Standby)',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                    ),
+                    Text(
+                      '$onlineCount Online • ${standby.length} Unit Siaga / Menunggu Telemetri',
+                      style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+              childAspectRatio: 2.35,
+            ),
+            itemCount: visible.length,
+            itemBuilder: (ctx, i) {
+              final d = visible[i];
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      children: [
+                        Container(width: 7, height: 7, decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle)),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            d.name.isNotEmpty ? d.name : d.uid,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${d.location} • STANDBY',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          if (standby.length > 4) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: TextButton(
+                onPressed: () => setState(() => _showAllStandby = !_showAllStandby),
+                style: TextButton.styleFrom(
+                  backgroundColor: const Color(0xFFF1F5F9),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: Text(
+                  _showAllStandby ? 'Tampilkan Lebih Sedikit' : 'Lihat Semua ${standby.length} Unit Standby',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                ),
               ),
             ),
           ],
@@ -1151,6 +1536,7 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
     final remarksCtrl = TextEditingController();
 
     bool isSubmitting = false;
+    bool showChemSection = false;
 
     showModalBottomSheet(
       context: context,
@@ -1385,47 +1771,83 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
                     ],
                     const SizedBox(height: 16),
 
-                    // Section 3: Bahan Kimia (2x2 spacious grid)
-                    _buildSheetSectionTitle('Pemakaian & Stok Kimia (Opsional)', Icons.science_outlined),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: caoUsageCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: _modernInputDeco(label: 'Pemakaian CaO', hint: '0', suffixText: 'kg'),
-                          ),
+                    // Section 3: Collapsible Bahan Kimia
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => setModalState(() => showChemSection = !showChemSection),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: stockCaoCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: _modernInputDeco(label: 'Stok CaO', hint: '0', suffixText: 'kg'),
-                          ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.science_outlined, size: 17, color: _accentDark),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Pemakaian & Stok Kimia (Opsional)',
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                              ),
+                            ),
+                            Text(
+                              showChemSection ? 'Tutup' : 'Isi Stok',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _accent),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              showChemSection ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                              color: _accent,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: stockNaohCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: _modernInputDeco(label: 'Stok NaOH', hint: '0', suffixText: 'L'),
+                    if (showChemSection) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: caoUsageCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: _modernInputDeco(label: 'Pemakaian CaO', hint: '0', suffixText: 'kg'),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: stockAlumCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: _modernInputDeco(label: 'Stok Alum', hint: '0', suffixText: 'kg'),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: stockCaoCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: _modernInputDeco(label: 'Stok CaO', hint: '0', suffixText: 'kg'),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: stockNaohCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: _modernInputDeco(label: 'Stok NaOH', hint: '0', suffixText: 'L'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: stockAlumCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: _modernInputDeco(label: 'Stok Alum', hint: '0', suffixText: 'kg'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 14),
 
                     // Section 4: Catatan
@@ -1606,4 +2028,173 @@ class _TrendLinePainter extends CustomPainter {
   bool shouldRepaint(covariant _TrendLinePainter oldDelegate) {
     return oldDelegate.points != points || oldDelegate.color != color;
   }
+}
+
+class _SparingStationPainter extends CustomPainter {
+  final double? ph;
+  final double? tss;
+  final double? waterLevel;
+
+  _SparingStationPainter({this.ph, this.tss, this.waterLevel});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // 1. Settling Pond basin & water
+    final waterTop = h * 0.44;
+    final pondRight = w * 0.52;
+    final waterPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          const Color(0xFF0D9488).withValues(alpha: 0.72),
+          const Color(0xFF064E3B).withValues(alpha: 0.92),
+        ],
+      ).createShader(Rect.fromLTWH(10, waterTop, pondRight - 10, h - waterTop - 10));
+
+    final pondPath = Path()
+      ..moveTo(10, waterTop + 4)
+      ..quadraticBezierTo(w * 0.14, waterTop - 3, w * 0.28, waterTop + 3)
+      ..quadraticBezierTo(w * 0.41, waterTop + 8, pondRight, waterTop + 2)
+      ..lineTo(pondRight, h - 10)
+      ..lineTo(10, h - 10)
+      ..close();
+    canvas.drawPath(pondPath, waterPaint);
+
+    // Pond embankment outline
+    final bankPaint = Paint()
+      ..color = const Color(0xFF334155)
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(Offset(10, waterTop - 8), Offset(10, h - 10), bankPaint);
+    canvas.drawLine(Offset(10, h - 10), Offset(w - 10, h - 10), bankPaint);
+
+    // 2. Outflow channel pipe
+    final pipeY = h * 0.62;
+    final pipePaint = Paint()
+      ..color = const Color(0xFF0284C7).withValues(alpha: 0.75)
+      ..strokeWidth = 8
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(pondRight - 2, pipeY), Offset(w * 0.86, pipeY), pipePaint);
+
+    // Flow arrows inside pipe
+    final arrowPaint = Paint()
+      ..color = const Color(0xFF7DD3FC)
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke;
+    for (final frac in [0.58, 0.70, 0.80]) {
+      final ax = w * frac;
+      canvas.drawLine(Offset(ax - 5, pipeY - 3), Offset(ax, pipeY), arrowPaint);
+      canvas.drawLine(Offset(ax - 5, pipeY + 3), Offset(ax, pipeY), arrowPaint);
+    }
+
+    // 3. Sensor Probes (pH, TSS, Flowmeter, Mud)
+    void drawProbe(double x, double topY, double tipY, Color c) {
+      canvas.drawLine(Offset(x, topY), Offset(x, tipY), Paint()..color = const Color(0xFF94A3B8)..strokeWidth = 2);
+      canvas.drawCircle(Offset(x, tipY), 4.5, Paint()..color = c);
+      canvas.drawCircle(Offset(x, tipY), 2, Paint()..color = Colors.white);
+    }
+
+    drawProbe(w * 0.18, h * 0.28, waterTop + 20, const Color(0xFF10B981)); // pH
+    drawProbe(w * 0.34, h * 0.28, waterTop + 26, const Color(0xFF38BDF8)); // TSS
+    drawProbe(w * 0.46, h * 0.32, h - 16, const Color(0xFFF59E0B)); // Mud
+    drawProbe(w * 0.68, h * 0.34, pipeY, const Color(0xFF2DD4BF)); // Flowmeter
+
+    // 4. KLHK Telemetry Gateway Tower (right)
+    final tx = w * 0.90;
+    final towerPaint = Paint()
+      ..color = const Color(0xFFCBD5E1)
+      ..strokeWidth = 2.2;
+    canvas.drawLine(Offset(tx - 6, h - 10), Offset(tx, h * 0.24), towerPaint);
+    canvas.drawLine(Offset(tx + 6, h - 10), Offset(tx, h * 0.24), towerPaint);
+    canvas.drawCircle(Offset(tx, h * 0.22), 4, Paint()..color = const Color(0xFF10B981));
+
+    // Signal arcs
+    final arcPaint = Paint()
+      ..color = const Color(0xFF34D399).withValues(alpha: 0.7)
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke;
+    for (final r in [9.0, 15.0]) {
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset(tx, h * 0.22), radius: r),
+        -2.5,
+        1.9,
+        false,
+        arcPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparingStationPainter oldDelegate) =>
+      oldDelegate.ph != ph || oldDelegate.tss != tss || oldDelegate.waterLevel != waterLevel;
+}
+
+class _MultiSensorOverlayPainter extends CustomPainter {
+  final List<SparingTrendPoint> phPoints;
+  final List<SparingTrendPoint> tssPoints;
+  final List<SparingTrendPoint> flowPoints;
+  final List<SparingTrendPoint> mudPoints;
+
+  _MultiSensorOverlayPainter({
+    required this.phPoints,
+    required this.tssPoints,
+    required this.flowPoints,
+    required this.mudPoints,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = const Color(0xFFE2E8F0)
+      ..strokeWidth = 1;
+    for (int i = 0; i <= 3; i++) {
+      final y = size.height * (i / 3);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    void drawNormalizedSeries(List<SparingTrendPoint> pts, Color color) {
+      if (pts.length < 2) return;
+      double minV = pts.map((e) => e.value).reduce((a, b) => a < b ? a : b);
+      double maxV = pts.map((e) => e.value).reduce((a, b) => a > b ? a : b);
+      if ((maxV - minV).abs() < 0.001) {
+        minV -= 1;
+        maxV += 1;
+      }
+      final path = Path();
+      for (int i = 0; i < pts.length; i++) {
+        final x = (i / (pts.length - 1)) * size.width;
+        final norm = ((pts[i].value - minV) / (maxV - minV)).clamp(0.0, 1.0);
+        final y = size.height - (norm * (size.height - 12)) - 6;
+        if (i == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..strokeWidth = 2.2
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+      final lastNorm = ((pts.last.value - minV) / (maxV - minV)).clamp(0.0, 1.0);
+      final lastY = size.height - (lastNorm * (size.height - 12)) - 6;
+      canvas.drawCircle(Offset(size.width, lastY), 3.5, Paint()..color = color);
+    }
+
+    drawNormalizedSeries(phPoints, const Color(0xFF059669));
+    drawNormalizedSeries(tssPoints, const Color(0xFF0284C7));
+    drawNormalizedSeries(flowPoints, const Color(0xFF0D9488));
+    drawNormalizedSeries(mudPoints, const Color(0xFFD97706));
+  }
+
+  @override
+  bool shouldRepaint(covariant _MultiSensorOverlayPainter oldDelegate) => true;
 }
