@@ -40,6 +40,8 @@ namespace Indexsafe.Api.Controllers
             const string sql = @"
                 IF COL_LENGTH('dbo.tbl_t_revegetasi_harian', 'perusahaan') IS NULL
                     ALTER TABLE dbo.tbl_t_revegetasi_harian ADD perusahaan NVARCHAR(150) NULL, spv_nik NVARCHAR(30) NULL, spv_nama NVARCHAR(120) NULL, approved_at DATETIME2 NULL;
+                IF COL_LENGTH('dbo.tbl_t_revegetasi_harian', 'crew_niks') IS NULL
+                    ALTER TABLE dbo.tbl_t_revegetasi_harian ADD crew_niks NVARCHAR(500) NULL;
                 IF COL_LENGTH('dbo.tbl_t_nursery_harian', 'perusahaan') IS NULL
                     ALTER TABLE dbo.tbl_t_nursery_harian ADD perusahaan NVARCHAR(150) NULL, pic_nik NVARCHAR(30) NULL, spv_nik NVARCHAR(30) NULL, spv_nama NVARCHAR(120) NULL;
                 IF COL_LENGTH('dbo.tbl_t_permintaan_bibit', 'pemohon_nik') IS NULL
@@ -167,53 +169,96 @@ namespace Indexsafe.Api.Controllers
         {
             try
             {
-                var q = from k in _sapContext.Karyawans.AsNoTracking()
-                        join p in _sapContext.Personals.AsNoTracking() on k.IdPersonal equals p.IdPersonal
-                        join j in _sapContext.Jabatans.AsNoTracking() on k.IdJabatan equals j.JabatanId into jg
-                        from j in jg.DefaultIfEmpty()
-                        join d in _sapContext.Departemens.AsNoTracking() on k.IdDepartemen equals d.DepartemenId into dg
-                        from d in dg.DefaultIfEmpty()
-                        join c in _sapContext.Perusahaans.AsNoTracking() on k.IdPerusahaan equals c.PerusahaanId into cg
-                        from c in cg.DefaultIfEmpty()
-                        where k.StatusAktif
-                        select new
-                        {
-                            nik = k.NoNik,
-                            nama = p.NamaLengkap,
-                            departemen = d != null ? d.NamaDepartemen : "",
-                            jabatan = j != null ? j.NamaJabatan : "Staff",
-                            perusahaan = c != null ? c.NamaPerusahaan : "",
-                            companyId = k.IdPerusahaan
-                        };
+                var qInternal = from k in _sapContext.Karyawans.AsNoTracking()
+                                join p in _sapContext.Personals.AsNoTracking() on k.IdPersonal equals p.IdPersonal
+                                join j in _sapContext.Jabatans.AsNoTracking() on k.IdJabatan equals j.JabatanId into jg
+                                from j in jg.DefaultIfEmpty()
+                                join d in _sapContext.Departemens.AsNoTracking() on k.IdDepartemen equals d.DepartemenId into dg
+                                from d in dg.DefaultIfEmpty()
+                                join c in _sapContext.Perusahaans.AsNoTracking() on k.IdPerusahaan equals c.PerusahaanId into cg
+                                from c in cg.DefaultIfEmpty()
+                                where k.StatusAktif
+                                select new NurseryEmployeeOptionDto
+                                {
+                                    Nik = k.NoNik,
+                                    Nama = p.NamaLengkap,
+                                    Departemen = d != null ? d.NamaDepartemen : "",
+                                    Jabatan = j != null ? j.NamaJabatan : "Staff",
+                                    Perusahaan = c != null ? c.NamaPerusahaan : "",
+                                    CompanyId = k.IdPerusahaan
+                                };
+
+                var qMitra = from m in _sapContext.MitraKaryawanAktifs.AsNoTracking()
+                             select new NurseryEmployeeOptionDto
+                             {
+                                 Nik = m.NoNik ?? "",
+                                 Nama = m.NamaLengkap ?? "",
+                                 Departemen = m.NamaDepartemen ?? "",
+                                 Jabatan = m.NamaJabatan ?? (m.NamaPosisi ?? "Staff"),
+                                 Perusahaan = m.NamaPerusahaan ?? "",
+                                 CompanyId = m.IdPerusahaan ?? 0
+                             };
 
                 if (envOnly)
                 {
-                    q = q.Where(e =>
-                        e.perusahaan.ToUpper().Contains("INDEXIM") &&
-                        (e.departemen.ToUpper().Contains("ENV") || e.departemen.ToUpper().Contains("LINGKUNGAN")));
+                    qInternal = qInternal.Where(e =>
+                        e.Perusahaan.ToUpper().Contains("INDEXIM") &&
+                        (e.Departemen.ToUpper().Contains("ENV") || e.Departemen.ToUpper().Contains("LINGKUNGAN")));
+                    qMitra = qMitra.Where(e => false);
                 }
-                else if (companyId.HasValue && companyId.Value > 0)
+                else
                 {
-                    q = q.Where(e => e.companyId == companyId.Value);
-                }
-                else if (!string.IsNullOrWhiteSpace(companyName))
-                {
-                    var cn = companyName.Trim().ToLower();
-                    q = q.Where(e => e.perusahaan.ToLower().Contains(cn));
+                    if (companyId.HasValue && companyId.Value > 0 && !string.IsNullOrWhiteSpace(companyName))
+                    {
+                        var cn = companyName.Trim().ToLower();
+                        var cid = companyId.Value;
+                        qInternal = qInternal.Where(e => e.CompanyId == cid || e.Perusahaan.ToLower().Contains(cn));
+                        qMitra = qMitra.Where(e => e.CompanyId == cid || e.Perusahaan.ToLower().Contains(cn));
+                    }
+                    else if (companyId.HasValue && companyId.Value > 0)
+                    {
+                        var cid = companyId.Value;
+                        qInternal = qInternal.Where(e => e.CompanyId == cid);
+                        qMitra = qMitra.Where(e => e.CompanyId == cid);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(companyName))
+                    {
+                        var cn = companyName.Trim().ToLower();
+                        qInternal = qInternal.Where(e => e.Perusahaan.ToLower().Contains(cn));
+                        qMitra = qMitra.Where(e => e.Perusahaan.ToLower().Contains(cn));
+                    }
                 }
 
                 if (!string.IsNullOrWhiteSpace(query))
                 {
                     var cleanQ = query.Trim().ToLower();
-                    q = q.Where(e => e.nama.ToLower().Contains(cleanQ) || e.nik.ToLower().Contains(cleanQ));
+                    qInternal = qInternal.Where(e => e.Nama.ToLower().Contains(cleanQ) || e.Nik.ToLower().Contains(cleanQ));
+                    qMitra = qMitra.Where(e => e.Nama.ToLower().Contains(cleanQ) || e.Nik.ToLower().Contains(cleanQ));
                 }
 
-                var list = await q
-                    .OrderBy(e => e.nama)
-                    .Take(Math.Clamp(limit, 1, 100))
-                    .ToListAsync();
+                int takeCount = Math.Clamp(limit, 1, 100);
+                var internalList = await qInternal.OrderBy(e => e.Nama).Take(takeCount).ToListAsync();
+                var mitraList = await qMitra.OrderBy(e => e.Nama).Take(takeCount).ToListAsync();
 
-                return Ok(new { status = true, data = list });
+                var merged = internalList
+                    .Concat(mitraList)
+                    .Where(e => !string.IsNullOrWhiteSpace(e.Nik) && !string.IsNullOrWhiteSpace(e.Nama))
+                    .GroupBy(e => e.Nik.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.First())
+                    .OrderBy(e => e.Nama)
+                    .Take(takeCount)
+                    .Select(e => new
+                    {
+                        nik = e.Nik,
+                        nama = e.Nama,
+                        departemen = e.Departemen,
+                        jabatan = e.Jabatan,
+                        perusahaan = e.Perusahaan,
+                        companyId = e.CompanyId
+                    })
+                    .ToList();
+
+                return Ok(new { status = true, data = merged });
             }
             catch (Exception ex)
             {
@@ -448,31 +493,76 @@ namespace Indexsafe.Api.Controllers
                 await conn.OpenAsync();
                 await EnsureExtendedColumnsAsync(conn);
 
-                var docNo = $"REV-{DateTime.UtcNow:yyyyMMddHHmmss}";
-                const string sql = @"
-                    INSERT INTO dbo.tbl_t_revegetasi_harian
-                        (no_dokumen, tanggal, week_no, lokasi_id, perusahaan, crew, jumlah_pekerja, jam_kerja, pekerjaan_id, luas_dikerjakan_ha, status_approval, created_by_nik, spv_nik, spv_nama)
-                    OUTPUT INSERTED.rev_id
-                    VALUES
-                        (@doc, @tgl, @wk, @loc, @comp, @crew, @emp, @jam, @pkj, @luas, @st, @nik, @spvNik, @spvNama);";
+                var crewNiksCsv = dto.CrewNiks != null && dto.CrewNiks.Count > 0
+                    ? string.Join(",", dto.CrewNiks.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct())
+                    : null;
+                var targetStatus = string.IsNullOrWhiteSpace(dto.StatusApproval) ? "Pending SPV" : dto.StatusApproval.Trim();
+                long revId = 0;
+                string docNo = $"REV-{DateTime.UtcNow:yyyyMMddHHmmss}";
 
-                await using var cmd = new SqlCommand(sql, conn);
-                cmd.Parameters.AddWithValue("@doc", docNo);
-                cmd.Parameters.AddWithValue("@tgl", DateTime.Parse(dto.Tanggal));
-                cmd.Parameters.AddWithValue("@wk", dto.WeekNo);
-                cmd.Parameters.AddWithValue("@loc", dto.LokasiId);
-                cmd.Parameters.AddWithValue("@comp", (object?)dto.Perusahaan ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@crew", (object?)dto.Crew ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@emp", dto.JumlahPekerja);
-                cmd.Parameters.AddWithValue("@jam", dto.JamKerja);
-                cmd.Parameters.AddWithValue("@pkj", dto.PekerjaanId);
-                cmd.Parameters.AddWithValue("@luas", dto.LuasDikerjakanHa);
-                cmd.Parameters.AddWithValue("@st", dto.StatusApproval ?? "Pending SPV");
-                cmd.Parameters.AddWithValue("@nik", CurrentNik);
-                cmd.Parameters.AddWithValue("@spvNik", (object?)dto.SpvNik ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@spvNama", (object?)dto.SpvNama ?? DBNull.Value);
+                if (dto.DraftId.HasValue && dto.DraftId.Value > 0)
+                {
+                    await using var chk = new SqlCommand("SELECT ISNULL(no_dokumen, '') FROM dbo.tbl_t_revegetasi_harian WHERE rev_id = @id", conn);
+                    chk.Parameters.AddWithValue("@id", dto.DraftId.Value);
+                    var existingDoc = (await chk.ExecuteScalarAsync())?.ToString();
+                    if (!string.IsNullOrEmpty(existingDoc)) docNo = existingDoc;
 
-                var revId = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+                    const string sqlUpd = @"
+                        UPDATE dbo.tbl_t_revegetasi_harian
+                        SET tanggal = @tgl, week_no = @wk, lokasi_id = @loc, perusahaan = @comp, crew = @crew,
+                            crew_niks = @crewNiks, jumlah_pekerja = @emp, jam_kerja = @jam, pekerjaan_id = @pkj,
+                            luas_dikerjakan_ha = @luas, status_approval = @st, spv_nik = @spvNik, spv_nama = @spvNama
+                        WHERE rev_id = @id;";
+                    await using var ucmd = new SqlCommand(sqlUpd, conn);
+                    ucmd.Parameters.AddWithValue("@tgl", DateTime.Parse(dto.Tanggal));
+                    ucmd.Parameters.AddWithValue("@wk", dto.WeekNo);
+                    ucmd.Parameters.AddWithValue("@loc", dto.LokasiId);
+                    ucmd.Parameters.AddWithValue("@comp", (object?)dto.Perusahaan ?? DBNull.Value);
+                    ucmd.Parameters.AddWithValue("@crew", (object?)dto.Crew ?? DBNull.Value);
+                    ucmd.Parameters.AddWithValue("@crewNiks", (object?)crewNiksCsv ?? DBNull.Value);
+                    ucmd.Parameters.AddWithValue("@emp", dto.JumlahPekerja);
+                    ucmd.Parameters.AddWithValue("@jam", dto.JamKerja);
+                    ucmd.Parameters.AddWithValue("@pkj", dto.PekerjaanId);
+                    ucmd.Parameters.AddWithValue("@luas", dto.LuasDikerjakanHa);
+                    ucmd.Parameters.AddWithValue("@st", targetStatus);
+                    ucmd.Parameters.AddWithValue("@spvNik", (object?)dto.SpvNik ?? DBNull.Value);
+                    ucmd.Parameters.AddWithValue("@spvNama", (object?)dto.SpvNama ?? DBNull.Value);
+                    ucmd.Parameters.AddWithValue("@id", dto.DraftId.Value);
+                    await ucmd.ExecuteNonQueryAsync();
+                    revId = dto.DraftId.Value;
+
+                    await using var delDet = new SqlCommand("DELETE FROM dbo.tbl_t_revegetasi_detail_spesies WHERE rev_id = @id", conn);
+                    delDet.Parameters.AddWithValue("@id", revId);
+                    await delDet.ExecuteNonQueryAsync();
+                }
+                else
+                {
+                    const string sql = @"
+                        INSERT INTO dbo.tbl_t_revegetasi_harian
+                            (no_dokumen, tanggal, week_no, lokasi_id, perusahaan, crew, crew_niks, jumlah_pekerja, jam_kerja, pekerjaan_id, luas_dikerjakan_ha, status_approval, created_by_nik, spv_nik, spv_nama)
+                        OUTPUT INSERTED.rev_id
+                        VALUES
+                            (@doc, @tgl, @wk, @loc, @comp, @crew, @crewNiks, @emp, @jam, @pkj, @luas, @st, @nik, @spvNik, @spvNama);";
+
+                    await using var cmd = new SqlCommand(sql, conn);
+                    cmd.Parameters.AddWithValue("@doc", docNo);
+                    cmd.Parameters.AddWithValue("@tgl", DateTime.Parse(dto.Tanggal));
+                    cmd.Parameters.AddWithValue("@wk", dto.WeekNo);
+                    cmd.Parameters.AddWithValue("@loc", dto.LokasiId);
+                    cmd.Parameters.AddWithValue("@comp", (object?)dto.Perusahaan ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@crew", (object?)dto.Crew ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@crewNiks", (object?)crewNiksCsv ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@emp", dto.JumlahPekerja);
+                    cmd.Parameters.AddWithValue("@jam", dto.JamKerja);
+                    cmd.Parameters.AddWithValue("@pkj", dto.PekerjaanId);
+                    cmd.Parameters.AddWithValue("@luas", dto.LuasDikerjakanHa);
+                    cmd.Parameters.AddWithValue("@st", targetStatus);
+                    cmd.Parameters.AddWithValue("@nik", CurrentNik);
+                    cmd.Parameters.AddWithValue("@spvNik", (object?)dto.SpvNik ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@spvNama", (object?)dto.SpvNama ?? DBNull.Value);
+
+                    revId = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+                }
 
                 if (dto.Details != null)
                 {
@@ -489,13 +579,28 @@ namespace Indexsafe.Api.Controllers
                     }
                 }
 
-                if ((dto.StatusApproval ?? "Pending SPV") == "Pending SPV" && !string.IsNullOrWhiteSpace(dto.SpvNik))
+                if (targetStatus == "Pending SPV")
                 {
-                    await SendSapNotificationAsync(
-                        dto.SpvNik!,
-                        "Approval Laporan Revegetasi",
-                        $"{CurrentName} mengajukan laporan Revegetasi ({docNo}, {dto.LuasDikerjakanHa:0.##} Ha) untuk diverifikasi/disetujui.",
-                        "nursery");
+                    if (!string.IsNullOrWhiteSpace(dto.SpvNik))
+                    {
+                        await SendSapNotificationAsync(
+                            dto.SpvNik!,
+                            "Approval Laporan Revegetasi",
+                            $"{CurrentName} mengajukan laporan Revegetasi ({docNo}, {dto.LuasDikerjakanHa:0.##} Ha) untuk diverifikasi/disetujui.",
+                            "nursery");
+                    }
+                    if (dto.CrewNiks != null)
+                    {
+                        foreach (var picNik in dto.CrewNiks.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct())
+                        {
+                            if (picNik == dto.SpvNik) continue;
+                            await SendSapNotificationAsync(
+                                picNik,
+                                "Penugasan Lapangan Revegetasi",
+                                $"Anda tercatat sebagai Penanggung Jawab Lapangan pada laporan Revegetasi ({docNo}) oleh {CurrentName}.",
+                                "nursery");
+                        }
+                    }
                 }
 
                 return Ok(new { status = true, id = docNo, recordId = revId });
@@ -757,13 +862,15 @@ namespace Indexsafe.Api.Controllers
                 }
                 else
                 {
-                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,'') FROM dbo.tbl_t_revegetasi_harian WHERE rev_id = @id", conn);
+                    string crewNiksRev = "";
+                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,''), ISNULL(crew_niks,'') FROM dbo.tbl_t_revegetasi_harian WHERE rev_id = @id", conn);
                     sel.Parameters.AddWithValue("@id", dto.RecordId);
                     await using var r = await sel.ExecuteReaderAsync();
                     if (await r.ReadAsync())
                     {
                         requesterNik = r.GetString(0);
                         docNo = r.GetString(1);
+                        crewNiksRev = r.GetString(2);
                     }
                     await r.CloseAsync();
 
@@ -775,6 +882,20 @@ namespace Indexsafe.Api.Controllers
                     upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
                     upd.Parameters.AddWithValue("@id", dto.RecordId);
                     await upd.ExecuteNonQueryAsync();
+
+                    if (!string.IsNullOrWhiteSpace(crewNiksRev))
+                    {
+                        var stLbl = newStatus == "Approved" ? "DISETUJUI (MASUK DATA)" : "DITOLAK";
+                        foreach (var picNik in crewNiksRev.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Distinct())
+                        {
+                            if (picNik == requesterNik) continue;
+                            await SendSapNotificationAsync(
+                                picNik,
+                                $"Laporan Revegetasi {docNo}: {newStatus}",
+                                $"Laporan Revegetasi ({docNo}) yang Anda tangani telah {stLbl} oleh {approverDisplay}.",
+                                "nursery");
+                        }
+                    }
                 }
 
                 if (!string.IsNullOrWhiteSpace(requesterNik))
@@ -1094,13 +1215,25 @@ namespace Indexsafe.Api.Controllers
         }
     }
 
+    public class NurseryEmployeeOptionDto
+    {
+        public string Nik { get; set; } = "";
+        public string Nama { get; set; } = "";
+        public string Departemen { get; set; } = "";
+        public string Jabatan { get; set; } = "";
+        public string Perusahaan { get; set; } = "";
+        public int CompanyId { get; set; }
+    }
+
     public class RevegetasiInputDto
     {
+        public long? DraftId { get; set; }
         public string Tanggal { get; set; } = "";
         public int WeekNo { get; set; }
         public int LokasiId { get; set; }
         public string? Perusahaan { get; set; }
         public string? Crew { get; set; }
+        public List<string>? CrewNiks { get; set; }
         public int JumlahPekerja { get; set; }
         public double JamKerja { get; set; }
         public int PekerjaanId { get; set; }

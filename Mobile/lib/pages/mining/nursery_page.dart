@@ -956,7 +956,7 @@ class _NurseryPageState extends State<NurseryPage> {
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
-                      children: ['Semua', 'Menunggu Persetujuan', 'Menunggu Penyiapan', 'Selesai', 'Rejected', 'Cancelled'].map((f) {
+                      children: ['Semua', 'Draft', 'Menunggu Persetujuan', 'Menunggu Penyiapan', 'Selesai', 'Rejected', 'Cancelled'].map((f) {
                         final sel = _historyFilter == f;
                         return Padding(
                           padding: const EdgeInsets.only(right: 6),
@@ -2029,7 +2029,14 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
       companyId: _selectedCompany!.id,
       companyName: _selectedCompany!.nama,
     );
-    if (emp != null && !_crewMembers.any((c) => c.nik == emp.nik)) {
+    if (emp != null) {
+      if (_crewMembers.any((c) => c.nik == emp.nik)) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${emp.nama} sudah ditambahkan sebagai Penanggung Jawab.'), backgroundColor: _kAmber),
+        );
+        return;
+      }
       setState(() {
         _crewMembers.add(emp);
         _workersCtrl.text = '${_crewMembers.length}';
@@ -2038,15 +2045,21 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
   }
 
   Future<void> _submit({bool isDraft = false}) async {
-    if (_loc == null || _jobType == null || _selectedCompany == null) {
+    if (_loc == null || _selectedCompany == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Lengkapi lokasi blok, perusahaan pelaksana, dan jenis pekerjaan'), backgroundColor: Color(0xFFDC2626)),
+        const SnackBar(content: Text('Pilih lokasi blok dan perusahaan pelaksana terlebih dahulu'), backgroundColor: Color(0xFFDC2626)),
+      );
+      return;
+    }
+    if (!isDraft && _jobType == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih jenis pekerjaan terlebih dahulu'), backgroundColor: Color(0xFFDC2626)),
       );
       return;
     }
     if (!isDraft && _spvEnv == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih SPV Environmental (PT Indexim Coalindo) untuk approval'), backgroundColor: Color(0xFFDC2626)),
+        const SnackBar(content: Text('Pilih Atasan / Penyetuju untuk approval'), backgroundColor: Color(0xFFDC2626)),
       );
       return;
     }
@@ -2061,7 +2074,7 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
             })
         .toList();
 
-    if (details.isEmpty && luas <= 0) {
+    if (!isDraft && details.isEmpty && luas <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Isi luas pekerjaan (Ha) atau minimal 1 rincian spesies'), backgroundColor: Color(0xFFDC2626)),
       );
@@ -2070,6 +2083,9 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
 
     final totalQty = details.fold<double>(0, (a, b) => a + ((b['jumlah'] as num?)?.toDouble() ?? 0));
     final crewText = _crewMembers.isNotEmpty ? _crewMembers.map((c) => '${c.nama} (${c.nik})').join(', ') : 'Crew Lapangan';
+    final crewNiks = _crewMembers.map((c) => c.nik).where((n) => n.isNotEmpty).toList();
+    final jobId = _jobType?.id ?? (widget.masters.jobTypes.isNotEmpty ? widget.masters.jobTypes.first.id : 1);
+    final jobName = _jobType?.nama ?? 'Revegetasi';
 
     setState(() => _submitting = true);
     int recId = 0;
@@ -2081,9 +2097,10 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
         'lokasiId': _loc!.lokasiId,
         'perusahaan': _selectedCompany!.nama,
         'crew': crewText,
+        'crewNiks': crewNiks,
         'jumlahPekerja': int.tryParse(_workersCtrl.text) ?? 0,
         'jamKerja': double.tryParse(_hoursCtrl.text) ?? 8.0,
-        'pekerjaanId': _jobType!.id,
+        'pekerjaanId': jobId,
         'luasDikerjakanHa': luas,
         'statusApproval': isDraft ? 'Draft' : 'Pending SPV',
         'spvNik': _spvEnv?.nik,
@@ -2102,6 +2119,12 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
     }
 
     if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(isDraft ? 'Draft Revegetasi ($docId) berhasil disimpan!' : 'Laporan Revegetasi ($docId) berhasil diajukan!'),
+        backgroundColor: isDraft ? const Color(0xFF475569) : _kEmerald,
+      ),
+    );
     Navigator.of(context).pop(
       NurserySubmissionRecord(
         recordId: recId,
@@ -2109,7 +2132,7 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
         modul: 'Revegetasi',
         tanggal: DateFormat('dd MMM yyyy').format(_date),
         lokasi: _loc!.displayLabel,
-        ringkasan: '${_jobType!.nama} • ${luas.toStringAsFixed(2)} Ha • ${totalQty.toStringAsFixed(0)} btg',
+        ringkasan: '$jobName • ${luas.toStringAsFixed(2)} Ha • ${totalQty.toStringAsFixed(0)} btg',
         status: isDraft ? 'Draft' : 'Pending SPV',
         pelaksana: _selectedCompany!.nama,
         spvNik: _spvEnv?.nik ?? '',
@@ -2134,6 +2157,50 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          // Header banner profesional
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF064E3B), Color(0xFF059669)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: const [BoxShadow(color: Color(0x18059669), blurRadius: 12, offset: Offset(0, 4))],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.forest_rounded, color: Colors.white, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Pelaporan Revegetasi (P0 / P1 / P2)',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: Colors.white),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Minggu ke-${_isoWeek(_date)} (${_date.year}) • ${DateFormat('dd MMM yyyy').format(_date)}',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFFD1FAE5), fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
           _premiumFormCard(
             step: 'A',
             title: 'Waktu & Lokasi Blok STL',
@@ -2177,7 +2244,7 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
           const SizedBox(height: 12),
           _premiumFormCard(
             step: 'B',
-            title: 'Pelaksana & Crew Lapangan',
+            title: 'Perusahaan & Penanggung Jawab Lapangan',
             accent: _kSky,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2200,21 +2267,33 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
                 ),
                 const SizedBox(height: 10),
                 _pickerField(
-                  label: 'Tambah Crew (Karyawan Perusahaan Terpilih)',
-                  value: _crewMembers.isEmpty ? 'Ketuk untuk cari NIK / Nama karyawan...' : '${_crewMembers.length} karyawan dipilih',
+                  label: 'Tambah Penanggung Jawab Lapangan (Bisa > 1 Orang)',
+                  value: _crewMembers.isEmpty
+                      ? 'Ketuk untuk pilih karyawan (NIK / Nama)...'
+                      : '${_crewMembers.length} Penanggung Jawab dipilih (+ Tambah lagi)',
                   isPlaceholder: _crewMembers.isEmpty,
-                  icon: Icons.person_search_rounded,
+                  icon: Icons.group_add_rounded,
                   onTap: _addCrewMember,
                 ),
                 if (_crewMembers.isNotEmpty) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: _crewMembers
-                        .map((c) => Chip(
-                              label: Text('${c.nama} (${c.nik})', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                              deleteIcon: const Icon(Icons.close_rounded, size: 16),
+                        .map((c) => InputChip(
+                              avatar: CircleAvatar(
+                                backgroundColor: _kSky,
+                                child: Text(
+                                  c.nama.isNotEmpty ? c.nama[0].toUpperCase() : '?',
+                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white),
+                                ),
+                              ),
+                              backgroundColor: const Color(0xFFF0F9FF),
+                              side: const BorderSide(color: Color(0xFFBAE6FD)),
+                              label: Text('${c.nama} (${c.nik})',
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _kNavy)),
+                              deleteIcon: const Icon(Icons.close_rounded, size: 15, color: _kSky),
                               onDeleted: () => setState(() {
                                 _crewMembers.remove(c);
                                 _workersCtrl.text = '${_crewMembers.length}';
