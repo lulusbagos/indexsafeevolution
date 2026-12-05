@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'api.dart';
 
@@ -202,6 +203,63 @@ class NurseryMasterBundle {
       );
 }
 
+class NurseryRequestItemDetail {
+  final int reqDetailId;
+  final String jenisAset;
+  final String itemName;
+  final double jumlahDiminta;
+  final double? jumlahAktual;
+  final String satuan;
+  final String catatanRevisi;
+
+  NurseryRequestItemDetail({
+    required this.reqDetailId,
+    required this.jenisAset,
+    required this.itemName,
+    required this.jumlahDiminta,
+    this.jumlahAktual,
+    required this.satuan,
+    this.catatanRevisi = '',
+  });
+
+  factory NurseryRequestItemDetail.fromJson(Map<String, dynamic> j) => NurseryRequestItemDetail(
+        reqDetailId: _toInt(j['reqDetailId']),
+        jenisAset: j['jenisAset']?.toString() ?? '',
+        itemName: j['itemName']?.toString() ?? 'Item',
+        jumlahDiminta: _toDouble(j['jumlahDiminta']),
+        jumlahAktual: j['jumlahAktual'] != null ? _toDouble(j['jumlahAktual']) : null,
+        satuan: j['satuan']?.toString() ?? '',
+        catatanRevisi: j['catatanRevisi']?.toString() ?? '',
+      );
+}
+
+class NurseryDelegationLogItem {
+  final String role;
+  final String from;
+  final String to;
+  final String by;
+  final String reason;
+  final String at;
+
+  NurseryDelegationLogItem({
+    required this.role,
+    required this.from,
+    required this.to,
+    required this.by,
+    required this.reason,
+    required this.at,
+  });
+
+  factory NurseryDelegationLogItem.fromJson(Map<String, dynamic> j) => NurseryDelegationLogItem(
+        role: j['role']?.toString() ?? '',
+        from: j['from']?.toString() ?? '',
+        to: j['to']?.toString() ?? '',
+        by: j['by']?.toString() ?? '',
+        reason: j['reason']?.toString() ?? '',
+        at: j['at']?.toString() ?? '',
+      );
+}
+
 class NurserySubmissionRecord {
   final int recordId;
   final String id;
@@ -215,6 +273,23 @@ class NurserySubmissionRecord {
   final String spvNama;
   final String approvedBy;
   final String createdByNik;
+  final String createdByNama;
+  final String createdAtStr;
+  final String approvedAt;
+  final String catatanApproval;
+  final String picLapanganNik;
+  final String picLapanganNama;
+  final String assignedAt;
+  final String fotoSerahTerima;
+  final String catatanLapangan;
+  final String confirmedByNik;
+  final String confirmedByNama;
+  final String confirmedAt;
+  final String cancelledByNama;
+  final String cancelledAt;
+  final String catatanCancel;
+  final List<NurseryDelegationLogItem> delegationLog;
+  final List<NurseryRequestItemDetail> details;
 
   NurserySubmissionRecord({
     this.recordId = 0,
@@ -229,22 +304,71 @@ class NurserySubmissionRecord {
     this.spvNama = '',
     this.approvedBy = '',
     this.createdByNik = '',
+    this.createdByNama = '',
+    this.createdAtStr = '',
+    this.approvedAt = '',
+    this.catatanApproval = '',
+    this.picLapanganNik = '',
+    this.picLapanganNama = '',
+    this.assignedAt = '',
+    this.fotoSerahTerima = '',
+    this.catatanLapangan = '',
+    this.confirmedByNik = '',
+    this.confirmedByNama = '',
+    this.confirmedAt = '',
+    this.cancelledByNama = '',
+    this.cancelledAt = '',
+    this.catatanCancel = '',
+    this.delegationLog = const [],
+    this.details = const [],
   });
 
-  factory NurserySubmissionRecord.fromJson(Map<String, dynamic> j) => NurserySubmissionRecord(
-        recordId: _toInt(j['recordId']),
-        id: j['id']?.toString() ?? '',
-        modul: j['modul']?.toString() ?? '',
-        tanggal: j['tanggal']?.toString() ?? '-',
-        lokasi: j['lokasi']?.toString() ?? '-',
-        ringkasan: j['ringkasan']?.toString() ?? '-',
-        status: j['status']?.toString() ?? 'Pending SPV',
-        pelaksana: j['pelaksana']?.toString() ?? '-',
-        spvNik: j['spvNik']?.toString() ?? '',
-        spvNama: j['spvNama']?.toString() ?? '',
-        approvedBy: j['approvedBy']?.toString() ?? '',
-        createdByNik: j['createdByNik']?.toString() ?? '',
-      );
+  factory NurserySubmissionRecord.fromJson(Map<String, dynamic> j) {
+    List<NurseryDelegationLogItem> logs = [];
+    final rawLog = j['delegationLog'];
+    if (rawLog is String && rawLog.trim().startsWith('[')) {
+      try {
+        final decoded = jsonDecode(rawLog);
+        if (decoded is List) {
+          logs = decoded.map((e) => NurseryDelegationLogItem.fromJson(_asMap(e))).toList();
+        }
+      } catch (_) {}
+    } else if (rawLog is List) {
+      logs = rawLog.map((e) => NurseryDelegationLogItem.fromJson(_asMap(e))).toList();
+    }
+
+    return NurserySubmissionRecord(
+      recordId: _toInt(j['recordId']),
+      id: j['id']?.toString() ?? '',
+      modul: j['modul']?.toString() ?? '',
+      tanggal: j['tanggal']?.toString() ?? '-',
+      lokasi: j['lokasi']?.toString() ?? '-',
+      ringkasan: j['ringkasan']?.toString() ?? '-',
+      status: j['status']?.toString() ?? 'Pending SPV',
+      pelaksana: j['pelaksana']?.toString() ?? '-',
+      spvNik: j['spvNik']?.toString() ?? '',
+      spvNama: j['spvNama']?.toString() ?? '',
+      approvedBy: j['approvedBy']?.toString() ?? '',
+      createdByNik: j['createdByNik']?.toString() ?? '',
+      createdByNama: j['createdByNama']?.toString() ?? '',
+      createdAtStr: j['createdAtStr']?.toString() ?? '',
+      approvedAt: j['approvedAt']?.toString() ?? '',
+      catatanApproval: j['catatanApproval']?.toString() ?? '',
+      picLapanganNik: j['picLapanganNik']?.toString() ?? '',
+      picLapanganNama: j['picLapanganNama']?.toString() ?? '',
+      assignedAt: j['assignedAt']?.toString() ?? '',
+      fotoSerahTerima: j['fotoSerahTerima']?.toString() ?? '',
+      catatanLapangan: j['catatanLapangan']?.toString() ?? '',
+      confirmedByNik: j['confirmedByNik']?.toString() ?? '',
+      confirmedByNama: j['confirmedByNama']?.toString() ?? '',
+      confirmedAt: j['confirmedAt']?.toString() ?? '',
+      cancelledByNama: j['cancelledByNama']?.toString() ?? '',
+      cancelledAt: j['cancelledAt']?.toString() ?? '',
+      catatanCancel: j['catatanCancel']?.toString() ?? '',
+      delegationLog: logs,
+      details: _asList(j['details']).map((e) => NurseryRequestItemDetail.fromJson(_asMap(e))).toList(),
+    );
+  }
 }
 
 class NurseryCompanyOption {
@@ -398,6 +522,8 @@ class NurseryService {
     required String documentNo,
     required String action,
     String? catatan,
+    String? picLapanganNik,
+    String? picLapanganNama,
   }) async {
     try {
       final resp = await ApiService().dio.post('/nursery/approve', data: {
@@ -406,11 +532,72 @@ class NurseryService {
         'documentNo': documentNo,
         'action': action,
         if (catatan != null && catatan.isNotEmpty) 'catatan': catatan,
+        if (picLapanganNik != null && picLapanganNik.isNotEmpty) 'picLapanganNik': picLapanganNik,
+        if (picLapanganNama != null && picLapanganNama.isNotEmpty) 'picLapanganNama': picLapanganNama,
       });
       return _asMap(resp.data);
     } on DioException catch (e) {
       final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : e.message;
       throw Exception(msg ?? 'Gagal memproses approval');
+    }
+  }
+
+  static Future<Map<String, dynamic>> delegatePermintaan({
+    required int recordId,
+    required String role, // 'SPV' or 'FIELD'
+    required String targetNik,
+    required String targetNama,
+    String? reason,
+  }) async {
+    try {
+      final resp = await ApiService().dio.post('/nursery/delegate', data: {
+        'recordId': recordId,
+        'role': role,
+        'targetNik': targetNik,
+        'targetNama': targetNama,
+        if (reason != null && reason.isNotEmpty) 'reason': reason,
+      });
+      return _asMap(resp.data);
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : e.message;
+      throw Exception(msg ?? 'Gagal mengalihkan penugasan');
+    }
+  }
+
+  static Future<Map<String, dynamic>> cancelPermintaan({
+    required int recordId,
+    String? reason,
+  }) async {
+    try {
+      final resp = await ApiService().dio.post('/nursery/cancel', data: {
+        'recordId': recordId,
+        if (reason != null && reason.isNotEmpty) 'reason': reason,
+      });
+      return _asMap(resp.data);
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : e.message;
+      throw Exception(msg ?? 'Gagal membatalkan pengajuan');
+    }
+  }
+
+  static Future<Map<String, dynamic>> confirmFieldFulfillment({
+    required int recordId,
+    required String fotoPath,
+    required List<Map<String, dynamic>> items,
+    String? catatanLapangan,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'recordId': recordId.toString(),
+        if (catatanLapangan != null && catatanLapangan.isNotEmpty) 'catatanLapangan': catatanLapangan,
+        'itemsJson': jsonEncode(items),
+        'foto_serah_terima': await MultipartFile.fromFile(fotoPath, filename: 'serah_terima_${DateTime.now().millisecondsSinceEpoch}.jpg'),
+      });
+      final resp = await ApiService().dio.post('/nursery/confirm-field', data: formData);
+      return _asMap(resp.data);
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : e.message;
+      throw Exception(msg ?? 'Gagal mengonfirmasi realisasi lapangan');
     }
   }
 }
