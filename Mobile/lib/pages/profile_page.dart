@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/profile_model.dart';
 import '../services/api.dart';
 import '../services/background.dart';
+import '../services/database.dart';
 import '../services/fcm_service.dart';
 import '../services/notification.dart';
 import '../services/preference.dart';
@@ -417,24 +418,30 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _performLogout() async {
     NotificationService.cancelAll();
+    await NotificationService.syncLauncherBadge(0);
     final isRunning = await BackgroundService.instance.isRunning();
     if (isRunning) BackgroundService.instance.stop();
 
-    _api.logout().then((res) async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('bgToken');
-      await prefs.remove('bgProfile');
+    try {
+      await _api.logout().timeout(const Duration(seconds: 5));
+    } catch (_) {}
 
-      PreferenceService.removeAuth();
-      PreferenceService.removeProfile();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('bgToken');
+    await prefs.remove('bgProfile');
+    await prefs.remove('cached_hazard_map_json');
 
-      if (!mounted) return;
-      await Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const LoginPage()),
-        (route) => false,
-      );
-    });
+    await DatabaseService().clearLocalNotifications();
+    await PreferenceService.setNotifCounts(unread: 0, unactioned: 0);
+    await PreferenceService.removeAuth();
+    await PreferenceService.removeProfile();
+
+    if (!mounted) return;
+    await Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => const LoginPage()),
+      (route) => false,
+    );
   }
 
   Future<void> _requestNotificationPermission() async {

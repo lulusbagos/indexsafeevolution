@@ -533,6 +533,7 @@ namespace Indexsafe.Api.Controllers
                 return new
                 {
                     id = n.Id,
+                    recipient_nik = n.RecipientNik,
                     title = n.Title,
                     message = n.Message,
                     url = n.Url,

@@ -400,8 +400,22 @@ namespace Indexsafe.Api.Controllers
 
         [HttpPost("logout")]
         [Authorize]
-        public IActionResult Logout()
+        public async Task<IActionResult> Logout()
         {
+            var nrp = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!string.IsNullOrWhiteSpace(nrp))
+            {
+                try
+                {
+                    var overridePwd = await _context.PasswordOverrides.FirstOrDefaultAsync(p => p.Nrp == nrp);
+                    if (overridePwd != null && !string.IsNullOrEmpty(overridePwd.FcmToken))
+                    {
+                        overridePwd.FcmToken = null;
+                        await _context.SaveChangesAsync();
+                    }
+                }
+                catch { }
+            }
             return Ok(new { message = "Successfully logged out" });
         }
 
@@ -1240,6 +1254,15 @@ namespace Indexsafe.Api.Controllers
 
             try
             {
+                // Lepas FCM token ini dari akun lain di perangkat yang sama agar notifikasi tidak nyasar
+                var otherHolders = await _context.PasswordOverrides
+                    .Where(p => p.FcmToken == req.FcmToken && p.Nrp != nrp)
+                    .ToListAsync();
+                foreach (var holder in otherHolders)
+                {
+                    holder.FcmToken = null;
+                }
+
                 var overridePwd = await _context.PasswordOverrides.FirstOrDefaultAsync(p => p.Nrp == nrp);
                 if (overridePwd != null)
                 {

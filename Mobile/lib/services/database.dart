@@ -248,7 +248,7 @@ class DatabaseService {
       List<dynamic> args = [cutoff, cutoff, todayStr];
 
       if (nik != null && nik.trim().isNotEmpty) {
-        sql += ' AND (recipient_nik = ? OR recipient_nik IS NULL OR recipient_nik = \'\')';
+        sql += ' AND recipient_nik = ?';
         args.add(nik.trim());
       }
       sql += ' ORDER BY id DESC';
@@ -378,70 +378,40 @@ class DatabaseService {
 
 
 
-  Future<void> saveLocalNotifications(List<NotificationItemModel> items) async {
-
-
-
+  Future<void> saveLocalNotifications(List<NotificationItemModel> items, {String? recipientNik}) async {
     if (items.isEmpty) return;
-
-
-
     final db = await database;
-
-
-
     try {
-
-
-
       final batch = db.batch();
-
-
-
       for (var item in items) {
-
-
-
+        final map = item.toSqliteMap();
+        if ((map['recipient_nik'] == null || map['recipient_nik'].toString().trim().isEmpty) &&
+            recipientNik != null &&
+            recipientNik.trim().isNotEmpty) {
+          map['recipient_nik'] = recipientNik.trim();
+        }
         batch.insert(
-
-
-
           'tbl_t_notifications',
-
-
-
-          item.toSqliteMap(),
-
-
-
+          map,
           conflictAlgorithm: ConflictAlgorithm.replace,
-
-
-
         );
-
-
-
       }
 
 
 
       await batch.commit(noResult: true);
-
-
-
     } catch (e) {
-
-
-
-      debugPrint('[DatabaseService] Error saveLocalNotifications: \$e');
-
-
-
+      debugPrint('[DatabaseService] Error saveLocalNotifications: $e');
     }
+  }
 
-
-
+  Future<void> clearLocalNotifications() async {
+    try {
+      final db = await database;
+      await db.delete('tbl_t_notifications');
+    } catch (e) {
+      debugPrint('[DatabaseService] Error clearLocalNotifications: $e');
+    }
   }
 
 

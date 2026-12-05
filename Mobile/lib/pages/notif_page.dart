@@ -889,11 +889,9 @@ class _NotifPageState extends State<NotifPage> {
           downloadedCount = newNotifs.length;
 
           if (newNotifs.isNotEmpty) {
-
-            await _db.saveLocalNotifications(newNotifs);
-
+            final activeNik = _profile?.noNik?.trim();
+            await _db.saveLocalNotifications(newNotifs, recipientNik: activeNik);
             await _db.purgeOldNotifications(months: 3);
-
           }
 
           if (mounted) {

@@ -552,9 +552,15 @@ class _LoginPageState extends State<LoginPage>
               );
             }, (profile) async {
               if (mounted) setState(() => _isLoading = false);
+              final prevNik = PreferenceService.getProfile()?.noNik?.trim();
+              final newNik = (profile.noNik ?? _userCtrl.text).trim();
+              if (prevNik != null && prevNik.isNotEmpty && prevNik != newNik) {
+                await _db.clearLocalNotifications();
+                await PreferenceService.setNotifCounts(unread: 0, unactioned: 0);
+              }
               PreferenceService.setProfile(profile);
               // Segarkan cache menu access sesuai NIK yang baru login
-              await _api.getMenuAccess(profile.noNik ?? _userCtrl.text.trim());
+              await _api.getMenuAccess(newNik);
 
               // 1. Masukkan akun ke SQLite employees agar bisa diverifikasi offline
               try {
