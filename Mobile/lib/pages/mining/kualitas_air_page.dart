@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import '../../services/preference.dart';
 import '../../services/sparing_service.dart';
 
@@ -23,11 +23,8 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
   String? _errorMsg;
   SparingDashboardData? _data;
   String _selectedLocation = 'Semua';
-  int _chartModeIdx = 0; // 0: Multi-Sensor Overlay, 1: Antar SPARING
-  bool _showPhSeries = true;
-  bool _showTssSeries = true;
-  bool _showFlowSeries = true;
-  bool _showMudSeries = false;
+  int _chartModeIdx = 0; // 0: Grafik Sensor, 1: Antar SPARING
+  int _selectedSensorIdx = 0; // 0: pH, 1: TSS, 2: Debit, 3: Mud
   bool _showAllStandby = false;
 
   @override
@@ -393,12 +390,14 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
             ),
           ),
           SizedBox(
-            height: 112,
+            height: 156,
             width: double.infinity,
             child: CustomPaint(
               painter: _SparingStationPainter(
                 ph: ph,
                 tss: tss,
+                flow: flow,
+                mud: data.mudTrend.isNotEmpty ? data.mudTrend.last.value : null,
                 waterLevel: data.waterLevel,
               ),
             ),
@@ -456,7 +455,7 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
   Widget _buildMultiSensorComparisonCard(SparingDashboardData data) {
     final activeDevices = data.sparingDevices.where((d) => d.ph != null || d.tss != null).toList();
     final stations = <({String label, double? ph, double? tss, double? debit, Color color})>[
-      (label: 'Enviro Central', ph: data.phValue, tss: data.tssValue, debit: data.flowRate, color: const Color(0xFF059669)),
+      (label: 'Enviro Central', ph: data.phValue, tss: data.tssValue, debit: data.flowRate, color: const Color(0xFF10B981)),
       for (int i = 0; i < activeDevices.length; i++)
         (
           label: activeDevices[i].location.isNotEmpty && activeDevices[i].location != '-'
@@ -473,9 +472,76 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
           ph: data.manualEntries.first.ph,
           tss: data.manualEntries.first.tss,
           debit: data.manualEntries.first.debitOutlet,
-          color: const Color(0xFFD97706),
+          color: const Color(0xFFF59E0B),
         ),
     ];
+
+    final mudLatest = data.mudTrend.isNotEmpty ? data.mudTrend.last.value : null;
+    final sensorConfigs = <({
+      String name,
+      String unit,
+      String liveText,
+      Color color,
+      List<SparingTrendPoint> points,
+      double? thresholdMin,
+      double? thresholdMax,
+      String bakuMutuLabel,
+      int decimals,
+    })>[
+      (
+        name: 'pH Air',
+        unit: 'pH',
+        liveText: _formatNum(data.phValue),
+        color: const Color(0xFF10B981),
+        points: data.phTrend,
+        thresholdMin: 6.0,
+        thresholdMax: 9.0,
+        bakuMutuLabel: 'Baku Mutu: 6.0 – 9.0 pH',
+        decimals: 2,
+      ),
+      (
+        name: 'TSS',
+        unit: 'mg/L',
+        liveText: '${_formatNum(data.tssValue, decimals: 1)} mg/L',
+        color: const Color(0xFF0284C7),
+        points: data.tssTrend,
+        thresholdMin: null,
+        thresholdMax: 300.0,
+        bakuMutuLabel: 'Baku Mutu: Maks 300 mg/L',
+        decimals: 1,
+      ),
+      (
+        name: 'Debit',
+        unit: 'm³/h',
+        liveText: '${_formatNum(data.flowRate, decimals: 1)} m³/h',
+        color: const Color(0xFF7C3AED),
+        points: data.flowTrend,
+        thresholdMin: null,
+        thresholdMax: null,
+        bakuMutuLabel: 'Aliran Outflow Real-time',
+        decimals: 1,
+      ),
+      (
+        name: 'Mud / Lumpur',
+        unit: 'cm',
+        liveText: mudLatest != null ? '${_formatNum(mudLatest, decimals: 1)} cm' : '-',
+        color: const Color(0xFFF59E0B),
+        points: data.mudTrend,
+        thresholdMin: null,
+        thresholdMax: null,
+        bakuMutuLabel: 'Ketebalan Sedimen Kolam',
+        decimals: 1,
+      ),
+    ];
+
+    final activeCfg = sensorConfigs[_selectedSensorIdx.clamp(0, sensorConfigs.length - 1)];
+    final pts = activeCfg.points;
+    double? minV, maxV, avgV;
+    if (pts.isNotEmpty) {
+      minV = pts.map((e) => e.value).reduce((a, b) => a < b ? a : b);
+      maxV = pts.map((e) => e.value).reduce((a, b) => a > b ? a : b);
+      avgV = pts.fold<double>(0, (s, e) => s + e.value) / pts.length;
+    }
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -492,53 +558,145 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
         children: [
           Row(
             children: [
-              const Icon(Icons.multiline_chart_rounded, size: 18, color: _accent),
+              const Icon(Icons.analytics_rounded, size: 18, color: _accent),
               const SizedBox(width: 7),
               const Expanded(
                 child: Text(
-                  'Komparasi Multi-Sensor & SPARING',
+                  'Analisis Sensor & Stasiun SPARING',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
                 ),
               ),
-              _modeChip('Multi-Sensor', _chartModeIdx == 0, () => setState(() => _chartModeIdx = 0)),
+              _modeChip('Grafik Sensor', _chartModeIdx == 0, () => setState(() => _chartModeIdx = 0)),
               const SizedBox(width: 5),
               _modeChip('Antar SPARING', _chartModeIdx == 1, () => setState(() => _chartModeIdx = 1)),
             ],
           ),
           const SizedBox(height: 10),
           if (_chartModeIdx == 0) ...[
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _seriesToggleChip('pH', const Color(0xFF059669), _showPhSeries, () => setState(() => _showPhSeries = !_showPhSeries)),
-                _seriesToggleChip('TSS', const Color(0xFF0284C7), _showTssSeries, () => setState(() => _showTssSeries = !_showTssSeries)),
-                _seriesToggleChip('Debit', const Color(0xFF0D9488), _showFlowSeries, () => setState(() => _showFlowSeries = !_showFlowSeries)),
-                _seriesToggleChip('Mud', const Color(0xFFD97706), _showMudSeries, () => setState(() => _showMudSeries = !_showMudSeries)),
-              ],
+            Row(
+              children: List.generate(sensorConfigs.length, (i) {
+                final cfg = sensorConfigs[i];
+                final selected = i == _selectedSensorIdx;
+                return Expanded(
+                  child: GestureDetector(
+                    onTap: () => setState(() => _selectedSensorIdx = i),
+                    child: Container(
+                      margin: EdgeInsets.only(right: i < sensorConfigs.length - 1 ? 6 : 0),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: selected ? cfg.color.withValues(alpha: 0.1) : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: selected ? cfg.color : const Color(0xFFE2E8F0),
+                          width: selected ? 1.4 : 1,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 6.5,
+                                height: 6.5,
+                                decoration: BoxDecoration(color: cfg.color, shape: BoxShape.circle),
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  cfg.name.split(' ').first,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: selected ? cfg.color : const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            cfg.liveText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
             ),
             const SizedBox(height: 10),
+            Row(
+              children: [
+                Text(
+                  '${activeCfg.name} (${activeCfg.unit})',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: activeCfg.color.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    activeCfg.bakuMutuLabel,
+                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: activeCfg.color),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             SizedBox(
-              height: 118,
+              height: 162,
               width: double.infinity,
-              child: CustomPaint(
-                painter: _MultiSensorOverlayPainter(
-                  phPoints: _showPhSeries ? data.phTrend : const [],
-                  tssPoints: _showTssSeries ? data.tssTrend : const [],
-                  flowPoints: _showFlowSeries ? data.flowTrend : const [],
-                  mudPoints: _showMudSeries ? data.mudTrend : const [],
+              child: pts.length >= 2
+                  ? CustomPaint(
+                      painter: _RealScaleChartPainter(
+                        points: pts,
+                        color: activeCfg.color,
+                        unit: activeCfg.unit,
+                        decimals: activeCfg.decimals,
+                        thresholdMin: activeCfg.thresholdMin,
+                        thresholdMax: activeCfg.thresholdMax,
+                      ),
+                    )
+                  : const Center(
+                      child: Text(
+                        'Data historis sensor belum tersedia untuk periode ini.',
+                        style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600),
+                      ),
+                    ),
+            ),
+            if (pts.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  children: [
+                    _statPill('Minimum', '${minV!.toStringAsFixed(activeCfg.decimals)} ${activeCfg.unit}'),
+                    _statPill('Rata-rata', '${avgV!.toStringAsFixed(activeCfg.decimals)} ${activeCfg.unit}'),
+                    _statPill('Maksimum', '${maxV!.toStringAsFixed(activeCfg.decimals)} ${activeCfg.unit}'),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Grafik overlay ternormalisasi (0–100% rentang) untuk membandingkan pola antar 4 sensor secara bersamaan.',
-              style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
-            ),
+            ],
           ] else ...[
             ...stations.map((s) {
               final phVal = s.ph;
               final tssVal = s.tss;
+              final phOk = phVal == null || (phVal >= 6.0 && phVal <= 9.0);
+              final tssOk = tssVal == null || tssVal <= 300.0;
+              final stationOk = phOk && tssOk;
               final phRatio = phVal != null ? (phVal / 14.0).clamp(0.05, 1.0) : 0.0;
               final tssRatio = tssVal != null ? (tssVal / 300.0).clamp(0.03, 1.0) : 0.0;
               return Container(
@@ -559,17 +717,33 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
                         Expanded(
                           child: Text(s.label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
                         ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: (stationOk ? const Color(0xFF10B981) : const Color(0xFFEF4444)).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            stationOk ? 'AMAN' : 'WASPADA',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              color: stationOk ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                         Text(
-                          'Debit: ${_formatNum(s.debit, decimals: 1)} m³/h',
-                          style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                          '${_formatNum(s.debit, decimals: 1)} m³/h',
+                          style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B), fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 7),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         SizedBox(
-                          width: 72,
+                          width: 66,
                           child: Text('pH ${_formatNum(phVal)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
                         ),
                         Expanded(
@@ -579,7 +753,7 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
                               value: phRatio,
                               minHeight: 6,
                               backgroundColor: const Color(0xFFE2E8F0),
-                              valueColor: AlwaysStoppedAnimation<Color>(s.color),
+                              valueColor: AlwaysStoppedAnimation<Color>(phOk ? const Color(0xFF10B981) : const Color(0xFFEF4444)),
                             ),
                           ),
                         ),
@@ -595,7 +769,7 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
                               value: tssRatio,
                               minHeight: 6,
                               backgroundColor: const Color(0xFFE2E8F0),
-                              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF0284C7)),
+                              valueColor: AlwaysStoppedAnimation<Color>(tssOk ? const Color(0xFF0284C7) : const Color(0xFFEF4444)),
                             ),
                           ),
                         ),
@@ -606,6 +780,19 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
               );
             }),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _statPill(String label, String value) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 9.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+          const SizedBox(height: 1),
+          Text(value, style: const TextStyle(fontSize: 11, color: Color(0xFF0F172A), fontWeight: FontWeight.w800)),
         ],
       ),
     );
@@ -623,31 +810,6 @@ class _KualitasAirPageState extends State<KualitasAirPage> with SingleTickerProv
         child: Text(
           label,
           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: active ? Colors.white : const Color(0xFF475569)),
-        ),
-      ),
-    );
-  }
-
-  Widget _seriesToggleChip(String label, Color color, bool active, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-        decoration: BoxDecoration(
-          color: active ? color.withValues(alpha: 0.14) : const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: active ? color : const Color(0xFFE2E8F0)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(width: 7, height: 7, decoration: BoxDecoration(color: active ? color : const Color(0xFF94A3B8), shape: BoxShape.circle)),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: active ? color : const Color(0xFF94A3B8)),
-            ),
-          ],
         ),
       ),
     );
@@ -2033,168 +2195,323 @@ class _TrendLinePainter extends CustomPainter {
 class _SparingStationPainter extends CustomPainter {
   final double? ph;
   final double? tss;
+  final double? flow;
+  final double? mud;
   final double? waterLevel;
 
-  _SparingStationPainter({this.ph, this.tss, this.waterLevel});
+  _SparingStationPainter({this.ph, this.tss, this.flow, this.mud, this.waterLevel});
+
+  void _drawLabel(Canvas canvas, String text, Offset center, Color fg, {Color? bg, Color? border}) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: fg, letterSpacing: 0.2),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: center, width: tp.width + 10, height: tp.height + 5),
+      const Radius.circular(6),
+    );
+    if (bg != null) {
+      canvas.drawRRect(rect, Paint()..color = bg);
+    }
+    if (border != null) {
+      canvas.drawRRect(
+        rect,
+        Paint()
+          ..color = border
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+    }
+    tp.paint(canvas, Offset(center.dx - tp.width / 2, center.dy - tp.height / 2));
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
 
-    // 1. Settling Pond basin & water
-    final waterTop = h * 0.44;
+    const waterTop = 0.40;
+    final waterTopPx = h * waterTop;
+    const pondLeft = 14.0;
     final pondRight = w * 0.52;
+    final pondBottom = h - 18.0;
+
+    // 1. Settling Pond water + sediment layer
     final waterPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          const Color(0xFF0D9488).withValues(alpha: 0.72),
-          const Color(0xFF064E3B).withValues(alpha: 0.92),
+          const Color(0xFF0D9488).withValues(alpha: 0.78),
+          const Color(0xFF064E3B).withValues(alpha: 0.94),
         ],
-      ).createShader(Rect.fromLTWH(10, waterTop, pondRight - 10, h - waterTop - 10));
+      ).createShader(Rect.fromLTWH(pondLeft, waterTopPx, pondRight - pondLeft, pondBottom - waterTopPx));
 
     final pondPath = Path()
-      ..moveTo(10, waterTop + 4)
-      ..quadraticBezierTo(w * 0.14, waterTop - 3, w * 0.28, waterTop + 3)
-      ..quadraticBezierTo(w * 0.41, waterTop + 8, pondRight, waterTop + 2)
-      ..lineTo(pondRight, h - 10)
-      ..lineTo(10, h - 10)
+      ..moveTo(pondLeft, waterTopPx + 3)
+      ..quadraticBezierTo(w * 0.16, waterTopPx - 3, w * 0.30, waterTopPx + 3)
+      ..quadraticBezierTo(w * 0.42, waterTopPx + 7, pondRight, waterTopPx + 2)
+      ..lineTo(pondRight, pondBottom)
+      ..lineTo(pondLeft, pondBottom)
       ..close();
     canvas.drawPath(pondPath, waterPaint);
 
-    // Pond embankment outline
+    // Sediment / mud layer at bottom
+    final mudRect = Rect.fromLTWH(pondLeft + 2, pondBottom - 10, pondRight - pondLeft - 4, 9);
+    canvas.drawRect(mudRect, Paint()..color = const Color(0xFF78350F).withValues(alpha: 0.65));
+
+    // Pond embankment + concrete weir wall
     final bankPaint = Paint()
-      ..color = const Color(0xFF334155)
+      ..color = const Color(0xFF475569)
       ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(10, waterTop - 8), Offset(10, h - 10), bankPaint);
-    canvas.drawLine(Offset(10, h - 10), Offset(w - 10, h - 10), bankPaint);
+    canvas.drawLine(Offset(pondLeft, waterTopPx - 8), Offset(pondLeft, pondBottom), bankPaint);
+    canvas.drawLine(Offset(pondLeft, pondBottom), Offset(w - 14, pondBottom), bankPaint);
+
+    // Weir wall separating pond and outflow
+    canvas.drawRect(
+      Rect.fromLTWH(pondRight - 3, waterTopPx - 2, 6, pondBottom - waterTopPx + 2),
+      Paint()..color = const Color(0xFF64748B),
+    );
+
+    _drawLabel(
+      canvas,
+      'SETTLING POND',
+      Offset((pondLeft + pondRight) * 0.5, pondBottom - 20),
+      const Color(0xFFA7F3D0),
+      bg: const Color(0xFF022C22).withValues(alpha: 0.72),
+    );
 
     // 2. Outflow channel pipe
-    final pipeY = h * 0.62;
+    final pipeY = h * 0.58;
+    final pipeEnd = w * 0.84;
     final pipePaint = Paint()
-      ..color = const Color(0xFF0284C7).withValues(alpha: 0.75)
-      ..strokeWidth = 8
+      ..color = const Color(0xFF0284C7).withValues(alpha: 0.82)
+      ..strokeWidth = 10
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(pondRight - 2, pipeY), Offset(w * 0.86, pipeY), pipePaint);
+    canvas.drawLine(Offset(pondRight + 2, pipeY), Offset(pipeEnd, pipeY), pipePaint);
 
-    // Flow arrows inside pipe
     final arrowPaint = Paint()
-      ..color = const Color(0xFF7DD3FC)
-      ..strokeWidth = 1.6
+      ..color = const Color(0xFFBAE6FD)
+      ..strokeWidth = 1.7
       ..style = PaintingStyle.stroke;
-    for (final frac in [0.58, 0.70, 0.80]) {
+    for (final frac in [0.58, 0.71, 0.80]) {
       final ax = w * frac;
       canvas.drawLine(Offset(ax - 5, pipeY - 3), Offset(ax, pipeY), arrowPaint);
       canvas.drawLine(Offset(ax - 5, pipeY + 3), Offset(ax, pipeY), arrowPaint);
     }
 
-    // 3. Sensor Probes (pH, TSS, Flowmeter, Mud)
-    void drawProbe(double x, double topY, double tipY, Color c) {
-      canvas.drawLine(Offset(x, topY), Offset(x, tipY), Paint()..color = const Color(0xFF94A3B8)..strokeWidth = 2);
+    _drawLabel(
+      canvas,
+      'OUTFLOW PIPE',
+      Offset(w * 0.69, pipeY + 18),
+      const Color(0xFF93C5FD),
+    );
+
+    // 3. Labeled Sensor Probes
+    void drawLabeledProbe(double x, double badgeY, double tipY, Color c, String tag) {
+      canvas.drawLine(Offset(x, badgeY + 8), Offset(x, tipY), Paint()..color = const Color(0xFF94A3B8)..strokeWidth = 1.6);
       canvas.drawCircle(Offset(x, tipY), 4.5, Paint()..color = c);
       canvas.drawCircle(Offset(x, tipY), 2, Paint()..color = Colors.white);
+      _drawLabel(
+        canvas,
+        tag,
+        Offset(x, badgeY),
+        Colors.white,
+        bg: const Color(0xFF0F172A).withValues(alpha: 0.9),
+        border: c.withValues(alpha: 0.85),
+      );
     }
 
-    drawProbe(w * 0.18, h * 0.28, waterTop + 20, const Color(0xFF10B981)); // pH
-    drawProbe(w * 0.34, h * 0.28, waterTop + 26, const Color(0xFF38BDF8)); // TSS
-    drawProbe(w * 0.46, h * 0.32, h - 16, const Color(0xFFF59E0B)); // Mud
-    drawProbe(w * 0.68, h * 0.34, pipeY, const Color(0xFF2DD4BF)); // Flowmeter
+    final phTag = ph != null ? 'pH ${ph!.toStringAsFixed(2)}' : 'pH';
+    final tssTag = tss != null ? 'TSS ${tss!.toStringAsFixed(1)}' : 'TSS';
+    final mudTag = mud != null ? 'MUD ${mud!.toStringAsFixed(0)}' : 'MUD';
+    final flowTag = flow != null ? 'FLOW ${flow!.toStringAsFixed(0)}' : 'FLOW';
+
+    drawLabeledProbe(w * 0.14, 18, waterTopPx + 18, const Color(0xFF10B981), phTag);
+    drawLabeledProbe(w * 0.30, 32, waterTopPx + 26, const Color(0xFF38BDF8), tssTag);
+    drawLabeledProbe(w * 0.45, 18, pondBottom - 6, const Color(0xFFF59E0B), mudTag);
+    drawLabeledProbe(w * 0.69, 26, pipeY, const Color(0xFFA78BFA), flowTag);
 
     // 4. KLHK Telemetry Gateway Tower (right)
     final tx = w * 0.90;
+    final towerTop = h * 0.24;
     final towerPaint = Paint()
       ..color = const Color(0xFFCBD5E1)
       ..strokeWidth = 2.2;
-    canvas.drawLine(Offset(tx - 6, h - 10), Offset(tx, h * 0.24), towerPaint);
-    canvas.drawLine(Offset(tx + 6, h - 10), Offset(tx, h * 0.24), towerPaint);
-    canvas.drawCircle(Offset(tx, h * 0.22), 4, Paint()..color = const Color(0xFF10B981));
+    canvas.drawLine(Offset(tx - 7, pondBottom), Offset(tx, towerTop), towerPaint);
+    canvas.drawLine(Offset(tx + 7, pondBottom), Offset(tx, towerTop), towerPaint);
+    canvas.drawLine(Offset(tx - 4, h * 0.60), Offset(tx + 4, h * 0.60), towerPaint);
+    canvas.drawCircle(Offset(tx, towerTop - 2), 4, Paint()..color = const Color(0xFF10B981));
 
     // Signal arcs
     final arcPaint = Paint()
-      ..color = const Color(0xFF34D399).withValues(alpha: 0.7)
+      ..color = const Color(0xFF34D399).withValues(alpha: 0.78)
       ..strokeWidth = 1.6
       ..style = PaintingStyle.stroke;
     for (final r in [9.0, 15.0]) {
       canvas.drawArc(
-        Rect.fromCircle(center: Offset(tx, h * 0.22), radius: r),
+        Rect.fromCircle(center: Offset(tx, towerTop - 2), radius: r),
         -2.5,
         1.9,
         false,
         arcPaint,
       );
     }
+
+    _drawLabel(canvas, 'KLHK', Offset(tx, pondBottom + 10), const Color(0xFF6EE7B7));
   }
 
   @override
   bool shouldRepaint(covariant _SparingStationPainter oldDelegate) =>
-      oldDelegate.ph != ph || oldDelegate.tss != tss || oldDelegate.waterLevel != waterLevel;
+      oldDelegate.ph != ph ||
+      oldDelegate.tss != tss ||
+      oldDelegate.flow != flow ||
+      oldDelegate.mud != mud ||
+      oldDelegate.waterLevel != waterLevel;
 }
 
-class _MultiSensorOverlayPainter extends CustomPainter {
-  final List<SparingTrendPoint> phPoints;
-  final List<SparingTrendPoint> tssPoints;
-  final List<SparingTrendPoint> flowPoints;
-  final List<SparingTrendPoint> mudPoints;
+class _RealScaleChartPainter extends CustomPainter {
+  final List<SparingTrendPoint> points;
+  final Color color;
+  final String unit;
+  final int decimals;
+  final double? thresholdMin;
+  final double? thresholdMax;
 
-  _MultiSensorOverlayPainter({
-    required this.phPoints,
-    required this.tssPoints,
-    required this.flowPoints,
-    required this.mudPoints,
+  _RealScaleChartPainter({
+    required this.points,
+    required this.color,
+    required this.unit,
+    required this.decimals,
+    this.thresholdMin,
+    this.thresholdMax,
   });
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final gridPaint = Paint()
-      ..color = const Color(0xFFE2E8F0)
-      ..strokeWidth = 1;
-    for (int i = 0; i <= 3; i++) {
-      final y = size.height * (i / 3);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    void drawNormalizedSeries(List<SparingTrendPoint> pts, Color color) {
-      if (pts.length < 2) return;
-      double minV = pts.map((e) => e.value).reduce((a, b) => a < b ? a : b);
-      double maxV = pts.map((e) => e.value).reduce((a, b) => a > b ? a : b);
-      if ((maxV - minV).abs() < 0.001) {
-        minV -= 1;
-        maxV += 1;
-      }
-      final path = Path();
-      for (int i = 0; i < pts.length; i++) {
-        final x = (i / (pts.length - 1)) * size.width;
-        final norm = ((pts[i].value - minV) / (maxV - minV)).clamp(0.0, 1.0);
-        final y = size.height - (norm * (size.height - 12)) - 6;
-        if (i == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = color
-          ..strokeWidth = 2.2
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-      final lastNorm = ((pts.last.value - minV) / (maxV - minV)).clamp(0.0, 1.0);
-      final lastY = size.height - (lastNorm * (size.height - 12)) - 6;
-      canvas.drawCircle(Offset(size.width, lastY), 3.5, Paint()..color = color);
-    }
-
-    drawNormalizedSeries(phPoints, const Color(0xFF059669));
-    drawNormalizedSeries(tssPoints, const Color(0xFF0284C7));
-    drawNormalizedSeries(flowPoints, const Color(0xFF0D9488));
-    drawNormalizedSeries(mudPoints, const Color(0xFFD97706));
+  void _paintText(Canvas canvas, String text, Offset offset, TextStyle style) {
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, offset);
   }
 
   @override
-  bool shouldRepaint(covariant _MultiSensorOverlayPainter oldDelegate) => true;
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+
+    const leftPad = 42.0;
+    const rightPad = 10.0;
+    const topPad = 8.0;
+    const bottomPad = 22.0;
+    final chartW = size.width - leftPad - rightPad;
+    final chartH = size.height - topPad - bottomPad;
+    if (chartW <= 20 || chartH <= 20) return;
+
+    double minY = points.map((e) => e.value).reduce((a, b) => a < b ? a : b);
+    double maxY = points.map((e) => e.value).reduce((a, b) => a > b ? a : b);
+    if ((maxY - minY).abs() < 0.001) {
+      minY -= 1;
+      maxY += 1;
+    } else {
+      final pad = (maxY - minY) * 0.18;
+      minY -= pad;
+      maxY += pad;
+    }
+
+    const axisStyle = TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B));
+    final gridPaint = Paint()
+      ..color = const Color(0xFFE2E8F0)
+      ..strokeWidth = 1;
+
+    // 3 horizontal grid lines + Y-axis labels (max, mid, min)
+    for (int i = 0; i <= 2; i++) {
+      final frac = i / 2.0;
+      final y = topPad + chartH * frac;
+      final val = maxY - (maxY - minY) * frac;
+      canvas.drawLine(Offset(leftPad, y), Offset(leftPad + chartW, y), gridPaint);
+      _paintText(canvas, val.toStringAsFixed(decimals), Offset(0, y - 6), axisStyle);
+    }
+
+    // Optional Baku Mutu threshold line if within range
+    void drawThreshold(double? th, String tag) {
+      if (th == null || th < minY || th > maxY) return;
+      final norm = ((th - minY) / (maxY - minY)).clamp(0.0, 1.0);
+      final y = topPad + chartH - norm * chartH;
+      final dashPaint = Paint()
+        ..color = const Color(0xFFEF4444).withValues(alpha: 0.7)
+        ..strokeWidth = 1.2;
+      for (double dx = leftPad; dx < leftPad + chartW; dx += 7) {
+        canvas.drawLine(Offset(dx, y), Offset((dx + 4).clamp(leftPad, leftPad + chartW), y), dashPaint);
+      }
+      _paintText(
+        canvas,
+        tag,
+        Offset(leftPad + 4, y - 12),
+        const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Color(0xFFDC2626)),
+      );
+    }
+
+    drawThreshold(thresholdMax, 'Batas Atas ${thresholdMax?.toStringAsFixed(decimals == 2 ? 1 : 0)}');
+    drawThreshold(thresholdMin, 'Batas Bawah ${thresholdMin?.toStringAsFixed(decimals == 2 ? 1 : 0)}');
+
+    final path = Path();
+    final fillPath = Path();
+
+    for (int i = 0; i < points.length; i++) {
+      final x = leftPad + (i / (points.length - 1)) * chartW;
+      final norm = ((points[i].value - minY) / (maxY - minY)).clamp(0.0, 1.0);
+      final y = topPad + chartH - norm * chartH;
+      if (i == 0) {
+        path.moveTo(x, y);
+        fillPath.moveTo(x, topPad + chartH);
+        fillPath.lineTo(x, y);
+      } else {
+        path.lineTo(x, y);
+        fillPath.lineTo(x, y);
+      }
+      if (i == points.length - 1) {
+        fillPath.lineTo(x, topPad + chartH);
+        fillPath.close();
+      }
+    }
+
+    canvas.drawPath(
+      fillPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: 0.24), color.withValues(alpha: 0.02)],
+        ).createShader(Rect.fromLTWH(leftPad, topPad, chartW, chartH)),
+    );
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..strokeWidth = 2.4
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+    final lastNorm = ((points.last.value - minY) / (maxY - minY)).clamp(0.0, 1.0);
+    final lastY = topPad + chartH - lastNorm * chartH;
+    canvas.drawCircle(Offset(leftPad + chartW, lastY), 4.5, Paint()..color = color);
+    canvas.drawCircle(Offset(leftPad + chartW, lastY), 2, Paint()..color = Colors.white);
+
+    // X-axis timestamps (first, mid, last)
+    final midIdx = points.length ~/ 2;
+    _paintText(canvas, points.first.time, Offset(leftPad, topPad + chartH + 6), axisStyle);
+    _paintText(canvas, points[midIdx].time, Offset(leftPad + chartW * 0.5 - 14, topPad + chartH + 6), axisStyle);
+    _paintText(canvas, points.last.time, Offset(leftPad + chartW - 28, topPad + chartH + 6), axisStyle);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RealScaleChartPainter oldDelegate) =>
+      oldDelegate.points != points || oldDelegate.color != color || oldDelegate.unit != unit;
 }
