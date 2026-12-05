@@ -144,28 +144,40 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _loadProfileImage() async {
     try {
-      final temp = '${(await getTemporaryDirectory()).path}/';
+      final rawFoto = _profile?.foto?.trim();
+      if (rawFoto == null || rawFoto.isEmpty) {
+        if (mounted) setState(() => _image = null);
+        return;
+      }
 
-      if (_profile != null &&
-          _profile!.foto != null &&
-          _profile!.foto!.isNotEmpty) {
-        final localFile = File(_profile!.foto!);
-        final tempFile = File(temp + _profile!.foto!);
+      if (rawFoto.startsWith('http://') || rawFoto.startsWith('https://')) {
+        if (mounted) setState(() => _image = NetworkImage(rawFoto));
+        return;
+      }
 
-        if (localFile.existsSync()) {
-          setState(() => _image = MemoryImage(localFile.readAsBytesSync()));
-        } else if (tempFile.existsSync()) {
-          setState(() => _image = MemoryImage(tempFile.readAsBytesSync()));
-        } else {
-          await _api.dio.download(
-            '${_api.baseUrl}/image/${_profile!.foto}',
-            temp + _profile!.foto!,
-          );
-          if (!mounted) return;
-          if (tempFile.existsSync()) {
-            setState(() => _image = MemoryImage(tempFile.readAsBytesSync()));
-          }
-        }
+      final localFile = File(rawFoto);
+      if (localFile.existsSync()) {
+        if (mounted) setState(() => _image = MemoryImage(localFile.readAsBytesSync()));
+        return;
+      }
+
+      final cleanFoto = rawFoto.replaceAll(RegExp(r'^/+'), '');
+      final tempDir = (await getTemporaryDirectory()).path;
+      final safeName = cleanFoto.replaceAll('/', '_').replaceAll('\\', '_');
+      final tempFile = File('$tempDir/$safeName');
+
+      if (tempFile.existsSync()) {
+        if (mounted) setState(() => _image = MemoryImage(tempFile.readAsBytesSync()));
+        return;
+      }
+
+      await _api.dio.download(
+        '${_api.baseUrl}/image/$cleanFoto',
+        tempFile.path,
+      );
+      if (!mounted) return;
+      if (tempFile.existsSync()) {
+        setState(() => _image = MemoryImage(tempFile.readAsBytesSync()));
       }
     } catch (e) {
       debugPrint('Error loading profile image: $e');
@@ -196,20 +208,34 @@ class _ProfilePageState extends State<ProfilePage> {
         );
         if (cropped == null) return;
         final croppedFile = File(cropped.path);
+        final bytes = croppedFile.readAsBytesSync();
         setState(() {
           _isUploading = true;
-          _image = MemoryImage(croppedFile.readAsBytesSync());
+          _image = MemoryImage(bytes);
         });
-
-        _profile!.foto = croppedFile.path;
-        await PreferenceService.setProfile(_profile!);
 
         final res = await _api.changeProfile(croppedFile);
         if (!mounted) return;
-        res.fold((error) {
+        await res.fold((error) async {
           SnackBarMsg.danger(context, error['message'].toString());
-        }, (response) {
-          SnackBarMsg.success(context, 'Foto profil berhasil diperbarui');
+        }, (response) async {
+          final serverFoto = (response['foto'] ?? response['url'] ?? response['path'])?.toString().trim();
+          final finalFoto = (serverFoto != null && serverFoto.isNotEmpty) ? serverFoto : croppedFile.path;
+
+          // Simpan bytes ke cache temp sesuai nama server agar HomePage & ProfilePage langsung konsisten
+          if (serverFoto != null && serverFoto.isNotEmpty) {
+            final cleanFoto = serverFoto.replaceAll(RegExp(r'^/+'), '');
+            final safeName = cleanFoto.replaceAll('/', '_').replaceAll('\\', '_');
+            final tempDir = (await getTemporaryDirectory()).path;
+            final cached = File('$tempDir/$safeName');
+            await cached.writeAsBytes(bytes, flush: true);
+          }
+
+          _profile!.foto = finalFoto;
+          await PreferenceService.setProfile(_profile!);
+          if (mounted) {
+            SnackBarMsg.success(context, 'Foto profil berhasil diperbarui');
+          }
         });
       }
     } catch (e) {

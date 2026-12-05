@@ -206,8 +206,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
 
   Future<void> _loadNavbarProfilePhoto([String? specificFoto]) async {
     try {
-      final foto = specificFoto ?? PreferenceService.getProfile()?.foto;
-      if (foto == null || foto.trim().isEmpty) {
+      final foto = (specificFoto ?? PreferenceService.getProfile()?.foto)?.trim();
+      if (foto == null || foto.isEmpty) {
         if (mounted) setState(() => _navbarProfileImage = null);
         return;
       }
@@ -219,21 +219,23 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
 
       final localFile = File(foto);
       if (localFile.existsSync()) {
-        if (mounted) setState(() => _navbarProfileImage = FileImage(localFile));
+        if (mounted) setState(() => _navbarProfileImage = MemoryImage(localFile.readAsBytesSync()));
         return;
       }
 
+      final cleanFoto = foto.replaceAll(RegExp(r'^/+'), '');
+      final safeName = cleanFoto.replaceAll('/', '_').replaceAll('\\', '_');
       final tempDir = (await getTemporaryDirectory()).path;
-      final tempFile = File('$tempDir/$foto');
+      final tempFile = File('$tempDir/$safeName');
       if (tempFile.existsSync()) {
-        if (mounted) setState(() => _navbarProfileImage = FileImage(tempFile));
+        if (mounted) setState(() => _navbarProfileImage = MemoryImage(tempFile.readAsBytesSync()));
         return;
       }
 
       // Download from API if not yet in cache
-      await _api.dio.download('${_api.baseUrl}/image/$foto', tempFile.path);
+      await _api.dio.download('${_api.baseUrl}/image/$cleanFoto', tempFile.path);
       if (mounted && tempFile.existsSync()) {
-        setState(() => _navbarProfileImage = FileImage(tempFile));
+        setState(() => _navbarProfileImage = MemoryImage(tempFile.readAsBytesSync()));
       }
     } catch (e) {
       debugPrint('[HomePage] Error loading navbar profile avatar: $e');
