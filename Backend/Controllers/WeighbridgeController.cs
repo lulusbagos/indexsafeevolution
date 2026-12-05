@@ -173,15 +173,38 @@ namespace Indexsafe.Api.Controllers
 
                 // By Dumping
                 var byDumping = dayRows
-                    .GroupBy(x => x.Dumping)
+                    .GroupBy(x => string.IsNullOrWhiteSpace(x.Dumping) || x.Dumping == "-" ? "Lainnya" : x.Dumping.Trim())
                     .Select(g => new
                     {
                         name = g.Key,
                         trips = g.Count(),
-                        netTon = Math.Round(g.Sum(x => x.NetWeight), 2)
+                        netTon = Math.Round(g.Sum(x => x.NetWeight), 2),
+                        avgNet = g.Any() ? Math.Round(g.Sum(x => x.NetWeight) / g.Count(), 2) : 0.0,
+                        sharePct = totalNet > 0 ? Math.Round((g.Sum(x => x.NetWeight) / totalNet) * 100.0, 1) : 0.0
                     })
                     .OrderByDescending(x => x.netTon)
-                    .Take(8)
+                    .Take(15)
+                    .ToList();
+
+                // By Route (Source / ROM -> Dumping)
+                var byRoute = dayRows
+                    .GroupBy(x => new
+                    {
+                        Source = string.IsNullOrWhiteSpace(x.Source) || x.Source == "-" ? "Lainnya" : x.Source.Trim(),
+                        Dumping = string.IsNullOrWhiteSpace(x.Dumping) || x.Dumping == "-" ? "Lainnya" : x.Dumping.Trim()
+                    })
+                    .Select(g => new
+                    {
+                        source = g.Key.Source,
+                        dumping = g.Key.Dumping,
+                        trips = g.Count(),
+                        netTon = Math.Round(g.Sum(x => x.NetWeight), 2),
+                        grossTon = Math.Round(g.Sum(x => x.GrossWeight), 2),
+                        avgNet = g.Any() ? Math.Round(g.Sum(x => x.NetWeight) / g.Count(), 2) : 0.0,
+                        sharePct = totalNet > 0 ? Math.Round((g.Sum(x => x.NetWeight) / totalNet) * 100.0, 1) : 0.0
+                    })
+                    .OrderByDescending(x => x.netTon)
+                    .Take(20)
                     .ToList();
 
                 // By Seam / Source
@@ -234,6 +257,7 @@ namespace Indexsafe.Api.Controllers
                     byContractor,
                     byScale,
                     byDumping,
+                    byRoute,
                     bySeam,
                     recentTransactions,
                 };
@@ -559,6 +583,10 @@ namespace Indexsafe.Api.Controllers
                     }
                 }
 
+                // Route (Source / ROM -> Dumping) Day & Month
+                var byRouteDay = await QueryRouteStatsAsync(conn, targetDate, targetDate.AddDays(1), dayTotalNet);
+                var byRouteMonth = await QueryRouteStatsAsync(conn, targetMonthStart, targetMonthEnd, null);
+
                 int totalDayAll = dayValidTrips + dayVoidTrips;
                 var payload = new
                 {
@@ -590,6 +618,8 @@ namespace Indexsafe.Api.Controllers
                     byMaterial,
                     bySeamDay,
                     bySeamMonth,
+                    byRouteDay,
+                    byRouteMonth,
                 };
 
                 _cache.Set(cacheKey, payload, TimeSpan.FromMinutes(2));
@@ -603,6 +633,52 @@ namespace Indexsafe.Api.Controllers
                     message = $"Gagal memuat report timbangan: {ex.Message}"
                 });
             }
+        }
+
+        private async Task<List<object>> QueryRouteStatsAsync(SqlConnection conn, DateTime startDt, DateTime endDt, double? knownTotalNet)
+        {
+            var raw = new List<(string Source, string Dumping, int Trips, double Net, double Gross)>();
+            const string sql = @"
+                SELECT
+                    ISNULL(NULLIF(LTRIM(RTRIM(Source)), ''), 'Lainnya') AS Src,
+                    ISNULL(NULLIF(LTRIM(RTRIM(Dumping)), ''), 'Lainnya') AS Dmp,
+                    COUNT(*) AS Trips,
+                    ISNULL(SUM(NetWeight), 0) AS NetTon,
+                    ISNULL(SUM(GrossWeight), 0) AS GrossTon
+                FROM dbo.tbl_m_WBPort WITH (NOLOCK)
+                WHERE VoidDate IS NULL AND NetWeight > 0
+                  AND EnteredDate >= @s AND EnteredDate < @e
+                GROUP BY
+                    ISNULL(NULLIF(LTRIM(RTRIM(Source)), ''), 'Lainnya'),
+                    ISNULL(NULLIF(LTRIM(RTRIM(Dumping)), ''), 'Lainnya')
+                ORDER BY NetTon DESC;";
+
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.CommandTimeout = 25;
+            cmd.Parameters.AddWithValue("@s", startDt);
+            cmd.Parameters.AddWithValue("@e", endDt);
+            await using var r = await cmd.ExecuteReaderAsync();
+            double sumNet = 0;
+            while (await r.ReadAsync())
+            {
+                int tr = Convert.ToInt32(r[2]);
+                double nt = Convert.ToDouble(r[3]);
+                double gt = Convert.ToDouble(r[4]);
+                sumNet += nt;
+                raw.Add((r.GetString(0), r.GetString(1), tr, nt, gt));
+            }
+
+            double denom = knownTotalNet ?? sumNet;
+            return raw.Take(25).Select(x => (object)new
+            {
+                source = x.Source,
+                dumping = x.Dumping,
+                trips = x.Trips,
+                netTon = Math.Round(x.Net, 2),
+                grossTon = Math.Round(x.Gross, 2),
+                avgNet = x.Trips > 0 ? Math.Round(x.Net / x.Trips, 2) : 0.0,
+                sharePct = denom > 0 ? Math.Round((x.Net / denom) * 100.0, 1) : 0.0
+            }).ToList();
         }
 
         private async Task<List<object>> GetMonthlyReportCachedAsync(SqlConnection conn, bool refresh)

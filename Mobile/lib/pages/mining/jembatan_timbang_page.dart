@@ -531,6 +531,23 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
             const SizedBox(height: 14),
           ],
 
+          // 4.5. Laporan Rute (Source / ROM -> Dumping)
+          if (rep.byRouteDay.isNotEmpty || rep.byRouteMonth.isNotEmpty) ...[
+            _buildRouteCard(
+              title: 'Laporan Rute (ROM / Source → Dumping)',
+              items: _seamPeriodIdx == 0 ? rep.byRouteDay : rep.byRouteMonth,
+              trailingToggle: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _miniTogglePill('Harian', _seamPeriodIdx == 0, () => setState(() => _seamPeriodIdx = 0)),
+                  const SizedBox(width: 4),
+                  _miniTogglePill('Bulanan', _seamPeriodIdx == 1, () => setState(() => _seamPeriodIdx = 1)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
           // 5. Material Breakdown
           if (rep.byMaterial.isNotEmpty) ...[
             _buildGroupCard(
@@ -761,13 +778,15 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
             const SizedBox(height: 14),
           ],
 
-          if (data.byDumping.isNotEmpty)
-            _buildGroupCard(
-              title: 'Distribusi Tujuan Dumping',
-              icon: Icons.warehouse_outlined,
-              items: data.byDumping,
-              showShare: false,
-              barColor: const Color(0xFFD97706),
+          if (data.byDumping.isNotEmpty) ...[
+            _buildDumpingDistributionCard(data.byDumping, data.totalNetTon),
+            const SizedBox(height: 14),
+          ],
+
+          if (data.byRoute.isNotEmpty)
+            _buildRouteCard(
+              title: 'Rute Angkutan (ROM / Source → Dumping)',
+              items: data.byRoute,
             ),
         ],
       ),
@@ -1187,6 +1206,299 @@ class _JembatanTimbangPageState extends State<JembatanTimbangPage> with SingleTi
                       children: [
                         Text('${s.trips} Ritase', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
                         Text('Avg: ${s.avgNet.toStringAsFixed(2)} T/rit • Gross: ${_formatTon(s.grossTon)} T', style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDumpingDistributionCard(List<WeighbridgeGroupStat> items, double totalNet) {
+    const palette = [
+      Color(0xFFD97706),
+      Color(0xFF059669),
+      Color(0xFF0284C7),
+      Color(0xFF7C3AED),
+      Color(0xFFE11D48),
+      Color(0xFF0D9488),
+    ];
+    final safeTotal = totalNet > 0
+        ? totalNet
+        : items.fold<double>(0.0, (sum, e) => sum + e.netTon).clamp(1.0, double.infinity);
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.04), blurRadius: 12, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.warehouse_rounded, size: 18, color: Color(0xFFD97706)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Distribusi Tujuan Dumping',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                    ),
+                    Text(
+                      '${items.length} Area Dumping • Total ${_formatTon(safeTotal)} Ton',
+                      style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Multi-segment stacked proportion bar
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              height: 10,
+              child: Row(
+                children: List.generate(items.length, (i) {
+                  final flex = ((items[i].netTon / safeTotal) * 1000).round().clamp(1, 1000);
+                  return Expanded(
+                    flex: flex,
+                    child: Container(
+                      margin: EdgeInsets.only(right: i == items.length - 1 ? 0 : 2),
+                      color: palette[i % palette.length],
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          ...List.generate(items.length, (i) {
+            final it = items[i];
+            final color = palette[i % palette.length];
+            final pct = it.sharePct > 0 ? it.sharePct : (it.netTon / safeTotal) * 100.0;
+            final ratio = (it.netTon / safeTotal).clamp(0.05, 1.0);
+            return Container(
+              margin: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          it.name,
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '${pct.toStringAsFixed(1)}%',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: color),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${_formatTon(it.netTon)} T',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: ratio,
+                      minHeight: 5,
+                      backgroundColor: const Color(0xFFE2E8F0),
+                      valueColor: AlwaysStoppedAnimation<Color>(color),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('${it.trips} Ritase', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
+                      Text('Avg: ${it.avgNet.toStringAsFixed(2)} T/rit', style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRouteCard({
+    required String title,
+    required List<WeighbridgeRouteStat> items,
+    Widget? trailingToggle,
+  }) {
+    double maxTon = 1;
+    if (items.isNotEmpty) {
+      maxTon = items.map((e) => e.netTon).reduce((a, b) => a > b ? a : b);
+      if (maxTon <= 0) maxTon = 1;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.04), blurRadius: 12, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE0F2FE),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.alt_route_rounded, size: 18, color: Color(0xFF0284C7)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+              ),
+              if (trailingToggle != null) trailingToggle,
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Center(child: Text('Belum ada data rute angkutan.', style: TextStyle(color: Color(0xFF64748B), fontSize: 12))),
+            )
+          else
+            ...items.asMap().entries.map((entry) {
+              final r = entry.value;
+              final ratio = (r.netTon / maxTon).clamp(0.05, 1.0);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 9),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                                ),
+                                child: Text(
+                                  r.source,
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF065F46)),
+                                ),
+                              ),
+                              const Icon(Icons.arrow_forward_rounded, size: 14, color: Color(0xFF64748B)),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF3C7),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: const Color(0xFFFDE68A)),
+                                ),
+                                child: Text(
+                                  r.dumping,
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${_formatTon(r.netTon)} T',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                            ),
+                            Text(
+                              '${r.sharePct.toStringAsFixed(1)}%',
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF0284C7)),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: ratio,
+                        minHeight: 5,
+                        backgroundColor: const Color(0xFFE2E8F0),
+                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF0284C7)),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('${r.trips} Ritase', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
+                        Text('Avg: ${r.avgNet.toStringAsFixed(2)} T/rit • Gross: ${_formatTon(r.grossTon)} T', style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
                       ],
                     ),
                   ],
