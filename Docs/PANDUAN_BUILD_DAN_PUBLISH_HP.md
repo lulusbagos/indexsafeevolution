@@ -25,7 +25,7 @@ Gunakan metode ini untuk pengujian harian dan instalasi cepat ke HP pekerja/klie
 ### 1. Periksa HP Terhubung
 Buka PowerShell / Terminal:
 ```powershell
-& "D:\Android\sdk\platform-tools\adb.exe" devices
+& "D:\5. INSTALASI\ADB\adb.exe" devices
 ```
 *Pastikan HP Anda muncul dengan status `device` (contoh: `RR8M601DR3Z device`).*
 
@@ -38,8 +38,8 @@ cd "D:\4. PROJECT\13. Mobile\Indexsafe Evolution\Mobile"
 
 ### 3. Pasang & Buka Aplikasi di HP
 ```powershell
-& "D:\Android\sdk\platform-tools\adb.exe" install -r -d "build\app\outputs\flutter-apk\app-debug.apk"
-& "D:\Android\sdk\platform-tools\adb.exe" shell am start -n id.icapps.mbs/.MainActivity
+& "D:\5. INSTALASI\ADB\adb.exe" -s RR8M601DR3Z install -r -d "build\app\outputs\flutter-apk\app-debug.apk"
+& "D:\5. INSTALASI\ADB\adb.exe" -s RR8M601DR3Z shell monkey -p id.indexim.mbs -c android.intent.category.LAUNCHER 1
 ```
 
 ---
@@ -52,15 +52,18 @@ Toolchain Flutter dan Android SDK Linux telah dikonfigurasi di dalam WSL Ubuntu:
 - **Flutter SDK Linux**: `/home/lulushermawan/flutter`
 - **Android SDK Linux**: `/home/lulushermawan/android-sdk`
 
-### 1. Jalankan Kompilasi di WSL
+### 1. Jalankan Kompilasi di WSL (Teruji Berhasil)
+Gunakan parameter `--cd` agar path Windows yang mengandung spasi aman dari *escaping* shell:
 ```powershell
-wsl -d Ubuntu -e bash -c "cd '/mnt/d/4. PROJECT/13. Mobile/Indexsafe Evolution/Mobile' && export PATH=/home/lulushermawan/flutter/bin:\$PATH && export ANDROID_HOME=/home/lulushermawan/android-sdk && flutter build apk --release --android-skip-build-dependency-validation"
+wsl -d Ubuntu --cd "D:\4. PROJECT\13. Mobile\Indexsafe Evolution\Mobile" -e bash -c 'export PATH=/home/lulushermawan/flutter/bin:$PATH; export ANDROID_HOME=/home/lulushermawan/android-sdk; flutter build apk --release --android-skip-build-dependency-validation'
 ```
+*Output APK rilis:* `Mobile\build\app\outputs\flutter-apk\app-release.apk`.
 
-### 2. Pasang APK Rilis ke HP
+### 2. Salin APK Distribusi & Pasang ke HP
 ```powershell
-& "D:\Android\sdk\platform-tools\adb.exe" install -r -d "D:\4. PROJECT\13. Mobile\Indexsafe Evolution\Mobile\build\app\outputs\flutter-apk\app-release.apk"
-& "D:\Android\sdk\platform-tools\adb.exe" shell am start -n id.icapps.mbs/.MainActivity
+Copy-Item "D:\4. PROJECT\13. Mobile\Indexsafe Evolution\Mobile\build\app\outputs\flutter-apk\app-release.apk" "D:\MBS\Indexsafe_Evolution_v1.0.6.apk" -Force
+& "D:\5. INSTALASI\ADB\adb.exe" -s RR8M601DR3Z install -r -d "D:\4. PROJECT\13. Mobile\Indexsafe Evolution\Mobile\build\app\outputs\flutter-apk\app-release.apk"
+& "D:\5. INSTALASI\ADB\adb.exe" -s RR8M601DR3Z shell monkey -p id.indexim.mbs -c android.intent.category.LAUNCHER 1
 ```
 
 ---
@@ -71,11 +74,11 @@ wsl -d Ubuntu -e bash -c "cd '/mnt/d/4. PROJECT/13. Mobile/Indexsafe Evolution/M
 | :--- | :--- |
 | **Flutter SDK (Windows)** | `D:\5. INSTALASI\flutter` |
 | **Android SDK (Windows)** | `D:\Android\sdk` |
-| **ADB Executable** | `D:\Android\sdk\platform-tools\adb.exe` |
+| **ADB Executable** | `D:\5. INSTALASI\ADB\adb.exe` |
 | **Gradle Cache** | `D:\.gradle-hero` |
 | **Gradle Wrapper Version** | `gradle-8.14-all.zip` |
-| **Android Application ID** | `id.icapps.mbs` |
-| **Android Activity Utama** | `id.icapps.mbs/.MainActivity` |
+| **Android Application ID** | `id.indexim.mbs` |
+| **APK Distribusi** | `D:\MBS\Indexsafe_Evolution_v1.0.6.apk` |
 | **Target Device (Contoh HP)** | Samsung Galaxy S10+ (`SM-G975F` / `RR8M601DR3Z`) |
 
 ---
