@@ -553,6 +553,8 @@ class _LoginPageState extends State<LoginPage>
             }, (profile) async {
               if (mounted) setState(() => _isLoading = false);
               PreferenceService.setProfile(profile);
+              // Segarkan cache menu access sesuai NIK yang baru login
+              await _api.getMenuAccess(profile.noNik ?? _userCtrl.text.trim());
 
               // 1. Masukkan akun ke SQLite employees agar bisa diverifikasi offline
               try {

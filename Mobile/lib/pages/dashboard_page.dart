@@ -2832,26 +2832,11 @@ class _DashboardPageState extends State<DashboardPage>
     }
 
     try {
-      final dio = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 8),
-        receiveTimeout: const Duration(seconds: 10),
-      ));
-      final resp = await dio.get(
-        '${ApiService().baseUrl}/api/menu-access',
-        queryParameters: {'nik': nik},
-      );
-      final data = resp.data;
-      if (data is Map && data['status'] == true && data['allowedMenus'] is List) {
-        final list = (data['allowedMenus'] as List)
-            .map((e) => e.toString().trim().toUpperCase())
-            .where((e) => e.isNotEmpty)
-            .toList();
-        await PreferenceService.setCachedMenuAccess(nik, list);
-        if (mounted) {
-          setState(() {
-            _allowedMenus = list.toSet();
-          });
-        }
+      final list = await ApiService().getMenuAccess(nik);
+      if (list != null && mounted) {
+        setState(() {
+          _allowedMenus = list.toSet();
+        });
       }
     } catch (e) {
       debugPrint('[MenuAccess] Error fetching menu access: $e');
@@ -5845,9 +5830,14 @@ class _DashboardPageState extends State<DashboardPage>
                       ),
                     ];
 
-                    final visibleModules = allModules
-                        .where((m) => _allowedMenus.contains(m.code))
-                        .toList();
+                    final visibleModules = allModules.where((m) {
+                      if (_allowedMenus.contains(m.code)) return true;
+                      if (m.code == 'X_MINE' &&
+                          _allowedMenus.any((c) => c.startsWith('XMINE_'))) {
+                        return true;
+                      }
+                      return false;
+                    }).toList();
                     if (visibleModules.isEmpty) {
                       visibleModules.addAll(
                         allModules.where((m) => _defaultAllowedMenus.contains(m.code)),

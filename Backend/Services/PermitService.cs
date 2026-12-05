@@ -123,6 +123,9 @@ namespace Indexsafe.Api.Services
         private readonly string[] _candidateDbs = new[] { "bima", "BIMA", "db_bima", "sysinteg_bima", "minepermit", "db_permit", "sysinteg_indexsafe2", "postgres" };
         private const string User = "postgres";
         private const string Pass = "index.123";
+        private static string? _cachedHost;
+        private static string? _cachedDb;
+        private static readonly object _cacheLock = new();
 
         public PermitService(ILogger<PermitService> logger, IConfiguration configuration)
         {
@@ -139,7 +142,47 @@ namespace Indexsafe.Api.Services
             string? connectedHost = null;
             string? connectedDb = null;
 
-            // 1. Try candidate hosts & databases
+            string? cachedHost;
+            string? cachedDb;
+            lock (_cacheLock)
+            {
+                cachedHost = _cachedHost;
+                cachedDb = _cachedDb;
+            }
+
+            if (!string.IsNullOrWhiteSpace(cachedHost) && !string.IsNullOrWhiteSpace(cachedDb))
+            {
+                try
+                {
+                    var cachedBuilder = new NpgsqlConnectionStringBuilder
+                    {
+                        Host = cachedHost,
+                        Port = 5432,
+                        Database = cachedDb,
+                        Username = User,
+                        Password = Pass,
+                        Timeout = 4,
+                        CommandTimeout = 8
+                    };
+                    var conn = new NpgsqlConnection(cachedBuilder.ConnectionString);
+                    await conn.OpenAsync();
+                    activeConn = conn;
+                    connectedHost = cachedHost;
+                    connectedDb = cachedDb;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning("[PermitService] Cached BIMA connection ({Host}/{Db}) failed, re-discovering: {Msg}", cachedHost, cachedDb, ex.Message);
+                    lock (_cacheLock)
+                    {
+                        _cachedHost = null;
+                        _cachedDb = null;
+                    }
+                }
+            }
+
+            // 1. Try candidate hosts & databases if no cached connection
+            if (activeConn == null)
             foreach (var host in _candidateHosts)
             {
                 var dbsToTry = new List<string> { "Bima", "BimaTest", "sysinteg_indexsafe2", "postgres" };
@@ -176,7 +219,7 @@ namespace Indexsafe.Api.Services
                             Username = User,
                             Password = Pass,
                             Timeout = 3,
-                            CommandTimeout = 5
+                            CommandTimeout = 8
                         };
                         var conn = new NpgsqlConnection(builder.ConnectionString);
                         await conn.OpenAsync();
@@ -190,6 +233,11 @@ namespace Indexsafe.Api.Services
                                 activeConn = conn;
                                 connectedHost = host;
                                 connectedDb = db;
+                                lock (_cacheLock)
+                                {
+                                    _cachedHost = host;
+                                    _cachedDb = db;
+                                }
                                 _logger.LogInformation("[PermitService] Successfully connected to tb_permit in database {Db} on {Host}!", db, host);
                                 break;
                             }

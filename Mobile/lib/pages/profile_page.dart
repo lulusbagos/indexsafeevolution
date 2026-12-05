@@ -102,6 +102,37 @@ class _ProfilePageState extends State<ProfilePage> {
           _loadProfileImage();
         }
       });
+
+      // Fallback langsung ke /api/permit-simper/{nik} jika permit belum terisi di /profile
+      final nik = (_profile?.noNik ?? PreferenceService.getOfflineNik() ?? '').trim();
+      if (nik.isNotEmpty && (_profile?.permitNomor?.trim().isEmpty ?? true)) {
+        final permitData = await _api.getPermitSimper(nik);
+        if (permitData != null && _profile != null) {
+          final pNo = permitData['permit_nomor']?.toString().trim();
+          if (pNo != null && pNo.isNotEmpty) {
+            _profile!.permitNomor = pNo;
+            _profile!.hasPermit = permitData['has_permit'] == true || pNo.isNotEmpty;
+            _profile!.masaAktifPermit =
+                permitData['masa_aktif_permit']?.toString() ??
+                permitData['berakhir_kerja']?.toString() ??
+                permitData['last_expired']?.toString();
+            _profile!.permitStatus = permitData['permit_status']?.toString();
+            _profile!.isPermitActive = permitData['is_permit_active'] as bool?;
+            if (permitData['simper_nomor'] != null) {
+              _profile!.simperNomor = permitData['simper_nomor']?.toString();
+              _profile!.hasSimper = permitData['has_simper'] == true;
+              _profile!.simperStatus = permitData['simper_status']?.toString();
+              _profile!.simperExpiredDate = permitData['simper_expired_date']?.toString();
+              _profile!.simperMasaBerlaku = permitData['masa_berlaku']?.toString();
+              _profile!.jenisSim = permitData['jenis_sim']?.toString();
+              _profile!.nomorSim = permitData['nomor_sim']?.toString();
+              _profile!.isSimperActive = permitData['is_simper_active'] as bool?;
+            }
+            await PreferenceService.setProfile(_profile!);
+            if (mounted) setState(() {});
+          }
+        }
+      }
     } catch (e) {
       debugPrint('Exception fetching profile: $e');
     } finally {

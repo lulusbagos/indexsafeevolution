@@ -61,26 +61,11 @@ class _MiningHubPageState extends State<MiningHubPage> {
     }
 
     try {
-      final dio = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 8),
-        receiveTimeout: const Duration(seconds: 10),
-      ));
-      final resp = await dio.get(
-        '${ApiService().baseUrl}/api/menu-access',
-        queryParameters: {'nik': nik},
-      );
-      final data = resp.data;
-      if (data is Map && data['status'] == true && data['allowedMenus'] is List) {
-        final list = (data['allowedMenus'] as List)
-            .map((e) => e.toString().trim().toUpperCase())
-            .where((e) => e.isNotEmpty)
-            .toList();
-        await PreferenceService.setCachedMenuAccess(nik, list);
-        if (mounted) {
-          setState(() {
-            _allowedMenus = list.toSet();
-          });
-        }
+      final list = await ApiService().getMenuAccess(nik);
+      if (list != null && mounted) {
+        setState(() {
+          _allowedMenus = list.toSet();
+        });
       }
     } catch (_) {}
   }

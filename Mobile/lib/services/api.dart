@@ -22061,6 +22061,61 @@ class ApiService {
 
   }
 
+  /// Ambil daftar kode menu yang diizinkan untuk NIK tertentu dari backend
+  Future<List<String>?> getMenuAccess(String nik) async {
+    final cleanNik = nik.trim();
+    if (cleanNik.isEmpty) return null;
+
+    for (final url in _buildCandidateUrls('/menu-access')) {
+      try {
+        final resp = await dio.get(
+          url,
+          queryParameters: {'nik': cleanNik},
+          options: Options(
+            sendTimeout: const Duration(seconds: 8),
+            receiveTimeout: const Duration(seconds: 10),
+          ),
+        );
+        final data = resp.data;
+        if (data is Map && data['status'] == true && data['allowedMenus'] is List) {
+          final list = (data['allowedMenus'] as List)
+              .map((e) => e.toString().trim().toUpperCase())
+              .where((e) => e.isNotEmpty)
+              .toList();
+          await PreferenceService.setCachedMenuAccess(cleanNik, list);
+          return list;
+        }
+      } catch (e) {
+        debugPrint('[MenuAccess] Error fetching from $url: $e');
+      }
+    }
+    return null;
+  }
+
+  /// Ambil data Permit & SIMPER langsung berdasarkan NIK (fallback jika /profile belum memuat permit)
+  Future<Map<String, dynamic>?> getPermitSimper(String nik) async {
+    final cleanNik = Uri.encodeComponent(nik.trim());
+    if (cleanNik.isEmpty) return null;
+
+    for (final url in _buildCandidateUrls('/permit-simper/$cleanNik')) {
+      try {
+        final resp = await dio.get(
+          url,
+          options: Options(
+            sendTimeout: const Duration(seconds: 8),
+            receiveTimeout: const Duration(seconds: 10),
+          ),
+        );
+        if (resp.data is Map) {
+          return Map<String, dynamic>.from(resp.data as Map);
+        }
+      } catch (e) {
+        debugPrint('[PermitSimper] Error fetching from $url: $e');
+      }
+    }
+    return null;
+  }
+
 
 
 }
