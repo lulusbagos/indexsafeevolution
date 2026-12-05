@@ -124,6 +124,7 @@ class _P2HFormPageState extends State<P2HFormPage> {
   final _merekCtrl = TextEditingController();
 
   final _kmCtrl = TextEditingController();
+  final _catatanCtrl = TextEditingController();
   String? _commissioningExpired;
   String? _commissioningNo;
   int? _commissioningRemainingDays;
@@ -319,6 +320,8 @@ class _P2HFormPageState extends State<P2HFormPage> {
     _merekCtrl.dispose();
 
     _kmCtrl.dispose();
+
+    _catatanCtrl.dispose();
 
     _noLambungFocusNode.dispose();
 
@@ -1699,6 +1702,7 @@ class _P2HFormPageState extends State<P2HFormPage> {
         'gol_c_json': jsonC,
         'gol_ev_json': jsonEV,
         'is_electric': _isElectric ? 1 : 0,
+        'catatan': _catatanCtrl.text.trim(),
         'company_id': _profile?.companyId,
         'employee_id': _profile?.id ?? 0,
         'sync_id': null, // null means pending sync
@@ -1719,6 +1723,7 @@ class _P2HFormPageState extends State<P2HFormPage> {
           'gol_c_json',
           'gol_ev_json',
           'is_electric',
+          'catatan',
           'nik',
           'nama',
           'no_lambung',
@@ -3556,6 +3561,9 @@ class _P2HFormPageState extends State<P2HFormPage> {
                         ),
                       ],
 
+                      const SizedBox(height: 14),
+                      _buildCatatanMasukanCard(),
+
                       const SizedBox(height: 24),
 
                     ],
@@ -5187,6 +5195,109 @@ class _P2HFormPageState extends State<P2HFormPage> {
 
     );
 
+  }
+
+  Widget _buildCatatanMasukanCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE0F2FE),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.edit_note_rounded,
+                  color: Color(0xFF0284C7),
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Catatan & Masukan',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  'OPSIONAL',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _catatanCtrl,
+            maxLines: 3,
+            minLines: 2,
+            textInputAction: TextInputAction.newline,
+            style: const TextStyle(
+              fontSize: 13,
+              color: Color(0xFF0F172A),
+              height: 1.4,
+            ),
+            decoration: InputDecoration(
+              hintText:
+                  'Tulis catatan tambahan, kondisi unit, atau masukan perbaikan...',
+              hintStyle: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF94A3B8),
+              ),
+              filled: true,
+              fillColor: const Color(0xFFF8FAFC),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    const BorderSide(color: Color(0xFF0284C7), width: 1.5),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
 }

@@ -351,6 +351,9 @@ Future<bool> syncTran(
       if (row['gol_ev_json'] != null && row['gol_ev_json'].toString().isNotEmpty) {
         cleanMap['gol_ev_json'] = row['gol_ev_json'].toString();
       }
+      if (row['catatan'] != null && row['catatan'].toString().trim().isNotEmpty) {
+        cleanMap['catatan'] = row['catatan'].toString().trim();
+      }
 
       final files = <String, String>{};
       final speedoPath = row['foto_speedometer'] ?? row['image'];
@@ -1353,6 +1356,7 @@ Future<bool> syncUserHistoricalData({
               'gol_a_json': item['golA'] ?? item['gol_a_json'],
               'gol_b_json': item['golB'] ?? item['gol_b_json'],
               'gol_c_json': item['golC'] ?? item['gol_c_json'],
+              'catatan': item['catatan'],
               'sync_id': id,
               'employee_id': profileId,
               'nik': item['nik'] ?? myNik,

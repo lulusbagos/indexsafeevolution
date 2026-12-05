@@ -652,6 +652,8 @@ namespace Indexsafe.Api.Data
 
                 entity.Property(e => e.GolC_Json).HasColumnName("gol_c_json");
 
+                entity.Property(e => e.Catatan).HasColumnName("catatan");
+
                 entity.Property(e => e.IsDeleted).HasColumnName("is_deleted");
 
                 entity.Property(e => e.CreatedAt).HasColumnName("created_at");

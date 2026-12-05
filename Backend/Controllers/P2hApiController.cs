@@ -438,6 +438,8 @@ namespace Indexsafe.Api.Controllers
 
                     golEV = r.GolEv_Json,
 
+                    catatan = r.Catatan,
+
                     createdAt = r.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")
 
                 })
@@ -515,6 +517,8 @@ namespace Indexsafe.Api.Controllers
                     isElectric = report.IsElectric,
 
                     golEV = string.IsNullOrEmpty(report.GolEv_Json) ? new List<ChecklistItem>() : JsonSerializer.Deserialize<List<ChecklistItem>>(report.GolEv_Json),
+
+                    catatan = report.Catatan,
 
                     createdAt = report.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")
 
@@ -832,6 +836,11 @@ namespace Indexsafe.Api.Controllers
                 report.GolEv_Json = isElectric
                     ? await ProcessGroupAsync("golEV", form["gol_ev_json"].FirstOrDefault() ?? form["golEv_json"].FirstOrDefault() ?? form["golEV_json"].FirstOrDefault(), GolEV, form)
                     : null;
+
+                var catatanVal = (form["catatan"].FirstOrDefault()
+                    ?? form["notes"].FirstOrDefault()
+                    ?? form["keterangan"].FirstOrDefault())?.Trim();
+                report.Catatan = string.IsNullOrEmpty(catatanVal) ? null : catatanVal;
 
 
 

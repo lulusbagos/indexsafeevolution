@@ -54,6 +54,9 @@ namespace Indexsafe.Api.Models
         [Column("gol_ev_json")]
         public string? GolEv_Json { get; set; } // Checklist results for Mobil Elektrik (EV)
 
+        [Column("catatan")]
+        public string? Catatan { get; set; }
+
         [Column("is_deleted")]
         public bool IsDeleted { get; set; } = false;
 
