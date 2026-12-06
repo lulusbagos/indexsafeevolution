@@ -7759,58 +7759,175 @@ class _ScanPageState extends State<ScanPage>
             ],
 
             if (zones.isNotEmpty) ...[
-
               const SizedBox(height: 16),
-
-              const Text('Akses area operasional',
-
-                  style: TextStyle(
-
-                      fontSize: 13,
-
-                      color: Color(0xFF0F172A),
-
-                      fontWeight: FontWeight.w900)),
-
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Akses Area Operasional',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF0F172A),
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Text(
+                      '${zones.length} Zona',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Color(0xFF475569),
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
-
-              Wrap(
-
-                  spacing: 7,
-
-                  runSpacing: 7,
-
-                  children: zones
-
-                      .map((zone) => Container(
-
-                          padding: const EdgeInsets.symmetric(
-
-                              horizontal: 10, vertical: 7),
-
-                          decoration: BoxDecoration(
-
-                              color: const Color(0xFFECFDF5),
-
-                              borderRadius: BorderRadius.circular(8),
-
-                              border:
-
-                                  Border.all(color: const Color(0xFFA7F3D0))),
-
-                          child: Text(zone,
-
-                              style: const TextStyle(
-
-                                  fontSize: 11,
-
-                                  color: Color(0xFF047857),
-
-                                  fontWeight: FontWeight.w800))))
-
-                      .toList()),
-
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: zones.map((zone) {
+                    final style = _zoneStyleFor(zone);
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: style.bg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: style.border, width: style.tag != null ? 1.3 : 1.0),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(style.icon, size: 14, color: style.text),
+                          const SizedBox(width: 5),
+                          Text(
+                            zone,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: style.text,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          if (style.tag != null) ...[
+                            const SizedBox(width: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: style.text.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                style.tag!,
+                                style: TextStyle(
+                                  fontSize: 8.5,
+                                  color: style.text,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.3,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
             ],
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.only(top: 12),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _sharePermitScanResult(
+                        company: company,
+                        credentialNumber: credentialNumber,
+                        name: name,
+                        nik: nik,
+                        department: department,
+                        position: position,
+                        status: status,
+                        issuedDate: issuedDate,
+                        validUntil: validUntil,
+                        daysLeft: daysLeft,
+                        isExpired: isExpired,
+                        zones: zones,
+                        units: units,
+                        viaWhatsApp: true,
+                      ),
+                      icon: const Icon(Icons.share_rounded, size: 16),
+                      label: const Text(
+                        'Share Hasil Scan',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF047857),
+                        backgroundColor: const Color(0xFFECFDF5),
+                        side: const BorderSide(color: Color(0xFF6EE7B7)),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => _sharePermitScanResult(
+                      company: company,
+                      credentialNumber: credentialNumber,
+                      name: name,
+                      nik: nik,
+                      department: department,
+                      position: position,
+                      status: status,
+                      issuedDate: issuedDate,
+                      validUntil: validUntil,
+                      daysLeft: daysLeft,
+                      isExpired: isExpired,
+                      zones: zones,
+                      units: units,
+                      viaWhatsApp: false,
+                    ),
+                    icon: const Icon(Icons.copy_rounded, size: 15),
+                    label: const Text(
+                      'Salin',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF334155),
+                      backgroundColor: const Color(0xFFF8FAFC),
+                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
           ]),
 
@@ -7820,6 +7937,136 @@ class _ScanPageState extends State<ScanPage>
 
     );
 
+  }
+
+  ({Color bg, Color border, Color text, IconData icon, String? tag}) _zoneStyleFor(String zone) {
+    final z = zone.toLowerCase();
+    if (z.contains('handak') || z.contains('gudang') || z.contains('explosive') || z.contains('magazin')) {
+      return (
+        bg: const Color(0xFFFEF2F2),
+        border: const Color(0xFFFCA5A5),
+        text: const Color(0xFFB91C1C),
+        icon: Icons.warning_amber_rounded,
+        tag: 'KHUSUS',
+      );
+    }
+    if (z.contains('peledak') || z.contains('blast')) {
+      return (
+        bg: const Color(0xFFFFFBEB),
+        border: const Color(0xFFFCD34D),
+        text: const Color(0xFFB45309),
+        icon: Icons.crisis_alert_rounded,
+        tag: 'TERBATAS',
+      );
+    }
+    if (z.contains('quar')) {
+      return (
+        bg: const Color(0xFFFAF5FF),
+        border: const Color(0xFFD8B4FE),
+        text: const Color(0xFF7E22CE),
+        icon: Icons.terrain_rounded,
+        tag: 'QUARRY',
+      );
+    }
+    if (z.contains('pit') || z.contains('tambang')) {
+      return (
+        bg: const Color(0xFFF0F9FF),
+        border: const Color(0xFF7DD3FC),
+        text: const Color(0xFF0369A1),
+        icon: Icons.landscape_rounded,
+        tag: null,
+      );
+    }
+    if (z.contains('port') || z.contains('jetty')) {
+      return (
+        bg: const Color(0xFFF0FDFA),
+        border: const Color(0xFF5EEAD4),
+        text: const Color(0xFF0F766E),
+        icon: Icons.anchor_rounded,
+        tag: null,
+      );
+    }
+    if (z.contains('cpp') || z.contains('plant') || z.contains('crush')) {
+      return (
+        bg: const Color(0xFFEEF2FF),
+        border: const Color(0xFFA5B4FC),
+        text: const Color(0xFF4338CA),
+        icon: Icons.factory_rounded,
+        tag: null,
+      );
+    }
+    return (
+      bg: const Color(0xFFECFDF5),
+      border: const Color(0xFFA7F3D0),
+      text: const Color(0xFF047857),
+      icon: Icons.verified_user_outlined,
+      tag: null,
+    );
+  }
+
+  Future<void> _sharePermitScanResult({
+    required String company,
+    required String credentialNumber,
+    required String name,
+    required String nik,
+    required String department,
+    required String position,
+    required String status,
+    required String issuedDate,
+    required String validUntil,
+    required int daysLeft,
+    required bool isExpired,
+    required List<String> zones,
+    required List<dynamic> units,
+    required bool viaWhatsApp,
+  }) async {
+    final compLabel = company.isEmpty || company == '-' ? 'PT INDEXIM COALINDO' : company;
+    final statusLabel = isExpired ? 'TIDAK AKTIF' : 'AKTIF ($daysLeft hari tersisa)';
+    final zonaText = zones.isEmpty ? '-' : zones.join(', ');
+    final sb = StringBuffer()
+      ..writeln('*HASIL VERIFIKASI MINE PERMIT / SIMPER*')
+      ..writeln('Perusahaan: $compLabel')
+      ..writeln('No. Dokumen: ${credentialNumber.isEmpty ? '-' : credentialNumber}')
+      ..writeln('Nama: ${name.isEmpty ? '-' : name}')
+      ..writeln('NIK: $nik');
+    if (department.isNotEmpty && department != '-') sb.writeln('Departemen: $department');
+    if (position.isNotEmpty && position != '-') sb.writeln('Jabatan: $position');
+    sb
+      ..writeln('Status: $statusLabel (${status.toUpperCase()})')
+      ..writeln('Terbit: ${_formatDateOnly(issuedDate)}')
+      ..writeln('Berlaku s/d: ${_formatDateOnly(validUntil)}')
+      ..writeln('Akses Area: $zonaText');
+    if (units.isNotEmpty) {
+      sb.writeln('Jumlah Unit Diizinkan: ${units.length}');
+    }
+    sb.writeln('Waktu Cek: ${DateFormat('dd MMM yyyy HH:mm').format(DateTime.now())} WITA');
+
+    final text = sb.toString().trim();
+    if (!viaWhatsApp) {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ringkasan hasil scan disalin ke clipboard.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    final waUri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
+    if (await canLaunchUrl(waUri)) {
+      await launchUrl(waUri, mode: LaunchMode.externalApplication);
+    } else {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('WhatsApp tidak tersedia, ringkasan disalin ke clipboard.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
 
