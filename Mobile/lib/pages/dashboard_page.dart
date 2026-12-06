@@ -6307,7 +6307,7 @@ class _DashboardPageState extends State<DashboardPage>
     final hasPending = _pendingApprovalCount > 0;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(18),
@@ -6322,34 +6322,35 @@ class _DashboardPageState extends State<DashboardPage>
                 )
                 .then((_) => _checkApprovalAccess());
           },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 260),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
             decoration: BoxDecoration(
               gradient: hasPending
                   ? const LinearGradient(
-                      colors: [Color(0xFF0F2628), Color(0xFF134E4A)],
+                      colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     )
                   : const LinearGradient(
-                      colors: [Colors.white, Color(0xFFF8FAFC)],
+                      colors: [Color(0xFFFFFFFF), Color(0xFFF8FAFC)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: hasPending
-                    ? const Color(0xFF2DD4BF).withValues(alpha: 0.3)
+                    ? const Color(0xFFF59E0B).withValues(alpha: 0.42)
                     : const Color(0xFFE2E8F0),
-                width: hasPending ? 1.4 : 1.0,
+                width: hasPending ? 1.25 : 1.0,
               ),
               boxShadow: [
                 BoxShadow(
                   color: hasPending
-                      ? const Color(0xFF0F2628).withValues(alpha: 0.25)
-                      : const Color(0x0A000000),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
+                      ? const Color(0xFF0F172A).withValues(alpha: 0.22)
+                      : const Color(0xFF0F172A).withValues(alpha: 0.05),
+                  blurRadius: hasPending ? 16 : 14,
+                  offset: const Offset(0, 5),
                 ),
               ],
             ),
@@ -6362,33 +6363,34 @@ class _DashboardPageState extends State<DashboardPage>
                   decoration: BoxDecoration(
                     gradient: hasPending
                         ? const LinearGradient(
-                            colors: [Color(0xFFEF4444), Color(0xFFDC2626)],
+                            colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           )
-                        : const LinearGradient(
-                            colors: [Color(0xFF0D9488), Color(0xFF0F766E)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
+                        : null,
+                    color: hasPending ? null : const Color(0xFFECFDF5),
                     borderRadius: BorderRadius.circular(13),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (hasPending
-                                ? const Color(0xFFEF4444)
-                                : const Color(0xFF0D9488))
-                            .withValues(alpha: 0.35),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
+                    border: hasPending
+                        ? null
+                        : Border.all(
+                            color: const Color(0xFF10B981).withValues(alpha: 0.25),
+                          ),
+                    boxShadow: hasPending
+                        ? [
+                            BoxShadow(
+                              color: const Color(0xFFF59E0B).withValues(alpha: 0.32),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null,
                   ),
                   child: Icon(
                     hasPending
                         ? Icons.pending_actions_rounded
                         : Icons.fact_check_rounded,
-                    color: Colors.white,
-                    size: 24,
+                    color: hasPending ? Colors.white : const Color(0xFF059669),
+                    size: 22,
                   ),
                 ),
                 const SizedBox(width: 13),
@@ -6403,43 +6405,92 @@ class _DashboardPageState extends State<DashboardPage>
                           Text(
                             'Approval Center',
                             style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 13.8,
                               fontWeight: FontWeight.w800,
+                              letterSpacing: -0.2,
                               color: hasPending
                                   ? Colors.white
-                                  : const Color(0xFF0F2628),
+                                  : const Color(0xFF0F172A),
                             ),
                           ),
-                          if (hasPending) ...[
-                            const SizedBox(width: 8),
+                          const SizedBox(width: 8),
+                          if (hasPending)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 7, vertical: 2),
+                                  horizontal: 8, vertical: 2.5),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFEF4444),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                '$_pendingApprovalCount Pending',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w900,
+                                color: const Color(0xFFF59E0B).withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: const Color(0xFFFBBF24).withValues(alpha: 0.5),
                                 ),
                               ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 5.5,
+                                    height: 5.5,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFFBBF24),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    '$_pendingApprovalCount Pending',
+                                    style: const TextStyle(
+                                      color: Color(0xFFFDE68A),
+                                      fontSize: 9.8,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7.5, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFECFDF5),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: const Color(0xFF10B981).withValues(alpha: 0.25),
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 10.5,
+                                    color: Color(0xFF059669),
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Terkendali',
+                                    style: TextStyle(
+                                      color: Color(0xFF047857),
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ],
                         ],
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 3.5),
                       Text(
                         hasPending
-                            ? 'Ada $_pendingApprovalCount permohonan menunggu persetujuan Anda'
+                            ? '$_pendingApprovalCount permohonan menunggu persetujuan Anda'
                             : 'Pantau alur & status pengajuan izin departemen',
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 11.2,
+                          fontWeight: FontWeight.w500,
                           color: hasPending
-                              ? Colors.white.withValues(alpha: 0.8)
+                              ? const Color(0xFFCBD5E1)
                               : const Color(0xFF64748B),
                         ),
                         maxLines: 1,
@@ -6448,14 +6499,52 @@ class _DashboardPageState extends State<DashboardPage>
                     ],
                   ),
                 ),
-                const SizedBox(width: 6),
-                Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 15,
-                  color: hasPending
-                      ? const Color(0xFF2DD4BF)
-                      : const Color(0xFF94A3B8),
-                ),
+                const SizedBox(width: 8),
+                if (hasPending)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.16),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Tinjau',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        SizedBox(width: 3),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 13,
+                          color: Color(0xFFFBBF24),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
               ],
             ),
           ),
