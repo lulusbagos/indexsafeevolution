@@ -514,9 +514,6 @@ namespace Indexsafe.Api.Services
 
                 await tran.CommitAsync();
 
-                // Simpan juga ke tabel SQL Server DB_SAP
-                await SaveFollowupToSqlServerAsync(req, newId, insTime, photosSaved);
-
                 return new SpecialPermitFollowupItemDto
                 {
                     Id = newId,
@@ -543,76 +540,6 @@ namespace Indexsafe.Api.Services
                 await tran.RollbackAsync();
                 _logger.LogError(ex, "[SpecialPermitService] Error creating followup for permit {Id}", req.SpecialPermitId);
                 return null;
-            }
-        }
-
-        private async Task SaveFollowupToSqlServerAsync(
-            CreateSpecialPermitFollowupDto req,
-            long bimaFollowupId,
-            DateTime insTime,
-            List<SpecialPermitPhotoDto> photosSaved)
-        {
-            try
-            {
-                var connStr = _config.GetConnectionString("DefaultConnection");
-                if (string.IsNullOrWhiteSpace(connStr)) return;
-
-                await using var conn = new SqlConnection(connStr);
-                await conn.OpenAsync();
-
-                const string sql = @"
-                    INSERT INTO dbo.tbl_t_special_permit_followup
-                    (special_permit_id, req_id, activity_type, work_location, inspector_nik, inspector_name,
-                     inspector_role, inspection_status, inspection_notes, corrective_action, is_safe,
-                     work_condition_rating, latitude, longitude, bima_followup_id, inspection_time, created_at, updated_at)
-                    OUTPUT INSERTED.id
-                    VALUES
-                    (@spId, @reqId, @actType, @loc, @nik, @name,
-                     @role, @status, @notes, @corrective, @isSafe,
-                     @rating, @lat, @lng, @bimaId, @insTime, GETDATE(), GETDATE());";
-
-                await using var cmd = new SqlCommand(sql, conn);
-                cmd.Parameters.AddWithValue("@spId", req.SpecialPermitId);
-                cmd.Parameters.AddWithValue("@reqId", (object?)req.ReqId ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@actType", (object?)req.ActivityType ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@loc", (object?)req.WorkLocation ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@nik", req.InspectorNik.Trim());
-                cmd.Parameters.AddWithValue("@name", (object?)req.InspectorName ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@role", (object?)req.InspectorRole ?? "INSPECTOR");
-                cmd.Parameters.AddWithValue("@status", req.InspectionStatus.ToUpper());
-                cmd.Parameters.AddWithValue("@notes", (object?)req.InspectionNotes ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@corrective", (object?)req.CorrectiveAction ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@isSafe", req.IsSafe);
-                cmd.Parameters.AddWithValue("@rating", req.WorkConditionRating);
-                cmd.Parameters.AddWithValue("@lat", (object?)req.Latitude ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@lng", (object?)req.Longitude ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@bimaId", bimaFollowupId > 0 ? (object)bimaFollowupId : DBNull.Value);
-                cmd.Parameters.AddWithValue("@insTime", insTime);
-
-                var sqlFollowupId = Convert.ToInt64(await cmd.ExecuteScalarAsync());
-
-                if (photosSaved != null && photosSaved.Any())
-                {
-                    foreach (var photo in photosSaved)
-                    {
-                        const string sqlPhoto = @"
-                            INSERT INTO dbo.tbl_t_special_permit_followup_photo
-                            (followup_id, photo_url, caption, created_at)
-                            VALUES (@fId, @url, @caption, GETDATE());";
-
-                        await using var cmdP = new SqlCommand(sqlPhoto, conn);
-                        cmdP.Parameters.AddWithValue("@fId", sqlFollowupId);
-                        cmdP.Parameters.AddWithValue("@url", photo.PhotoUrl);
-                        cmdP.Parameters.AddWithValue("@caption", (object?)photo.Caption ?? "Dokumentasi Verifikasi Lapangan");
-                        await cmdP.ExecuteNonQueryAsync();
-                    }
-                }
-
-                _logger.LogInformation("[SpecialPermitService] Followup successfully saved to SQL Server DB_SAP (ID: {SqlId})", sqlFollowupId);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "[SpecialPermitService] Error saving followup to SQL Server DB_SAP");
             }
         }
 
