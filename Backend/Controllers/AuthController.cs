@@ -301,6 +301,9 @@ namespace Indexsafe.Api.Controllers
             // Terintegrasi langsung dengan Web Admin http://localhost:5111/UserScan/Index
             try
             {
+                var isNawakara = !string.IsNullOrWhiteSpace(companyName) &&
+                                 companyName.Contains("NAWAKARA", StringComparison.OrdinalIgnoreCase);
+
                 var scanPerm = await _context.UserScanPermissions.FirstOrDefaultAsync(p => p.Nik == nrp);
                 if (scanPerm == null)
                 {
@@ -311,15 +314,15 @@ namespace Indexsafe.Api.Controllers
                         Departemen = deptName,
                         Perusahaan = companyName,
                         CanScanAcara = true, // Default: Pengguna baru otomatis mendapatkan izin scan acara
-                        CanScanMinePermit = false,
+                        CanScanMinePermit = isNawakara,
                         CanScanPermitPelanggaran = false,
-                        CanScanPermitKeluarMasuk = false,
-                        CanScanSimper = false,
+                        CanScanPermitKeluarMasuk = isNawakara,
+                        CanScanSimper = isNawakara,
                         CanScanCommissioning = false,
                         CanScanSpecialPermit = false,
                         CanScanOther = false,
                         UpdatedAt = DateTime.Now,
-                        UpdatedBy = "System (Auto First Login)"
+                        UpdatedBy = isNawakara ? "System (Auto Provision Nawakara)" : "System (Auto First Login)"
                     };
                     _context.UserScanPermissions.Add(scanPerm);
                     await _context.SaveChangesAsync();

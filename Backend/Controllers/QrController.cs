@@ -756,6 +756,8 @@ namespace Indexsafe.Api.Controllers
                     var userName = GetCurrentName();
                     var userDept = GetCurrentDepartment();
                     var userComp = GetCurrentCompany();
+                    var isNawakara = !string.IsNullOrWhiteSpace(userComp) &&
+                                     userComp.Contains("NAWAKARA", StringComparison.OrdinalIgnoreCase);
 
                     perm = new UserScanPermission
                     {
@@ -764,15 +766,15 @@ namespace Indexsafe.Api.Controllers
                         Departemen = userDept,
                         Perusahaan = userComp,
                         CanScanAcara = true, // Default: Semua user otomatis mendapat modul scan acara
-                        CanScanMinePermit = false,
+                        CanScanMinePermit = isNawakara,
                         CanScanPermitPelanggaran = false,
-                        CanScanPermitKeluarMasuk = false,
-                        CanScanSimper = false,
+                        CanScanPermitKeluarMasuk = isNawakara,
+                        CanScanSimper = isNawakara,
                         CanScanCommissioning = false,
                         CanScanSpecialPermit = false,
                         CanScanOther = false,
                         UpdatedAt = DateTime.Now,
-                        UpdatedBy = "System (Auto Provision)"
+                        UpdatedBy = isNawakara ? "System (Auto Provision Nawakara)" : "System (Auto Provision)"
                     };
                     _context.UserScanPermissions.Add(perm);
                     await _context.SaveChangesAsync();
