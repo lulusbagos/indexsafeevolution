@@ -46,6 +46,12 @@ import 'performance/action_tracker_page.dart';
 import 'special_permit/special_permit_followup_page.dart';
 
 import 'special_permit/special_permit_list_page.dart';
+import 'mining/nursery_page.dart';
+import 'ci_assessment/fci_index_page.dart';
+import 'ci_assessment/rci_index_page.dart';
+import 'ci_assessment/dci_index_page.dart';
+import 'ci_assessment/spi_index_page.dart';
+import 'ci_assessment/gci_index_page.dart';
 
 
 
@@ -2160,11 +2166,85 @@ class _NotifPageState extends State<NotifPage> {
 
 
 
+      // 2b. Notifikasi Nursery / Permintaan Bibit & Material / Reklamasi
+      if (cat.contains('nursery') ||
+          url.contains('/nursery') ||
+          notifType.contains('nursery') ||
+          title.contains('bibit') ||
+          title.contains('nursery') ||
+          title.contains('revegetasi') ||
+          title.contains('reklamasi') ||
+          title.contains('realisasi lapangan')) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const NurseryPage()),
+        ).then((_) => _getData());
+        return;
+      }
+
+      // 2c. Notifikasi Condition Index (FCI, RCI, DCI, SPI, GCI)
+      if (cat == 'rci' ||
+          notifType.contains('rci') ||
+          url.contains('/rci') ||
+          title.contains('assessment rci') ||
+          title.contains('road condition index')) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const RciIndexPage()),
+        ).then((_) => _getData());
+        return;
+      }
+      if (cat == 'fci' ||
+          notifType.contains('fci') ||
+          url.contains('/fci') ||
+          title.contains('assessment fci')) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const FciIndexPage()),
+        ).then((_) => _getData());
+        return;
+      }
+      if (cat == 'dci' ||
+          notifType.contains('dci') ||
+          url.contains('/dci') ||
+          title.contains('assessment dci') ||
+          title.contains('disposal condition index')) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const DciIndexPage()),
+        ).then((_) => _getData());
+        return;
+      }
+      if (cat == 'spi' ||
+          notifType.contains('spi') ||
+          url.contains('/spi') ||
+          title.contains('assessment spi') ||
+          title.contains('sediment pond')) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const SpiIndexPage()),
+        ).then((_) => _getData());
+        return;
+      }
+      if (cat == 'gci' ||
+          notifType.contains('gci') ||
+          url.contains('/gci') ||
+          title.contains('assessment gci') ||
+          title.contains('geoteknik')) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const GciIndexPage()),
+        ).then((_) => _getData());
+        return;
+      }
+
       if (item['is_approval_item'] == true ||
 
           cat.contains('approval') ||
 
-          url.contains('approval')) {
+          url.contains('approval') ||
+
+          notifType.contains('approval')) {
 
         Navigator.push(
 
@@ -2306,7 +2386,9 @@ class _NotifPageState extends State<NotifPage> {
 
 
 
-      if (cat.contains('hazard') || url.contains('hazard')) {
+      if (cat.contains('hazard') ||
+          url.contains('hazard') ||
+          notifType.contains('hazard')) {
 
         HazardHubTab targetTab = HazardHubTab.action;
 
@@ -2347,10 +2429,10 @@ class _NotifPageState extends State<NotifPage> {
 
 
       if (cat.contains('inspect') ||
-
           url.contains('inspect') ||
-
-          cat.contains('simama')) {
+          notifType.contains('inspect') ||
+          cat.contains('simama') ||
+          url.contains('simama')) {
 
         Navigator.push(
 
