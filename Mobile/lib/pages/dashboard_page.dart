@@ -6438,7 +6438,7 @@ class _DashboardPageState extends State<DashboardPage>
                                   ),
                                   const SizedBox(width: 5),
                                   Text(
-                                    '$_pendingApprovalCount Pending',
+                                    '$_pendingApprovalCount Menunggu',
                                     style: const TextStyle(
                                       color: Color(0xFFFDE68A),
                                       fontSize: 9.8,
@@ -6449,34 +6449,39 @@ class _DashboardPageState extends State<DashboardPage>
                               ),
                             )
                           else
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 7.5, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFECFDF5),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: const Color(0xFF10B981).withValues(alpha: 0.25),
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7.5, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: const Color(0xFF10B981).withValues(alpha: 0.25),
+                                  ),
                                 ),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.check_circle_rounded,
-                                    size: 10.5,
-                                    color: Color(0xFF059669),
-                                  ),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Terkendali',
-                                    style: TextStyle(
-                                      color: Color(0xFF047857),
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w800,
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.check_circle_rounded,
+                                      size: 10.5,
+                                      color: Color(0xFF059669),
                                     ),
-                                  ),
-                                ],
+                                    SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        'Tidak Ada Antrian',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Color(0xFF047857),
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                         ],
@@ -6484,8 +6489,8 @@ class _DashboardPageState extends State<DashboardPage>
                       const SizedBox(height: 3.5),
                       Text(
                         hasPending
-                            ? '$_pendingApprovalCount permohonan menunggu persetujuan Anda'
-                            : 'Pantau alur & status pengajuan izin departemen',
+                            ? '$_pendingApprovalCount pengajuan menunggu tinjauan & persetujuan Anda'
+                            : 'Tinjau riwayat & status persetujuan unit kerja',
                         style: TextStyle(
                           fontSize: 11.2,
                           fontWeight: FontWeight.w500,
