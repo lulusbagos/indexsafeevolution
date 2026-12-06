@@ -141,12 +141,12 @@ namespace Indexsafe.Api.Controllers
             var baseQuery = _context.IncidentNewsList
                 .Where(i => i.IsPublished &&
                             i.NikPembuat != "SYSTEM" &&
-                            !i.DibuatOleh.Contains("System Import Excel") &&
-                            i.Konten.Length >= 15);
+                            (i.DibuatOleh == null || !i.DibuatOleh.Contains("System Import Excel")) &&
+                            (i.IsBanner || i.Konten.Length >= 15));
 
-            // 1. Coba ambil yang is_banner = true atau berkategori Banner Informasi
+            // 1. Ambil item yang secara eksplisit diaktifkan sebagai Banner Utama (is_banner = true)
             var banners = await baseQuery
-                .Where(i => i.IsBanner || (i.Kategori != null && i.Kategori.Contains("Banner")))
+                .Where(i => i.IsBanner)
                 .OrderBy(i => i.BannerUrutan > 0 ? i.BannerUrutan : 999)
                 .ThenByDescending(i => i.TanggalKejadian ?? i.CreatedAt)
                 .Take(limit)
