@@ -1071,6 +1071,7 @@ namespace Indexsafe.Api.Controllers
                             id_pelanggaran_jenis,
                             keterangan,
                             file_pendukung,
+                            foto_bukti,
                             created_by,
                             created_at
                         ) VALUES (
@@ -1081,6 +1082,7 @@ namespace Indexsafe.Api.Controllers
                             @id_pelanggaran_jenis,
                             @keterangan,
                             @file_pendukung,
+                            @foto_bukti,
                             @created_by,
                             @created_at
                         );
@@ -1092,7 +1094,8 @@ namespace Indexsafe.Api.Controllers
                     var p4 = cmd.CreateParameter(); p4.ParameterName = "@tanggal_kadaluarsa"; p4.Value = (object?)tglKadaluarsa?.Date ?? DBNull.Value; cmd.Parameters.Add(p4);
                     var p5 = cmd.CreateParameter(); p5.ParameterName = "@id_pelanggaran_jenis"; p5.Value = idPelanggaranJenis; cmd.Parameters.Add(p5);
                     var p6 = cmd.CreateParameter(); p6.ParameterName = "@keterangan"; p6.Value = sbKet.ToString(); cmd.Parameters.Add(p6);
-                    var p7 = cmd.CreateParameter(); p7.ParameterName = "@file_pendukung"; p7.Value = (object?)violation.PhotoUrl ?? DBNull.Value; cmd.Parameters.Add(p7);
+                    var p7 = cmd.CreateParameter(); p7.ParameterName = "@file_pendukung"; p7.Value = DBNull.Value; cmd.Parameters.Add(p7);
+                    var pPhoto = cmd.CreateParameter(); pPhoto.ParameterName = "@foto_bukti"; pPhoto.Value = (object?)violation.PhotoUrl ?? DBNull.Value; cmd.Parameters.Add(pPhoto);
                     var p8 = cmd.CreateParameter(); p8.ParameterName = "@created_by"; p8.Value = createdBy; cmd.Parameters.Add(p8);
                     var p9 = cmd.CreateParameter(); p9.ParameterName = "@created_at"; p9.Value = createdAt; cmd.Parameters.Add(p9);
 
