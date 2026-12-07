@@ -378,10 +378,14 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
       );
     }
 
+    final visibleOfflineItems = _myOnlineViolations.isNotEmpty
+        ? _offlineItems.where((row) => row['is_synced'] != 1).toList()
+        : _offlineItems;
+
     return RefreshIndicator(
       onRefresh: _loadMyViolations,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           // Banner Status Antrean Offline
           if (pendingOfflineCount > 0)
@@ -667,18 +671,20 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
           // Render Online Reports
           ...filteredList.map((v) => _buildOnlineViolationCard(v)),
 
-          // Render Offline Queue Reports
-          if (_offlineItems.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            const Text(
-              'Arsip Laporan di Perangkat Ini',
-              style: TextStyle(
+          // Render Offline Queue Reports (hanya tampilkan yang belum tersinkron jika daftar online sudah terisi)
+          if (visibleOfflineItems.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              _myOnlineViolations.isNotEmpty
+                  ? 'Antrean Menunggu Sinkronisasi'
+                  : 'Arsip Laporan di Perangkat Ini',
+              style: const TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 13,
                   color: Color(0xFF475569)),
             ),
-            const SizedBox(height: 8),
-            ..._offlineItems.map((row) => _buildOfflineCard(row)),
+            const SizedBox(height: 10),
+            ...visibleOfflineItems.map((row) => _buildOfflineCard(row)),
           ],
         ],
       ),
@@ -983,107 +989,197 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
     final data = _payload(row);
     final synced = row['is_synced'] == 1;
     final name = data['violatorName']?.toString() ?? 'Karyawan';
+    final nik = data['violatorNik']?.toString() ?? '-';
+    final company = data['violatorCompany']?.toString() ?? '';
     final type = data['kriteriaNama']?.toString() ?? 'Pelanggaran K3';
-    final created = row['created_at']
-            ?.toString()
-            .replaceFirst('T', ' ')
-            .split('.')
-            .first ??
-        '-';
-    final pdfPath = data['localReceiptPath']?.toString() ?? '';
+    final desc = (data['uraian'] ?? data['violationDescription'] ?? '').toString().trim();
+    final location = (data['lokasi'] ?? data['violationLocation'] ?? '').toString().trim();
+    final formattedDate = _formatViolationDate(row['created_at']);
     final photoPath = data['photoPath']?.toString() ?? '';
+    final hasPhoto = photoPath.isNotEmpty && File(photoPath).existsSync();
+    final displayTitle =
+        (type.trim().toLowerCase() == 'other' && desc.isNotEmpty)
+            ? 'Other — $desc'
+            : type;
+
+    final badgeColor =
+        synced ? const Color(0xFFECFDF5) : const Color(0xFFFFF7ED);
+    final badgeTextColor =
+        synced ? const Color(0xFF047857) : const Color(0xFFC2410C);
+    final badgeIcon =
+        synced ? Icons.check_circle_rounded : Icons.schedule_send_rounded;
+    final badgeText = synced ? 'TERSINKRON' : 'ANTREAN LOKAL';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Top Bar: Status Pill + Date + Share Icon (seragam dengan card online)
           Row(
             children: [
-              Icon(
-                synced
-                    ? Icons.check_circle_rounded
-                    : Icons.schedule_send_rounded,
-                color: synced
-                    ? const Color(0xFF059669)
-                    : const Color(0xFFEA580C),
-                size: 20,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeColor,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(badgeIcon, size: 12, color: badgeTextColor),
+                    const SizedBox(width: 4),
+                    Text(
+                      badgeText,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: badgeTextColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Text(
+                formattedDate,
+                style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600),
               ),
               const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  name,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 13),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: synced
-                      ? const Color(0xFFDCFCE7)
-                      : const Color(0xFFFFEDD5),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  synced ? 'TERSINKRON' : 'ANTREAN OFFLINE',
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    color: synced
-                        ? const Color(0xFF047857)
-                        : const Color(0xFFC2410C),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(type,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-          Text('Tercatat $created',
-              style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
-          if (photoPath.isNotEmpty && File(photoPath).existsSync()) ...[
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.file(
-                File(photoPath),
-                width: double.infinity,
-                height: 120,
-                fit: BoxFit.cover,
-              ),
-            ),
-          ],
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: IconButton(
-                tooltip: 'Bagikan PDF',
-                onPressed: () async {
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () async {
                   final latestPdf = await ViolationReceiptPdfService.create(
                     data,
                     isOfflineQueue: true,
                   );
                   await ViolationReceiptPdfService.share(latestPdf);
                 },
-                icon: const Icon(Icons.share_outlined,
-                    size: 18, color: Color(0xFFB45309)),
-                style: IconButton.styleFrom(
-                  backgroundColor: const Color(0xFFFEF3C7),
-                  minimumSize: const Size(34, 34),
-                  padding: EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(9)),
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.share_outlined,
+                      size: 15, color: Color(0xFF0F172A)),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // Karyawan Pelanggar
+          Text(
+            name,
+            style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 14.5,
+                color: Color(0xFF0F172A)),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            company.isNotEmpty ? 'NIK: $nik • $company' : 'NIK: $nik',
+            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 10),
+
+          // Kotak Ringkasan Pelanggaran
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  displayTitle,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12.5,
+                      color: Color(0xFF0F172A)),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (type.trim().toLowerCase() != 'other' &&
+                    desc.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    desc,
+                    style: const TextStyle(
+                        fontSize: 11.5, color: Color(0xFF475569)),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                if (location.isNotEmpty || hasPhoto) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (location.isNotEmpty)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.location_on_outlined,
+                                size: 13, color: Color(0xFF64748B)),
+                            const SizedBox(width: 3),
+                            Text(
+                              location,
+                              style: const TextStyle(
+                                  fontSize: 11, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                      if (hasPhoto)
+                        const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.photo_camera_outlined,
+                                size: 12, color: Color(0xFF0284C7)),
+                            SizedBox(width: 3),
+                            Text(
+                              'Foto Bukti',
+                              style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF0284C7)),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
