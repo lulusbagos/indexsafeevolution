@@ -190,6 +190,12 @@ namespace Indexsafe.Api.Controllers
 
 
 
+        private static string NormalizeUnitKey(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            return System.Text.RegularExpressions.Regex.Replace(raw.Trim().ToUpperInvariant(), @"[\s\-_]+", "");
+        }
+
         /// <summary>
 
         /// GET /api/p2h/vehicles
@@ -206,7 +212,7 @@ namespace Indexsafe.Api.Controllers
 
         {
 
-            var vehicles = await _context.P2hVehicles
+            var vehiclesRaw = await _context.P2hVehicles
 
                 .AsNoTracking()
 
@@ -230,29 +236,40 @@ namespace Indexsafe.Api.Controllers
 
                 .ToListAsync();
 
+            var vehicles = vehiclesRaw
+                .Where(v => !string.IsNullOrWhiteSpace(v.noLambung))
+                .GroupBy(v => NormalizeUnitKey(v.noLambung))
+                .Select(g => g
+                    .OrderByDescending(x => x.noLambung.Contains(" ") || x.noLambung.Contains("-"))
+                    .ThenBy(x => x.id)
+                    .First())
+                .ToList();
 
 
-            // Retrieve latest KM for each vehicle
 
-            var lastKms = await _context.P2hReports
+            // Retrieve latest KM for each vehicle (normalized so IC 100007 == IC100007)
+
+            var lastKms = (await _context.P2hReports
 
                 .AsNoTracking()
 
-                .Where(r => !r.IsDeleted)
+                .Where(r => !r.IsDeleted && r.NoLambung != null && r.NoLambung != "")
 
-                .GroupBy(r => r.NoLambung.ToLower())
+                .GroupBy(r => r.NoLambung.Replace(" ", "").Replace("-", "").Replace("_", "").ToUpper())
 
                 .Select(g => new
 
                 {
 
-                    NoLambung = g.Key,
+                    NormKey = g.Key,
 
                     LastKm = g.OrderByDescending(r => r.Tanggal).ThenByDescending(r => r.Waktu).ThenByDescending(r => r.Id).Select(r => r.Kilometer).FirstOrDefault()
 
                 })
 
-                .ToDictionaryAsync(x => x.NoLambung, x => x.LastKm);
+                .ToListAsync())
+
+                .ToDictionary(x => x.NormKey, x => x.LastKm);
 
 
 
@@ -268,7 +285,7 @@ namespace Indexsafe.Api.Controllers
 
                 v.merek,
 
-                lastKm = lastKms.TryGetValue(v.noLambung.ToLower(), out var km) ? km : 0.0
+                lastKm = lastKms.TryGetValue(NormalizeUnitKey(v.noLambung), out var km) ? km : 0.0
 
             });
 
@@ -306,13 +323,13 @@ namespace Indexsafe.Api.Controllers
 
 
 
-            var cleanNl = noLambung.Trim().ToLower();
+            var normNl = NormalizeUnitKey(noLambung);
 
             var lastReport = await _context.P2hReports
 
                 .AsNoTracking()
 
-                .Where(r => !r.IsDeleted && r.NoLambung.ToLower() == cleanNl)
+                .Where(r => !r.IsDeleted && r.NoLambung.Replace(" ", "").Replace("-", "").Replace("_", "").ToUpper() == normNl)
 
                 .OrderByDescending(r => r.Tanggal)
 
@@ -376,8 +393,8 @@ namespace Indexsafe.Api.Controllers
 
             if (!string.IsNullOrWhiteSpace(noLambung))
             {
-                var cleanNl = noLambung.Trim().ToLower();
-                query = query.Where(r => r.NoLambung.ToLower() == cleanNl);
+                var normNl = NormalizeUnitKey(noLambung);
+                query = query.Where(r => r.NoLambung.Replace(" ", "").Replace("-", "").Replace("_", "").ToUpper() == normNl);
             }
             else if (!string.IsNullOrEmpty(userNik) && !User.IsInRole("Admin"))
 
@@ -663,11 +680,12 @@ namespace Indexsafe.Api.Controllers
 
 
 
-                // 1. Manage Vehicle Master (Add or Update)
+                // 1. Manage Vehicle Master (Add or Update, normalized to avoid duplicates like IC 100007 vs IC100007)
 
+                var normNoLambung = NormalizeUnitKey(noLambung);
                 var existingVehicle = await _context.P2hVehicles
 
-                    .FirstOrDefaultAsync(v => v.NoLambung.ToLower() == noLambung.ToLower() && !v.IsDeleted);
+                    .FirstOrDefaultAsync(v => !v.IsDeleted && v.NoLambung.Replace(" ", "").Replace("-", "").Replace("_", "").ToUpper() == normNoLambung);
 
 
 

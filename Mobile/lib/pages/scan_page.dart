@@ -11945,7 +11945,11 @@ class _ScanPageState extends State<ScanPage>
           final p2hVehs = await _db.rawQuery('SELECT no_lambung, merek, jenis_kendaraan, tanggal_komisioning, commissioning_expired, commissioning_no FROM p2h_vehicles');
           for (var r in p2hVehs) {
             final nl = r['no_lambung']?.toString() ?? '';
-            if (nl.isNotEmpty && !list.any((x) => x['noLambung'].toString().toLowerCase() == nl.toLowerCase())) {
+            final nlKey = nl.toUpperCase().replaceAll(RegExp(r'[\s\-_]+'), '').trim();
+            if (nlKey.isNotEmpty &&
+                !list.any((x) =>
+                    x['noLambung'].toString().toUpperCase().replaceAll(RegExp(r'[\s\-_]+'), '').trim() ==
+                    nlKey)) {
               list.add({
                 'noLambung': nl,
                 'merek': r['merek']?.toString() ?? '',
@@ -11966,6 +11970,22 @@ class _ScanPageState extends State<ScanPage>
       }
     }
 
+    String normalizeUnitKey(String raw) =>
+        raw.toUpperCase().replaceAll(RegExp(r'[\s\-_]+'), '').trim();
+
+    String resolveCanonicalUnit(String raw) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) return '';
+      final targetKey = normalizeUnitKey(trimmed);
+      for (final v in availableVehicles) {
+        final nl = (v['noLambung'] ?? '').toString().trim();
+        if (nl.isNotEmpty && normalizeUnitKey(nl) == targetKey) {
+          return nl;
+        }
+      }
+      return trimmed.toUpperCase();
+    }
+
     Future<void> checkP2hStatus(String rawUnit, void Function(void Function()) setModalState) async {
       final cleanUnit = rawUnit.trim();
       if (cleanUnit.isEmpty) {
@@ -11983,6 +12003,9 @@ class _ScanPageState extends State<ScanPage>
         return;
       }
 
+      final canonicalUnit = resolveCanonicalUnit(cleanUnit);
+      final normKey = normalizeUnitKey(canonicalUnit);
+
       setModalState(() {
         isCheckingP2h = true;
       });
@@ -11994,13 +12017,13 @@ class _ScanPageState extends State<ScanPage>
       String? foundDriver;
       double? foundKm;
 
-      // 1. Check local SQLite p2h_trans
+      // 1. Check local SQLite p2h_trans (normalized so IC 100007 == IC100007)
       try {
         final localRows = await _db.rawQuery('''
           SELECT date, time, nama, km FROM p2h_trans 
-          WHERE LOWER(no_lambung) = LOWER(?) 
+          WHERE REPLACE(REPLACE(REPLACE(UPPER(no_lambung), ' ', ''), '-', ''), '_', '') = ? 
           ORDER BY date DESC, time DESC, id DESC LIMIT 1
-        ''', [cleanUnit]);
+        ''', [normKey]);
         if (localRows.isNotEmpty) {
           final d = localRows.first['date']?.toString() ?? '';
           foundDate = d;
@@ -12046,14 +12069,14 @@ class _ScanPageState extends State<ScanPage>
         try {
           final res = await _api.dio.get(
             '/p2h',
-            queryParameters: {'noLambung': cleanUnit, 'limit': 1},
+            queryParameters: {'noLambung': canonicalUnit, 'limit': 1},
             options: Options(receiveTimeout: const Duration(seconds: 4)),
           );
           if (res.data != null && res.data['data'] is List && (res.data['data'] as List).isNotEmpty) {
             final first = (res.data['data'] as List).first as Map;
-            final nl = (first['noLambung'] ?? first['no_lambung'] ?? '').toString().trim().toLowerCase();
+            final nl = (first['noLambung'] ?? first['no_lambung'] ?? '').toString();
             final d = first['tanggal']?.toString() ?? '';
-            if (nl == cleanUnit.toLowerCase() && d.isNotEmpty) {
+            if (normalizeUnitKey(nl) == normKey && d.isNotEmpty) {
               foundDate = d;
               foundTime = first['waktu']?.toString();
               foundDriver = first['nama']?.toString();
@@ -12066,11 +12089,11 @@ class _ScanPageState extends State<ScanPage>
         } catch (_) {}
       }
 
-      // Check commissioning info from availableVehicles or SQLite
+      // Check commissioning info from availableVehicles or SQLite (normalized)
       String? foundExp;
       String? foundCommNo;
       final vMatch = availableVehicles.firstWhere(
-        (v) => (v['noLambung'] ?? '').toString().toLowerCase() == cleanUnit.toLowerCase(),
+        (v) => normalizeUnitKey((v['noLambung'] ?? '').toString()) == normKey,
         orElse: () => {},
       );
       if (vMatch.isNotEmpty) {
@@ -12082,8 +12105,8 @@ class _ScanPageState extends State<ScanPage>
         try {
           final vRows = await _db.rawQuery('''
             SELECT tanggal_komisioning, commissioning_expired, commissioning_no FROM vehicle_masters 
-            WHERE LOWER(code) = LOWER(?) LIMIT 1
-          ''', [cleanUnit]);
+            WHERE REPLACE(REPLACE(REPLACE(UPPER(code), ' ', ''), '-', ''), '_', '') = ? LIMIT 1
+          ''', [normKey]);
           if (vRows.isNotEmpty) {
             foundExp = (vRows.first['tanggal_komisioning'] ?? vRows.first['commissioning_expired'])?.toString();
             foundCommNo = vRows.first['commissioning_no']?.toString();
@@ -12121,12 +12144,15 @@ class _ScanPageState extends State<ScanPage>
 
           return StatefulBuilder(
             builder: (ctx, setPickerState) {
+              final normSearch = normalizeUnitKey(searchQuery);
               final filtered = availableVehicles.where((v) {
-                final nl = (v['noLambung'] ?? '').toString().toLowerCase();
+                final nlRaw = (v['noLambung'] ?? '').toString();
+                final nl = nlRaw.toLowerCase();
                 final mrk = (v['merek'] ?? '').toString().toLowerCase();
                 final jns = (v['jenisKendaraan'] ?? '').toString().toUpperCase();
                 final matchesSearch = nl.contains(searchQuery.toLowerCase()) ||
-                    mrk.contains(searchQuery.toLowerCase());
+                    mrk.contains(searchQuery.toLowerCase()) ||
+                    (normSearch.isNotEmpty && normalizeUnitKey(nlRaw).contains(normSearch));
                 if (!matchesSearch) return false;
                 if (filterCategory == 'ALL') return true;
                 if (filterCategory == 'LV') return jns.contains('LIGHT') || nl.startsWith('lv');
@@ -12137,7 +12163,7 @@ class _ScanPageState extends State<ScanPage>
               }).toList();
 
               final isCustomQuery = searchQuery.trim().isNotEmpty &&
-                  !filtered.any((x) => x['noLambung'].toString().toLowerCase() == searchQuery.trim().toLowerCase());
+                  !availableVehicles.any((x) => normalizeUnitKey((x['noLambung'] ?? '').toString()) == normSearch);
 
               return Container(
                 constraints: BoxConstraints(
@@ -13561,19 +13587,87 @@ class _ScanPageState extends State<ScanPage>
                               },
                             ),
 
+                            // Smart Auto-Correct ke Master Unit (mis. IC100007 -> IC 100007)
+                            Builder(
+                              builder: (_) {
+                                final rawInput = unitController.text.trim();
+                                if (rawInput.isEmpty) return const SizedBox.shrink();
+                                final normQuery = normalizeUnitKey(rawInput);
+                                final canonical = resolveCanonicalUnit(rawInput);
+                                final hasCanonicalMatch = availableVehicles.any((v) =>
+                                        normalizeUnitKey((v['noLambung'] ?? '').toString()) == normQuery) &&
+                                    canonical.toUpperCase() != rawInput.toUpperCase();
+                                if (!hasCanonicalMatch) return const SizedBox.shrink();
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: InkWell(
+                                    onTap: () {
+                                      unitController.text = canonical;
+                                      unitController.selection = TextSelection.fromPosition(
+                                        TextPosition(offset: canonical.length),
+                                      );
+                                      setModalState(() {});
+                                      checkP2hStatus(canonical, setModalState);
+                                    },
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF0FDFA),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: const Color(0xFF99F6E4)),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(Icons.auto_fix_high_rounded, size: 15, color: Color(0xFF0D9488)),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              'Disamakan dengan master unit: $canonical',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF0F766E),
+                                              ),
+                                            ),
+                                          ),
+                                          const Text(
+                                            'Terapkan',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF0D9488),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+
                             // Rekomendasi Unit Cepat (Quick Recommendation Chips)
                             Builder(
                               builder: (_) {
-                                final query = unitController.text.trim().toLowerCase();
+                                final rawInput = unitController.text.trim();
+                                final query = rawInput.toLowerCase();
+                                final normQuery = normalizeUnitKey(rawInput);
                                 final List<Map<String, dynamic>> suggestions;
                                 if (query.isEmpty) {
                                   // Rekomendasi unit terpopuler / default
                                   suggestions = availableVehicles.take(4).toList();
                                 } else {
-                                  suggestions = availableVehicles
-                                      .where((v) => (v['noLambung'] ?? '').toString().toLowerCase().contains(query))
-                                      .take(4)
-                                      .toList();
+                                  final seenKeys = <String>{};
+                                  suggestions = availableVehicles.where((v) {
+                                    final nlRaw = (v['noLambung'] ?? '').toString();
+                                    final nlKey = normalizeUnitKey(nlRaw);
+                                    final matches = nlRaw.toLowerCase().contains(query) ||
+                                        (normQuery.isNotEmpty && nlKey.contains(normQuery));
+                                    if (!matches || seenKeys.contains(nlKey)) return false;
+                                    seenKeys.add(nlKey);
+                                    return true;
+                                  }).take(4).toList();
                                 }
                                 if (suggestions.isEmpty && query.isEmpty) return const SizedBox.shrink();
 
@@ -13585,7 +13679,7 @@ class _ScanPageState extends State<ScanPage>
                                     children: [
                                       ...suggestions.map((v) {
                                         final nl = v['noLambung']?.toString() ?? '';
-                                        final isSelected = query.isNotEmpty && query == nl.toLowerCase();
+                                        final isSelected = normQuery.isNotEmpty && normQuery == normalizeUnitKey(nl);
                                         return InkWell(
                                           onTap: () {
                                             unitController.text = nl;
@@ -13750,55 +13844,6 @@ class _ScanPageState extends State<ScanPage>
                                           ),
                                         ),
                                       ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: InkWell(
-                                        onTap: () {
-                                          final currentUnit = unitController.text.trim();
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (_) => P2HFormPage(initialNoLambung: currentUnit),
-                                            ),
-                                          ).then((_) {
-                                            if (currentUnit.isNotEmpty) {
-                                              checkP2hStatus(currentUnit, setModalState);
-                                            }
-                                          });
-                                        },
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFD97706),
-                                            borderRadius: BorderRadius.circular(8),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: const Color(0xFFD97706).withValues(alpha: .25),
-                                                blurRadius: 4,
-                                                offset: const Offset(0, 1.5),
-                                              ),
-                                            ],
-                                          ),
-                                          child: const Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(Icons.assignment_turned_in_rounded, size: 14, color: Colors.white),
-                                              SizedBox(width: 4),
-                                              Text(
-                                                'Buat P2H Sekarang',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Colors.white,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
                                     ),
                                   ],
                                 ),
@@ -15031,7 +15076,7 @@ class _ScanPageState extends State<ScanPage>
 
                                           'nomorUnit':
 
-                                              unitController.text.trim(),
+                                              resolveCanonicalUnit(unitController.text),
 
                                           'jumlahPenumpang': jumlahPenumpang,
 
