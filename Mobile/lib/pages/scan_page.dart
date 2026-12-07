@@ -11255,94 +11255,217 @@ class _ScanPageState extends State<ScanPage>
 
 
 
-                            // 1. Kriteria Pelanggaran Dropdown
-
+                            // 1. Kriteria Pelanggaran Selector (Searchable Sheet)
                             const Text('Kriteria Pelanggaran (Safety / HSE) *',
-
                                 style: TextStyle(
-
                                     fontWeight: FontWeight.w800,
-
                                     fontSize: 13,
-
                                     color: Color(0xFF1E293B))),
-
-                            const SizedBox(height: 6),
-
-                            DropdownButtonFormField<int>(
-
-                              initialValue: selectedKriteriaId,
-
-                              isExpanded: true,
-
-                              decoration: InputDecoration(
-
-                                contentPadding: const EdgeInsets.symmetric(
-
-                                    horizontal: 14, vertical: 12),
-
-                                border: OutlineInputBorder(
-
-                                    borderRadius: BorderRadius.circular(12),
-
-                                    borderSide: const BorderSide(
-
-                                        color: Color(0xFFCBD5E1))),
-
-                                enabledBorder: OutlineInputBorder(
-
-                                    borderRadius: BorderRadius.circular(12),
-
-                                    borderSide: const BorderSide(
-
-                                        color: Color(0xFFCBD5E1))),
-
-                                focusedBorder: OutlineInputBorder(
-
-                                    borderRadius: BorderRadius.circular(12),
-
-                                    borderSide: const BorderSide(
-
-                                        color: Color(0xFFDC2626), width: 1.5)),
-
-                                filled: true,
-
-                                fillColor: Colors.white,
-
-                              ),
-
-                              items: kriteriaList.map((k) {
-
-                                return DropdownMenuItem<int>(
-
-                                  value: k['id'] as int,
-
-                                  child: Text(
-
-                                    k['nama']?.toString() ?? '',
-
-                                    style: const TextStyle(
-
-                                        fontSize: 13,
-
-                                        fontWeight: FontWeight.w600),
-
-                                    overflow: TextOverflow.ellipsis,
-
-                                  ),
-
+                            const SizedBox(height: 8),
+                            Builder(
+                              builder: (_) {
+                                final activeK = kriteriaList.firstWhere(
+                                  (k) => k['id'] == selectedKriteriaId,
+                                  orElse: () => kriteriaList.first,
                                 );
-
-                              }).toList(),
-
-                              onChanged: (val) {
-
-                                if (val != null)
-
-                                  setModalState(() => selectedKriteriaId = val);
-
+                                final kName = activeK['nama']?.toString() ?? '-';
+                                return Material(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () {
+                                      final kSearchCtrl = TextEditingController();
+                                      showModalBottomSheet<void>(
+                                        context: modalCtx,
+                                        isScrollControlled: true,
+                                        backgroundColor: Colors.transparent,
+                                        builder: (kCtx) => StatefulBuilder(
+                                          builder: (kCtx, setKSheetState) {
+                                            final q = kSearchCtrl.text.trim().toLowerCase();
+                                            final filteredK = q.isEmpty
+                                                ? kriteriaList
+                                                : kriteriaList
+                                                    .where((k) => (k['nama'] ?? '')
+                                                        .toString()
+                                                        .toLowerCase()
+                                                        .contains(q))
+                                                    .toList();
+                                            return Container(
+                                              height: MediaQuery.of(kCtx).size.height * 0.68,
+                                              decoration: const BoxDecoration(
+                                                color: Colors.white,
+                                                borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                                              ),
+                                              child: Column(
+                                                children: [
+                                                  Container(
+                                                    padding: const EdgeInsets.fromLTRB(20, 14, 14, 12),
+                                                    decoration: const BoxDecoration(
+                                                      border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+                                                    ),
+                                                    child: Row(
+                                                      children: [
+                                                        Container(
+                                                          padding: const EdgeInsets.all(8),
+                                                          decoration: BoxDecoration(
+                                                            color: const Color(0xFFFEF2F2),
+                                                            borderRadius: BorderRadius.circular(10),
+                                                          ),
+                                                          child: const Icon(Icons.health_and_safety_outlined, size: 19, color: Color(0xFFDC2626)),
+                                                        ),
+                                                        const SizedBox(width: 10),
+                                                        const Expanded(
+                                                          child: Text(
+                                                            'Pilih Kriteria Pelanggaran',
+                                                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                                          ),
+                                                        ),
+                                                        IconButton(
+                                                          onPressed: () => Navigator.pop(kCtx),
+                                                          icon: const Icon(Icons.close_rounded, color: Color(0xFF475569)),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  Padding(
+                                                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                                                    child: TextField(
+                                                      controller: kSearchCtrl,
+                                                      onChanged: (_) => setKSheetState(() {}),
+                                                      decoration: InputDecoration(
+                                                        prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Color(0xFF64748B)),
+                                                        hintText: 'Cari kriteria pelanggaran...',
+                                                        hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                                                        filled: true,
+                                                        fillColor: const Color(0xFFF8FAFC),
+                                                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                                                        border: OutlineInputBorder(
+                                                          borderRadius: BorderRadius.circular(12),
+                                                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                                        ),
+                                                        enabledBorder: OutlineInputBorder(
+                                                          borderRadius: BorderRadius.circular(12),
+                                                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                                        ),
+                                                        focusedBorder: OutlineInputBorder(
+                                                          borderRadius: BorderRadius.circular(12),
+                                                          borderSide: const BorderSide(color: Color(0xFFDC2626), width: 1.4),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Expanded(
+                                                    child: ListView.separated(
+                                                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                                                      itemCount: filteredK.length,
+                                                      separatorBuilder: (_, __) => const SizedBox(height: 6),
+                                                      itemBuilder: (_, idx) {
+                                                        final kItem = filteredK[idx];
+                                                        final isSel = kItem['id'] == selectedKriteriaId;
+                                                        return Material(
+                                                          color: isSel ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
+                                                          borderRadius: BorderRadius.circular(12),
+                                                          child: InkWell(
+                                                            borderRadius: BorderRadius.circular(12),
+                                                            onTap: () {
+                                                              setModalState(() => selectedKriteriaId = kItem['id'] as int);
+                                                              Navigator.pop(kCtx);
+                                                            },
+                                                            child: Container(
+                                                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                                              decoration: BoxDecoration(
+                                                                borderRadius: BorderRadius.circular(12),
+                                                                border: Border.all(
+                                                                  color: isSel ? const Color(0xFFDC2626) : const Color(0xFFE2E8F0),
+                                                                  width: isSel ? 1.3 : 1.0,
+                                                                ),
+                                                              ),
+                                                              child: Row(
+                                                                children: [
+                                                                  Expanded(
+                                                                    child: Text(
+                                                                      kItem['nama']?.toString() ?? '-',
+                                                                      style: TextStyle(
+                                                                        fontSize: 13,
+                                                                        fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
+                                                                        color: isSel ? const Color(0xFF991B1B) : const Color(0xFF0F172A),
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                  if (isSel)
+                                                                    const Icon(Icons.check_circle_rounded, size: 19, color: Color(0xFFDC2626)),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        );
+                                                      },
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      );
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(color: const Color(0xFFCBD5E1)),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.all(7),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFFEF2F2),
+                                              borderRadius: BorderRadius.circular(9),
+                                            ),
+                                            child: const Icon(Icons.health_and_safety_outlined, size: 17, color: Color(0xFFDC2626)),
+                                          ),
+                                          const SizedBox(width: 11),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                const Text(
+                                                  'KRITERIA PELANGGARAN',
+                                                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.4),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  kName,
+                                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFF1F5F9),
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                            child: const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text('Pilih', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                                                SizedBox(width: 2),
+                                                Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: Color(0xFF334155)),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
                               },
-
                             ),
 
                             const SizedBox(height: 18),
@@ -11527,37 +11650,27 @@ class _ScanPageState extends State<ScanPage>
 
                                 ),
 
-                                if (selectedPjaList.isNotEmpty)
-
-                                  Container(
-
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-
-                                    decoration: BoxDecoration(
-
-                                      color: const Color(0xFF0F766E).withValues(alpha: 0.1),
-
-                                      borderRadius: BorderRadius.circular(12),
-
-                                    ),
-
-                                    child: Text(
-
-                                      '${selectedPjaList.length} Dipilih',
-
-                                      style: const TextStyle(
-
-                                        fontSize: 11,
-
-                                        fontWeight: FontWeight.w700,
-
-                                        color: Color(0xFF0F766E),
-
-                                      ),
-
-                                    ),
-
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: selectedPjaList.isNotEmpty
+                                        ? const Color(0xFF0F766E).withValues(alpha: 0.1)
+                                        : const Color(0xFFFEF3C7),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
+                                  child: Text(
+                                    selectedPjaList.isNotEmpty
+                                        ? '${selectedPjaList.length} Dipilih'
+                                        : 'Wajib min. 1',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: selectedPjaList.isNotEmpty
+                                          ? const Color(0xFF0F766E)
+                                          : const Color(0xFFB45309),
+                                    ),
+                                  ),
+                                ),
 
                               ],
 
@@ -11679,127 +11792,54 @@ class _ScanPageState extends State<ScanPage>
 
 
 
-                            // Add PJA Button (Works offline using SQLite employees)
-
-                            OutlinedButton.icon(
-
-                              onPressed: () async {
-
-                                final picked = await SapEmployeePickerModal.show(
-
-                                  context,
-
-                                  title: 'Cari & Tambah PJA / Pengawas',
-
-                                );
-
-                                if (picked != null) {
-
-                                  if (!selectedPjaList.any((p) => p['nik'] == picked.nik)) {
-
-                                    setModalState(() {
-
-                                      selectedPjaList.add({
-
-                                        'nik': picked.nik,
-
-                                        'nama': picked.nama,
-
-                                        'jabatan': picked.jabatan,
-
-                                        'departemen': picked.departemen,
-
-                                        'perusahaan': picked.perusahaan,
-
+                            // Add PJA Button
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                onPressed: () async {
+                                  final picked = await SapEmployeePickerModal.show(
+                                    context,
+                                    title: 'Cari & Tambah PJA / Pengawas',
+                                  );
+                                  if (picked != null) {
+                                    if (!selectedPjaList.any((p) => p['nik'] == picked.nik)) {
+                                      setModalState(() {
+                                        selectedPjaList.add({
+                                          'nik': picked.nik,
+                                          'nama': picked.nama,
+                                          'jabatan': picked.jabatan,
+                                          'departemen': picked.departemen,
+                                          'perusahaan': picked.perusahaan,
+                                        });
                                       });
-
-                                    });
-
-                                  } else {
-
-                                    ScaffoldMessenger.of(context).showSnackBar(
-
-                                      const SnackBar(content: Text('PJA ini sudah ditambahkan sebelumnya.')),
-
-                                    );
-
+                                    } else {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('PJA ini sudah ditambahkan sebelumnya.')),
+                                      );
+                                    }
                                   }
-
-                                }
-
-                              },
-
-                              icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-
-                              label: Text(
-
-                                selectedPjaList.isEmpty ? 'Pilih PJA / Pengawas Lapangan (Bisa Offline)' : 'Tambah PJA / Pengawas Lainnya',
-
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-
+                                },
+                                icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+                                label: Text(
+                                  selectedPjaList.isEmpty
+                                      ? 'Pilih PJA / Pengawas Lapangan'
+                                      : 'Tambah PJA / Pengawas Lainnya',
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFF0FDFA),
+                                  foregroundColor: const Color(0xFF0F766E),
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    side: const BorderSide(color: Color(0xFF99F6E4)),
+                                  ),
+                                ),
                               ),
-
-                              style: OutlinedButton.styleFrom(
-
-                                foregroundColor: const Color(0xFF0F766E),
-
-                                side: const BorderSide(color: Color(0xFF0F766E)),
-
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-
-                              ),
-
                             ),
 
-                            if (selectedPjaList.isEmpty) ...[
-
-                              const SizedBox(height: 6),
-
-                              Container(
-
-                                padding: const EdgeInsets.all(10),
-
-                                decoration: BoxDecoration(
-
-                                  color: const Color(0xFFFEF3C7),
-
-                                  borderRadius: BorderRadius.circular(10),
-
-                                  border: Border.all(color: const Color(0xFFFDE68A)),
-
-                                ),
-
-                                child: const Row(
-
-                                  children: [
-
-                                    Icon(Icons.info_outline_rounded, size: 16, color: Color(0xFFD97706)),
-
-                                    SizedBox(width: 8),
-
-                                    Expanded(
-
-                                      child: Text(
-
-                                        'Wajib memilih minimal 1 orang PJA / Pengawas agar laporan dapat diverifikasi.',
-
-                                        style: TextStyle(fontSize: 11, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
-
-                                      ),
-
-                                    ),
-
-                                  ],
-
-                                ),
-
-                              ),
-
-                            ],
-
-                            const SizedBox(height: 18),
+                            const SizedBox(height: 16),
 
 
 
