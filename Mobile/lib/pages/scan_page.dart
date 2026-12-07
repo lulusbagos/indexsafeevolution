@@ -12024,10 +12024,14 @@ class _ScanPageState extends State<ScanPage>
           if (res.data != null && res.data is Map) {
             final lastDateApi = res.data['lastDate']?.toString();
             final lastTimeApi = res.data['lastTime']?.toString();
+            final lastDriverApi = res.data['lastDriver']?.toString();
             final lastKmApi = double.tryParse(res.data['lastKm']?.toString() ?? '0');
             if (lastDateApi != null && lastDateApi.isNotEmpty) {
               foundDate = lastDateApi;
               foundTime = lastTimeApi;
+              if (lastDriverApi != null && lastDriverApi.isNotEmpty) {
+                foundDriver = lastDriverApi;
+              }
               foundKm = lastKmApi;
               if (lastDateApi.startsWith(todayStr)) {
                 verifiedToday = true;
@@ -12047,8 +12051,9 @@ class _ScanPageState extends State<ScanPage>
           );
           if (res.data != null && res.data['data'] is List && (res.data['data'] as List).isNotEmpty) {
             final first = (res.data['data'] as List).first as Map;
+            final nl = (first['noLambung'] ?? first['no_lambung'] ?? '').toString().trim().toLowerCase();
             final d = first['tanggal']?.toString() ?? '';
-            if (d.isNotEmpty) {
+            if (nl == cleanUnit.toLowerCase() && d.isNotEmpty) {
               foundDate = d;
               foundTime = first['waktu']?.toString();
               foundDriver = first['nama']?.toString();

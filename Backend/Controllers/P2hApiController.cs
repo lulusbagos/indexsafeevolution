@@ -320,7 +320,7 @@ namespace Indexsafe.Api.Controllers
 
                 .ThenByDescending(r => r.Id)
 
-                .Select(r => new { r.Kilometer, r.Tanggal, r.Waktu })
+                .Select(r => new { r.Kilometer, r.Tanggal, r.Waktu, r.Nama, r.NoLambung })
 
                 .FirstOrDefaultAsync();
 
@@ -333,6 +333,10 @@ namespace Indexsafe.Api.Controllers
                 success = true,
 
                 noLambung = noLambung.Trim().ToUpper(),
+
+                lastNoLambung = lastReport?.NoLambung,
+
+                lastDriver = lastReport?.Nama,
 
                 lastKm = lastReport?.Kilometer ?? 0.0,
 
@@ -356,7 +360,7 @@ namespace Indexsafe.Api.Controllers
 
         [HttpGet]
 
-        public async Task<IActionResult> GetReports([FromQuery] int limit = 50, [FromQuery] string? search = null)
+        public async Task<IActionResult> GetReports([FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] string? noLambung = null)
 
         {
 
@@ -370,7 +374,12 @@ namespace Indexsafe.Api.Controllers
 
 
 
-            if (!string.IsNullOrEmpty(userNik) && !User.IsInRole("Admin"))
+            if (!string.IsNullOrWhiteSpace(noLambung))
+            {
+                var cleanNl = noLambung.Trim().ToLower();
+                query = query.Where(r => r.NoLambung.ToLower() == cleanNl);
+            }
+            else if (!string.IsNullOrEmpty(userNik) && !User.IsInRole("Admin"))
 
             {
 
