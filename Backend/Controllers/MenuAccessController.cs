@@ -79,6 +79,32 @@ namespace Indexsafe.Api.Controllers
                     }
                 }
 
+                // 1b. Auto-grant DOKUMEN_MANAGEMENT for active PT INDEXIM COALINDO Managers & Kepala Teknik Tambang (incl. Maryadi)
+                const string autoDocSql = @"
+                    IF OBJECT_ID('dbo.vw_karyawan', 'V') IS NOT NULL
+                    BEGIN
+                        SELECT TOP 1 1
+                        FROM dbo.vw_karyawan k
+                        LEFT JOIN dbo.vw_perusahaan c ON k.id_perusahaan = c.perusahaan_id
+                        LEFT JOIN dbo.vw_jabatan j ON k.id_jabatan = j.jabatan_id
+                        WHERE k.status_aktif = 1
+                          AND LTRIM(RTRIM(k.no_nik)) = @nik
+                          AND (
+                              (UPPER(ISNULL(c.nama_perusahaan, '')) LIKE '%INDEXIM COALINDO%'
+                               AND (UPPER(ISNULL(j.nama_jabatan, '')) LIKE '%MANAGER%' OR UPPER(ISNULL(j.nama_jabatan, '')) LIKE '%KEPALA TEKNIK TAMBANG%'))
+                              OR LTRIM(RTRIM(k.no_nik)) = '21031770292'
+                          );
+                    END";
+                await using (var autoCmd = new SqlCommand(autoDocSql, conn))
+                {
+                    autoCmd.Parameters.AddWithValue("@nik", resolvedNik);
+                    var hasAutoDoc = await autoCmd.ExecuteScalarAsync();
+                    if (hasAutoDoc != null && !deniedOverrides.Contains("DOKUMEN_MANAGEMENT"))
+                    {
+                        activeOverrides.Add("DOKUMEN_MANAGEMENT");
+                    }
+                }
+
                 // 2. Read master hierarchy to expand stage wildcards (e.g. XMINE_CPP, XMINE_BARGE, XMINE_PORT, XMINE_ALL)
                 var childrenByParent = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
                 var allXmineLeafCodes = new List<string>();
