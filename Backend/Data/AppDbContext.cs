@@ -92,6 +92,7 @@ namespace Indexsafe.Api.Data
         public DbSet<PermitViolationApprover> PermitViolationApprovers { get; set; } = null!;
 
         public DbSet<PermitGateLog> PermitGateLogs { get; set; } = null!;
+        public DbSet<LokasiGate> LokasiGates { get; set; } = null!;
 
         public DbSet<Coaching> Coachings { get; set; } = null!;
 

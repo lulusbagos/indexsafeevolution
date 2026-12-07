@@ -2371,15 +2371,15 @@ class _ScanPageState extends State<ScanPage>
 
                               foregroundColor: const Color(0xFF0F766E),
 
-                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
 
                               elevation: 0,
 
-                              side: const BorderSide(color: Color(0xFF99F6E4), width: 1.2),
+                              side: const BorderSide(color: Color(0xFF99F6E4), width: 1.1),
 
                               shape: RoundedRectangleBorder(
 
-                                  borderRadius: BorderRadius.circular(13)),
+                                  borderRadius: BorderRadius.circular(11)),
 
                             ),
 
@@ -2421,15 +2421,15 @@ class _ScanPageState extends State<ScanPage>
 
                               foregroundColor: const Color(0xFFB91C1C),
 
-                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
 
                               elevation: 0,
 
-                              side: const BorderSide(color: Color(0xFFFECACA), width: 1.2),
+                              side: const BorderSide(color: Color(0xFFFECACA), width: 1.1),
 
                               shape: RoundedRectangleBorder(
 
-                                  borderRadius: BorderRadius.circular(13)),
+                                  borderRadius: BorderRadius.circular(11)),
 
                             ),
 
@@ -2581,13 +2581,14 @@ class _ScanPageState extends State<ScanPage>
 
                             padding: const EdgeInsets.symmetric(vertical: 14),
 
+                            padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(
 
-                                borderRadius: BorderRadius.circular(14)),
+                                borderRadius: BorderRadius.circular(11)),
 
                             side: const BorderSide(
 
-                                color: Color(0xFFCBD5E1), width: 1.2),
+                                color: Color(0xFFCBD5E1), width: 1.1),
 
                           ),
 
@@ -2599,6 +2600,7 @@ class _ScanPageState extends State<ScanPage>
 
                             style: TextStyle(
 
+                                fontSize: 13,
                                 fontWeight: FontWeight.w800,
 
                                 color: Color(0xFF475569)),
@@ -2609,7 +2611,7 @@ class _ScanPageState extends State<ScanPage>
 
                       ),
 
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
 
                       Expanded(
 
@@ -2617,17 +2619,17 @@ class _ScanPageState extends State<ScanPage>
 
                           style: ElevatedButton.styleFrom(
 
-                            backgroundColor: const Color(0xFF0284C7),
+                            backgroundColor: const Color(0xFF0F172A),
 
                             foregroundColor: Colors.white,
 
-                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
 
                             elevation: 0,
 
                             shape: RoundedRectangleBorder(
 
-                                borderRadius: BorderRadius.circular(14)),
+                                borderRadius: BorderRadius.circular(11)),
 
                           ),
 
@@ -4613,6 +4615,24 @@ class _ScanPageState extends State<ScanPage>
 
                                   ),
 
+                                  IconButton(
+                                    tooltip: 'Perbarui GPS',
+                                    onPressed: isLoadingGps
+                                        ? null
+                                        : () {
+                                            setModalState(() => isLoadingGps = true);
+                                            _getCurrentLocation().then((pos) {
+                                              if (modalCtx.mounted) {
+                                                setModalState(() {
+                                                  currentGps = pos;
+                                                  isLoadingGps = false;
+                                                });
+                                              }
+                                            });
+                                          },
+                                    icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF15803D)),
+                                  ),
+
                                 ],
 
                               ),
@@ -6051,6 +6071,24 @@ class _ScanPageState extends State<ScanPage>
 
                                   ),
 
+                                  IconButton(
+                                    tooltip: 'Perbarui GPS',
+                                    onPressed: isLoadingGps
+                                        ? null
+                                        : () {
+                                            setModalState(() => isLoadingGps = true);
+                                            _getCurrentLocation().then((pos) {
+                                              if (modalCtx.mounted) {
+                                                setModalState(() {
+                                                  currentGps = pos;
+                                                  isLoadingGps = false;
+                                                });
+                                              }
+                                            });
+                                          },
+                                    icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF15803D)),
+                                  ),
+
                                 ],
 
                               ),
@@ -6159,6 +6197,24 @@ class _ScanPageState extends State<ScanPage>
 
                                     ),
 
+                                  ),
+
+                                  IconButton(
+                                    tooltip: 'Perbarui GPS',
+                                    onPressed: isLoadingGps
+                                        ? null
+                                        : () {
+                                            setModalState(() => isLoadingGps = true);
+                                            _getCurrentLocation().then((pos) {
+                                              if (modalCtx.mounted) {
+                                                setModalState(() {
+                                                  currentGps = pos;
+                                                  isLoadingGps = false;
+                                                });
+                                              }
+                                            });
+                                          },
+                                    icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF15803D)),
                                   ),
 
                                 ],
@@ -7031,6 +7087,24 @@ class _ScanPageState extends State<ScanPage>
 
                                     ),
 
+                                  ),
+
+                                  IconButton(
+                                    tooltip: 'Perbarui GPS',
+                                    onPressed: isLoadingGps
+                                        ? null
+                                        : () {
+                                            setModalState(() => isLoadingGps = true);
+                                            _getCurrentLocation().then((pos) {
+                                              if (modalCtx.mounted) {
+                                                setModalState(() {
+                                                  currentGps = pos;
+                                                  isLoadingGps = false;
+                                                });
+                                              }
+                                            });
+                                          },
+                                    icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF15803D)),
                                   ),
 
                                 ],
@@ -8291,6 +8365,171 @@ class _ScanPageState extends State<ScanPage>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Gagal membuat PDF: $e')),
+      );
+    }
+  }
+
+  Future<void> _shareGateMovementReportPdf(List<Map<String, dynamic>> rows) async {
+    try {
+      final doc = pw.Document();
+      final now = DateTime.now();
+      final checker = PreferenceService.getProfile();
+      final checkerName = checker?.namaLengkap ?? 'Petugas Security';
+      final checkerNik = checker?.noNik ?? '-';
+      final devCount = rows.where((r) => r['is_deviation'] == true).length;
+
+      pw.MemoryImage? indeximLogo;
+      try {
+        indeximLogo = pw.MemoryImage(
+          (await rootBundle.load('assets/images/logo_indexim_pdf.png')).buffer.asUint8List(),
+        );
+      } catch (_) {}
+
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4.landscape,
+          margin: const pw.EdgeInsets.all(24),
+          build: (ctx) => [
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#0F172A'),
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Row(
+                    children: [
+                      if (indeximLogo != null) ...[
+                        pw.Image(indeximLogo, height: 26),
+                        pw.SizedBox(width: 10),
+                      ],
+                      pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            'LAPORAN CEK KELUAR MASUK & DEVIASI GERBANG',
+                            style: pw.TextStyle(color: PdfColors.white, fontSize: 12, fontWeight: pw.FontWeight.bold),
+                          ),
+                          pw.Text(
+                            'Dicetak oleh: $checkerName ($checkerNik) • ${DateFormat('dd MMM yyyy HH:mm').format(now)} WITA',
+                            style: pw.TextStyle(color: PdfColor.fromHex('#CBD5E1'), fontSize: 8.5),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: pw.BoxDecoration(
+                      color: devCount > 0 ? PdfColor.fromHex('#DC2626') : PdfColor.fromHex('#059669'),
+                      borderRadius: pw.BorderRadius.circular(6),
+                    ),
+                    child: pw.Text(
+                      'Total: ${rows.length} | Deviasi: $devCount',
+                      style: pw.TextStyle(color: PdfColors.white, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 12),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.6),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(1.4),
+                1: const pw.FlexColumnWidth(0.9),
+                2: const pw.FlexColumnWidth(2.0),
+                3: const pw.FlexColumnWidth(1.8),
+                4: const pw.FlexColumnWidth(2.2),
+                5: const pw.FlexColumnWidth(1.7),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: pw.BoxDecoration(color: PdfColor.fromHex('#F1F5F9')),
+                  children: ['Waktu', 'Arah', 'Karyawan', 'Pos / Gate & GPS', 'Unit & Keperluan', 'Status / Deviasi']
+                      .map((h) => pw.Padding(
+                            padding: const pw.EdgeInsets.all(6),
+                            child: pw.Text(h, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                          ))
+                      .toList(),
+                ),
+                ...rows.map((r) {
+                  final hasDev = r['is_deviation'] == true;
+                  final rowBg = hasDev ? PdfColor.fromHex('#FEE2E2') : PdfColors.white;
+                  final txtColor = hasDev ? PdfColor.fromHex('#B91C1C') : PdfColors.black;
+                  final lat = r['latitude'];
+                  final lng = r['longitude'];
+                  final gps = (lat != null && lng != null)
+                      ? '\nGPS: ${double.tryParse('$lat')?.toStringAsFixed(5) ?? lat}, ${double.tryParse('$lng')?.toStringAsFixed(5) ?? lng}'
+                      : '';
+                  final devNote = (r['deviation_notes'] ?? '').toString().trim();
+                  final statusText = hasDev ? (devNote.isEmpty ? 'DEVIASI TEMUAN' : 'DEVIASI: $devNote') : 'NORMAL';
+                  return pw.TableRow(
+                    decoration: pw.BoxDecoration(color: rowBg),
+                    children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(5),
+                        child: pw.Text(
+                          (r['created_at'] ?? '').toString().replaceFirst('T', ' ').split('.').first,
+                          style: pw.TextStyle(fontSize: 8, color: txtColor),
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(5),
+                        child: pw.Text(
+                          (r['direction'] ?? 'MASUK').toString(),
+                          style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: txtColor),
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(5),
+                        child: pw.Text(
+                          '${r['nama'] ?? '-'}\nNIK: ${r['nik'] ?? '-'}',
+                          style: pw.TextStyle(fontSize: 8, color: txtColor),
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(5),
+                        child: pw.Text(
+                          '${r['lokasi_pos'] ?? '-'}$gps',
+                          style: pw.TextStyle(fontSize: 8, color: txtColor),
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(5),
+                        child: pw.Text(
+                          'Unit: ${(r['nomor_unit'] ?? '').toString().isEmpty ? '-' : r['nomor_unit']} (${r['jumlah_penumpang'] ?? 0} org)\n${r['keperluan'] ?? '-'}',
+                          style: pw.TextStyle(fontSize: 8, color: txtColor),
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(5),
+                        child: pw.Text(
+                          statusText,
+                          style: pw.TextStyle(
+                            fontSize: 8,
+                            fontWeight: hasDev ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: hasDev ? PdfColor.fromHex('#B91C1C') : PdfColor.fromHex('#047857'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      final filename = 'Laporan_Keluar_Masuk_${DateFormat('yyyyMMdd_HHmm').format(now)}.pdf';
+      await Printing.sharePdf(bytes: await doc.save(), filename: filename);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuat laporan PDF: $e')),
       );
     }
   }
@@ -10089,8 +10328,226 @@ class _ScanPageState extends State<ScanPage>
 
                   const Divider(height: 1, color: Color(0xFFE2E8F0)),
 
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setModalState(() => sheetTabIdx = 0),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              decoration: BoxDecoration(
+                                color: sheetTabIdx == 0 ? const Color(0xFF0F766E) : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Input Gerbang',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: sheetTabIdx == 0 ? Colors.white : const Color(0xFF475569),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () {
+                              setModalState(() => sheetTabIdx = 1);
+                              fetchHistory();
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              decoration: BoxDecoration(
+                                color: sheetTabIdx == 1 ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Riwayat & Laporan (${movementHistory.length})',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: sheetTabIdx == 1 ? Colors.white : const Color(0xFF475569),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
-
+                  if (sheetTabIdx == 1)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                FilterChip(
+                                  label: const Text('Semua', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                  selected: !onlyDeviationFilter,
+                                  onSelected: (_) {
+                                    onlyDeviationFilter = false;
+                                    fetchHistory();
+                                  },
+                                ),
+                                const SizedBox(width: 6),
+                                FilterChip(
+                                  label: const Text('Deviasi Temuan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                  selected: onlyDeviationFilter,
+                                  selectedColor: const Color(0xFFFEE2E2),
+                                  checkmarkColor: const Color(0xFFDC2626),
+                                  onSelected: (_) {
+                                    onlyDeviationFilter = true;
+                                    fetchHistory();
+                                  },
+                                ),
+                                const Spacer(),
+                                if (movementHistory.isNotEmpty)
+                                  TextButton.icon(
+                                    onPressed: () => _shareGateMovementReportPdf(movementHistory),
+                                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 15, color: Color(0xFFDC2626)),
+                                    label: const Text(
+                                      'Share PDF',
+                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Expanded(
+                              child: isLoadingHistory
+                                  ? const Center(child: CircularProgressIndicator())
+                                  : movementHistory.isEmpty
+                                      ? const Center(
+                                          child: Text(
+                                            'Belum ada riwayat scan keluar/masuk.',
+                                            style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                                          ),
+                                        )
+                                      : ListView.separated(
+                                          itemCount: movementHistory.length,
+                                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                                          itemBuilder: (_, idx) {
+                                            final item = movementHistory[idx];
+                                            final hasDev = item['is_deviation'] == true;
+                                            final dir = (item['direction'] ?? 'MASUK').toString();
+                                            final photos = (item['photo_urls'] is List)
+                                                ? (item['photo_urls'] as List).map((e) => e.toString()).toList()
+                                                : <String>[];
+                                            final lat = item['latitude'];
+                                            final lng = item['longitude'];
+                                            return Container(
+                                              padding: const EdgeInsets.all(11),
+                                              decoration: BoxDecoration(
+                                                color: hasDev ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
+                                                borderRadius: BorderRadius.circular(13),
+                                                border: Border.all(
+                                                  color: hasDev ? const Color(0xFFEF4444) : const Color(0xFFE2E8F0),
+                                                  width: hasDev ? 1.3 : 1.0,
+                                                ),
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                                        decoration: BoxDecoration(
+                                                          color: dir == 'KELUAR' ? const Color(0xFFFEF3C7) : const Color(0xFFCCFBF1),
+                                                          borderRadius: BorderRadius.circular(6),
+                                                        ),
+                                                        child: Text(
+                                                          dir,
+                                                          style: TextStyle(
+                                                            fontSize: 9.5,
+                                                            fontWeight: FontWeight.w900,
+                                                            color: dir == 'KELUAR' ? const Color(0xFFB45309) : const Color(0xFF0F766E),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      if (hasDev) ...[
+                                                        const SizedBox(width: 6),
+                                                        Container(
+                                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                                          decoration: BoxDecoration(
+                                                            color: const Color(0xFFDC2626),
+                                                            borderRadius: BorderRadius.circular(6),
+                                                          ),
+                                                          child: const Text(
+                                                            'DEVIASI TEMUAN',
+                                                            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: Colors.white),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                      const Spacer(),
+                                                      Text(
+                                                        (item['created_at'] ?? '').toString().replaceFirst('T', ' ').split('.').first,
+                                                        style: const TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 5),
+                                                  Text(
+                                                    '${item['nama'] ?? '-'} (${item['nik'] ?? '-'})',
+                                                    style: TextStyle(
+                                                      fontSize: 12.5,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: hasDev ? const Color(0xFF991B1B) : const Color(0xFF0F172A),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    'Pos: ${item['lokasi_pos'] ?? '-'} • Unit: ${(item['nomor_unit'] ?? '').toString().isEmpty ? '-' : item['nomor_unit']} • Penumpang: ${item['jumlah_penumpang'] ?? 0} org',
+                                                    style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                                                  ),
+                                                  if ((item['keperluan'] ?? '').toString().isNotEmpty)
+                                                    Text(
+                                                      'Keperluan: ${item['keperluan']}',
+                                                      style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                                                    ),
+                                                  if (hasDev && (item['deviation_notes'] ?? '').toString().isNotEmpty)
+                                                    Padding(
+                                                      padding: const EdgeInsets.only(top: 3),
+                                                      child: Text(
+                                                        'Temuan: ${item['deviation_notes']}',
+                                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
+                                                      ),
+                                                    ),
+                                                  if (lat != null && lng != null)
+                                                    Text(
+                                                      'GPS: ${double.tryParse('$lat')?.toStringAsFixed(5) ?? lat}, ${double.tryParse('$lng')?.toStringAsFixed(5) ?? lng}',
+                                                      style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                                                    ),
+                                                  if (photos.isNotEmpty)
+                                                    Padding(
+                                                      padding: const EdgeInsets.only(top: 6),
+                                                      child: Text(
+                                                        '${photos.length} foto terlampir (Security)',
+                                                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF0284C7)),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
                   // Scrollable Form
 
                   Expanded(
@@ -10219,6 +10676,24 @@ class _ScanPageState extends State<ScanPage>
 
                                     ),
 
+                                  ),
+
+                                  IconButton(
+                                    tooltip: 'Perbarui GPS',
+                                    onPressed: isLoadingGps
+                                        ? null
+                                        : () {
+                                            setModalState(() => isLoadingGps = true);
+                                            _getCurrentLocation().then((pos) {
+                                              if (modalCtx.mounted) {
+                                                setModalState(() {
+                                                  currentGps = pos;
+                                                  isLoadingGps = false;
+                                                });
+                                              }
+                                            });
+                                          },
+                                    icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF15803D)),
                                   ),
 
                                 ],
@@ -12248,11 +12723,60 @@ class _ScanPageState extends State<ScanPage>
 
     final keperluanController = TextEditingController();
 
-    final posController = TextEditingController(text: 'Pos Security Utama');
+    final posController = TextEditingController(text: 'POS 1');
+
+    final deviationNotesController = TextEditingController();
 
     bool isSubmitting = false;
-
-
+    int sheetTabIdx = 0; // 0: Input, 1: Riwayat & Laporan
+    bool isDeviation = false;
+    final List<File> selectedPhotos = [];
+    final List<String> gateOptions = <String>[
+      'JETTY KM 0',
+      'TERMINAL KHUSUS ISPS CODE',
+      'GATE PORT FACILITY KM 0',
+      'PABRIKASI CCCEI',
+      'OFFICE CSK, JPC, HAP',
+      'MAIN TANK KM 0',
+      'POS 1',
+      'POS 2',
+      'POS 3',
+      'GATE S.PERMAI',
+      'RECEPTIONIST S.PERMAI',
+      'MESS VIP S.PERMAI',
+      'CAMP 13 UDU',
+      'EKS KANTIN LAMA',
+      'SECURITY CONTROL ROOM',
+      'POS AKSES KM 13 (EXIT BUS KPP)',
+      'WORKSHOP, WAREHOUSE',
+      'POS KM 13,5 A',
+      'POS KM 13,5 B',
+      'POS KM 23',
+      'MESS 45 SANGATTA',
+      'DANRU (MAKO MESS 31)',
+      'DRIVER PATROL',
+      'POS MAWAR 5,5',
+      'GATE MSF KM 31',
+      'POS PANTAU SAYAP KANAN',
+      'POS PANTAU SAYAP KIRI',
+      'FEMALE MESS UDU KM 31',
+      'GUDANG HANDAK',
+      'CPP CRUSHER',
+      'CPP FACILITY',
+      'POS PERBATASAN GAM KM 42',
+      'POS ANGGREK 2',
+      'MAIN OFFICE UDU',
+      'WORKSHOP UDU',
+      'FUEL STORAGE UDU',
+      'POS PANTAU BLOK CENTRAL',
+      'MESS EKSPLORASI NEW APL',
+      'POS C SBA BLOK 7',
+    ];
+    bool hasLoadedGates = false;
+    bool hasLoadedHistory = false;
+    bool isLoadingHistory = false;
+    bool onlyDeviationFilter = false;
+    List<Map<String, dynamic>> movementHistory = [];
 
     Position? currentGps;
 
@@ -12276,6 +12800,41 @@ class _ScanPageState extends State<ScanPage>
 
           builder: (modalCtx, setModalState) {
             loadVehicles(setModalState);
+
+            if (!hasLoadedGates) {
+              hasLoadedGates = true;
+              _api.getLokasiGates().then((serverGates) {
+                if (serverGates.isNotEmpty && modalCtx.mounted) {
+                  setModalState(() {
+                    for (final g in serverGates) {
+                      if (!gateOptions.any((e) => e.toUpperCase() == g.toUpperCase())) {
+                        gateOptions.add(g);
+                      }
+                    }
+                  });
+                }
+              });
+            }
+
+            Future<void> fetchHistory() async {
+              if (!modalCtx.mounted) return;
+              setModalState(() => isLoadingHistory = true);
+              final rows = await _api.getPermitMovements(
+                onlyDeviation: onlyDeviationFilter,
+                limit: 60,
+              );
+              if (modalCtx.mounted) {
+                setModalState(() {
+                  movementHistory = rows;
+                  isLoadingHistory = false;
+                });
+              }
+            }
+
+            if (!hasLoadedHistory) {
+              hasLoadedHistory = true;
+              fetchHistory();
+            }
 
             if (!hasFetchedGps) {
 
@@ -12451,8 +13010,226 @@ class _ScanPageState extends State<ScanPage>
 
                   const Divider(height: 1, color: Color(0xFFE2E8F0)),
 
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setModalState(() => sheetTabIdx = 0),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              decoration: BoxDecoration(
+                                color: sheetTabIdx == 0 ? const Color(0xFF0F766E) : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Input Gerbang',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: sheetTabIdx == 0 ? Colors.white : const Color(0xFF475569),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () {
+                              setModalState(() => sheetTabIdx = 1);
+                              fetchHistory();
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              decoration: BoxDecoration(
+                                color: sheetTabIdx == 1 ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Riwayat & Laporan (${movementHistory.length})',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: sheetTabIdx == 1 ? Colors.white : const Color(0xFF475569),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
-
+                  if (sheetTabIdx == 1)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                FilterChip(
+                                  label: const Text('Semua', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                  selected: !onlyDeviationFilter,
+                                  onSelected: (_) {
+                                    onlyDeviationFilter = false;
+                                    fetchHistory();
+                                  },
+                                ),
+                                const SizedBox(width: 6),
+                                FilterChip(
+                                  label: const Text('Deviasi Temuan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                  selected: onlyDeviationFilter,
+                                  selectedColor: const Color(0xFFFEE2E2),
+                                  checkmarkColor: const Color(0xFFDC2626),
+                                  onSelected: (_) {
+                                    onlyDeviationFilter = true;
+                                    fetchHistory();
+                                  },
+                                ),
+                                const Spacer(),
+                                if (movementHistory.isNotEmpty)
+                                  TextButton.icon(
+                                    onPressed: () => _shareGateMovementReportPdf(movementHistory),
+                                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 15, color: Color(0xFFDC2626)),
+                                    label: const Text(
+                                      'Share PDF',
+                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Expanded(
+                              child: isLoadingHistory
+                                  ? const Center(child: CircularProgressIndicator())
+                                  : movementHistory.isEmpty
+                                      ? const Center(
+                                          child: Text(
+                                            'Belum ada riwayat scan keluar/masuk.',
+                                            style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                                          ),
+                                        )
+                                      : ListView.separated(
+                                          itemCount: movementHistory.length,
+                                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                                          itemBuilder: (_, idx) {
+                                            final item = movementHistory[idx];
+                                            final hasDev = item['is_deviation'] == true;
+                                            final dir = (item['direction'] ?? 'MASUK').toString();
+                                            final photos = (item['photo_urls'] is List)
+                                                ? (item['photo_urls'] as List).map((e) => e.toString()).toList()
+                                                : <String>[];
+                                            final lat = item['latitude'];
+                                            final lng = item['longitude'];
+                                            return Container(
+                                              padding: const EdgeInsets.all(11),
+                                              decoration: BoxDecoration(
+                                                color: hasDev ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
+                                                borderRadius: BorderRadius.circular(13),
+                                                border: Border.all(
+                                                  color: hasDev ? const Color(0xFFEF4444) : const Color(0xFFE2E8F0),
+                                                  width: hasDev ? 1.3 : 1.0,
+                                                ),
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                                        decoration: BoxDecoration(
+                                                          color: dir == 'KELUAR' ? const Color(0xFFFEF3C7) : const Color(0xFFCCFBF1),
+                                                          borderRadius: BorderRadius.circular(6),
+                                                        ),
+                                                        child: Text(
+                                                          dir,
+                                                          style: TextStyle(
+                                                            fontSize: 9.5,
+                                                            fontWeight: FontWeight.w900,
+                                                            color: dir == 'KELUAR' ? const Color(0xFFB45309) : const Color(0xFF0F766E),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      if (hasDev) ...[
+                                                        const SizedBox(width: 6),
+                                                        Container(
+                                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                                          decoration: BoxDecoration(
+                                                            color: const Color(0xFFDC2626),
+                                                            borderRadius: BorderRadius.circular(6),
+                                                          ),
+                                                          child: const Text(
+                                                            'DEVIASI TEMUAN',
+                                                            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: Colors.white),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                      const Spacer(),
+                                                      Text(
+                                                        (item['created_at'] ?? '').toString().replaceFirst('T', ' ').split('.').first,
+                                                        style: const TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 5),
+                                                  Text(
+                                                    '${item['nama'] ?? '-'} (${item['nik'] ?? '-'})',
+                                                    style: TextStyle(
+                                                      fontSize: 12.5,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: hasDev ? const Color(0xFF991B1B) : const Color(0xFF0F172A),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    'Pos: ${item['lokasi_pos'] ?? '-'} • Unit: ${(item['nomor_unit'] ?? '').toString().isEmpty ? '-' : item['nomor_unit']} • Penumpang: ${item['jumlah_penumpang'] ?? 0} org',
+                                                    style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                                                  ),
+                                                  if ((item['keperluan'] ?? '').toString().isNotEmpty)
+                                                    Text(
+                                                      'Keperluan: ${item['keperluan']}',
+                                                      style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                                                    ),
+                                                  if (hasDev && (item['deviation_notes'] ?? '').toString().isNotEmpty)
+                                                    Padding(
+                                                      padding: const EdgeInsets.only(top: 3),
+                                                      child: Text(
+                                                        'Temuan: ${item['deviation_notes']}',
+                                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
+                                                      ),
+                                                    ),
+                                                  if (lat != null && lng != null)
+                                                    Text(
+                                                      'GPS: ${double.tryParse('$lat')?.toStringAsFixed(5) ?? lat}, ${double.tryParse('$lng')?.toStringAsFixed(5) ?? lng}',
+                                                      style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                                                    ),
+                                                  if (photos.isNotEmpty)
+                                                    Padding(
+                                                      padding: const EdgeInsets.only(top: 6),
+                                                      child: Text(
+                                                        '${photos.length} foto terlampir (Security)',
+                                                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF0284C7)),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
                   // Scrollable Form
 
                   Expanded(
@@ -12581,6 +13358,24 @@ class _ScanPageState extends State<ScanPage>
 
                                     ),
 
+                                  ),
+
+                                  IconButton(
+                                    tooltip: 'Perbarui GPS',
+                                    onPressed: isLoadingGps
+                                        ? null
+                                        : () {
+                                            setModalState(() => isLoadingGps = true);
+                                            _getCurrentLocation().then((pos) {
+                                              if (modalCtx.mounted) {
+                                                setModalState(() {
+                                                  currentGps = pos;
+                                                  isLoadingGps = false;
+                                                });
+                                              }
+                                            });
+                                          },
+                                    icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF15803D)),
                                   ),
 
                                 ],
@@ -14129,77 +14924,254 @@ class _ScanPageState extends State<ScanPage>
 
 
 
-                            // Input Lokasi Pos / Gate
-
-                            const Text('Lokasi Pos / Gate',
-
-                                style: TextStyle(
-
-                                    fontWeight: FontWeight.w800,
-
-                                    fontSize: 13,
-
-                                    color: Color(0xFF1E293B))),
-
-                            const SizedBox(height: 6),
-
-                            TextFormField(
-
-                              controller: posController,
-
-                              style: const TextStyle(fontSize: 13),
-
-                              decoration: InputDecoration(
-
-                                prefixIcon: const Icon(Icons.security_rounded,
-
-                                    size: 20, color: Color(0xFF64748B)),
-
-                                hintText:
-
-                                    'Contoh: Pos Security Utama, Pos KM 0, Pos Pit...',
-
-                                hintStyle: const TextStyle(
-
-                                    fontSize: 12, color: Color(0xFF94A3B8)),
-
-                                contentPadding: const EdgeInsets.symmetric(
-
-                                    horizontal: 14, vertical: 12),
-
-                                border: OutlineInputBorder(
-
-                                    borderRadius: BorderRadius.circular(12),
-
-                                    borderSide: const BorderSide(
-
-                                        color: Color(0xFFCBD5E1))),
-
-                                enabledBorder: OutlineInputBorder(
-
-                                    borderRadius: BorderRadius.circular(12),
-
-                                    borderSide: const BorderSide(
-
-                                        color: Color(0xFFCBD5E1))),
-
-                                focusedBorder: OutlineInputBorder(
-
-                                    borderRadius: BorderRadius.circular(12),
-
-                                    borderSide: const BorderSide(
-
-                                        color: Color(0xFF0D9488), width: 1.5)),
-
-                                filled: true,
-
-                                fillColor: Colors.white,
-
-                              ),
-
+                            // Input Lokasi Pos / Gate (Autocomplete + Master tbl_m_lokasi_gate)
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Lokasi Pos / Gate *',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                      color: Color(0xFF1E293B),
+                                    ),
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    final newGateCtrl = TextEditingController();
+                                    final added = await showDialog<String>(
+                                      context: modalCtx,
+                                      builder: (dCtx) => AlertDialog(
+                                        title: const Text('Tambah Lokasi Gate', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                                        content: TextField(
+                                          controller: newGateCtrl,
+                                          textCapitalization: TextCapitalization.characters,
+                                          decoration: const InputDecoration(
+                                            hintText: 'Contoh: POS KM 50',
+                                            border: OutlineInputBorder(),
+                                          ),
+                                        ),
+                                        actions: [
+                                          TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Batal')),
+                                          ElevatedButton(
+                                            onPressed: () async {
+                                              final val = newGateCtrl.text.trim().toUpperCase();
+                                              if (val.isEmpty) return;
+                                              final r = await _api.addLokasiGate(val);
+                                              if (!dCtx.mounted) return;
+                                              r.fold((_) => Navigator.pop(dCtx, val), (saved) => Navigator.pop(dCtx, saved));
+                                            },
+                                            child: const Text('Simpan'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (added != null && added.isNotEmpty && modalCtx.mounted) {
+                                      setModalState(() {
+                                        if (!gateOptions.any((e) => e.toUpperCase() == added.toUpperCase())) {
+                                          gateOptions.add(added);
+                                        }
+                                        posController.text = added;
+                                      });
+                                    }
+                                  },
+                                  icon: const Icon(Icons.add_location_alt_outlined, size: 15),
+                                  label: const Text('+ Tambah Gate', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                ),
+                              ],
                             ),
+                            const SizedBox(height: 6),
+                            Autocomplete<String>(
+                              initialValue: TextEditingValue(text: posController.text),
+                              optionsBuilder: (TextEditingValue tv) {
+                                final q = tv.text.trim().toLowerCase();
+                                if (q.isEmpty) return gateOptions;
+                                return gateOptions.where((g) => g.toLowerCase().contains(q));
+                              },
+                              onSelected: (String selection) {
+                                posController.text = selection;
+                              },
+                              fieldViewBuilder: (ctx, textCtrl, focusNode, onFieldSubmitted) {
+                                if (textCtrl.text != posController.text && posController.text.isNotEmpty && textCtrl.text.isEmpty) {
+                                  textCtrl.text = posController.text;
+                                }
+                                textCtrl.addListener(() {
+                                  posController.text = textCtrl.text;
+                                });
+                                return TextFormField(
+                                  controller: textCtrl,
+                                  focusNode: focusNode,
+                                  style: const TextStyle(fontSize: 13),
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(Icons.security_rounded, size: 20, color: Color(0xFF64748B)),
+                                    hintText: 'Ketik / pilih lokasi pos atau gate...',
+                                    hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF0D9488), width: 1.5)),
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 16),
 
-                            const SizedBox(height: 24),
+                            // Deviasi Temuan Checkbox (Merah)
+                            Container(
+                              decoration: BoxDecoration(
+                                color: isDeviation ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(13),
+                                border: Border.all(
+                                  color: isDeviation ? const Color(0xFFEF4444) : const Color(0xFFE2E8F0),
+                                  width: isDeviation ? 1.4 : 1.0,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  CheckboxListTile(
+                                    value: isDeviation,
+                                    activeColor: const Color(0xFFDC2626),
+                                    onChanged: (v) => setModalState(() => isDeviation = v ?? false),
+                                    title: Text(
+                                      'Ada Deviasi / Temuan',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: isDeviation ? const Color(0xFFB91C1C) : const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      isDeviation
+                                          ? 'Ditandai merah pada laporan & PDF'
+                                          : 'Centang jika ditemukan pelanggaran/ketidaksesuaian di gate',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: isDeviation ? const Color(0xFFDC2626) : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                    controlAffinity: ListTileControlAffinity.leading,
+                                    dense: true,
+                                  ),
+                                  if (isDeviation)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                                      child: TextFormField(
+                                        controller: deviationNotesController,
+                                        maxLines: 2,
+                                        style: const TextStyle(fontSize: 12.5),
+                                        decoration: InputDecoration(
+                                          hintText: 'Jelaskan temuan/deviasi (opsional)...',
+                                          filled: true,
+                                          fillColor: Colors.white,
+                                          contentPadding: const EdgeInsets.all(10),
+                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFFCA5A5))),
+                                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFFCA5A5))),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Foto Dokumentasi Security (Opsional, maks 10 foto terkompresi)
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Foto Dokumentasi (Opsional, maks 10)',
+                                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF1E293B)),
+                                  ),
+                                ),
+                                Text(
+                                  '${selectedPhotos.length}/10',
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: selectedPhotos.length >= 10
+                                        ? null
+                                        : () async {
+                                            final picked = await ImagePicker().pickImage(
+                                              source: ImageSource.camera,
+                                              imageQuality: 70,
+                                              maxWidth: 1280,
+                                              maxHeight: 1280,
+                                            );
+                                            if (picked != null && modalCtx.mounted) {
+                                              setModalState(() => selectedPhotos.add(File(picked.path)));
+                                            }
+                                          },
+                                    icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                                    label: const Text('Kamera', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: selectedPhotos.length >= 10
+                                        ? null
+                                        : () async {
+                                            final picks = await ImagePicker().pickMultiImage(
+                                              imageQuality: 70,
+                                              maxWidth: 1280,
+                                              maxHeight: 1280,
+                                            );
+                                            if (picks.isNotEmpty && modalCtx.mounted) {
+                                              setModalState(() {
+                                                for (final p in picks) {
+                                                  if (selectedPhotos.length < 10) selectedPhotos.add(File(p.path));
+                                                }
+                                              });
+                                            }
+                                          },
+                                    icon: const Icon(Icons.photo_library_outlined, size: 16),
+                                    label: const Text('Galeri', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (selectedPhotos.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                height: 76,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: selectedPhotos.length,
+                                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                  itemBuilder: (_, idx) => Stack(
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Image.file(selectedPhotos[idx], width: 76, height: 76, fit: BoxFit.cover),
+                                      ),
+                                      Positioned(
+                                        top: 2,
+                                        right: 2,
+                                        child: GestureDetector(
+                                          onTap: () => setModalState(() => selectedPhotos.removeAt(idx)),
+                                          child: Container(
+                                            padding: const EdgeInsets.all(2),
+                                            decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                                            child: const Icon(Icons.close, size: 14, color: Colors.white),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+
+                            const SizedBox(height: 20),
 
 
 
@@ -14230,6 +15202,12 @@ class _ScanPageState extends State<ScanPage>
                                         HapticFeedback.mediumImpact();
 
 
+
+                                        final uploadedUrls = <String>[];
+                                        for (final f in selectedPhotos.take(10)) {
+                                          final u = await _api.uploadGateMovementPhoto(f);
+                                          if (u != null && u.isNotEmpty) uploadedUrls.add(u);
+                                        }
 
                                         final gpsStr = currentGps != null
 
@@ -14278,6 +15256,12 @@ class _ScanPageState extends State<ScanPage>
                                               ? 'Pos: ${posController.text.trim()} [GPS: $gpsStr]'
 
                                               : posController.text.trim(),
+
+                                          'photoUrls': uploadedUrls,
+
+                                          'isDeviation': isDeviation,
+
+                                          'deviationNotes': deviationNotesController.text.trim(),
 
                                         };
 

@@ -1691,6 +1691,11 @@ namespace Indexsafe.Api.Controllers
                 });
             }
 
+            var photoList = (req.PhotoUrls ?? new List<string>())
+                .Where(u => !string.IsNullOrWhiteSpace(u))
+                .Take(10)
+                .ToList();
+
             var log = new PermitGateLog
             {
                 Nik = req.Nik.Trim(),
@@ -1702,10 +1707,13 @@ namespace Indexsafe.Api.Controllers
                 NomorUnit = req.NomorUnit?.Trim(),
                 JumlahPenumpang = req.JumlahPenumpang ?? 0,
                 Keperluan = req.Keperluan.Trim(),
-                LokasiPos = string.IsNullOrWhiteSpace(req.LokasiPos) ? "Pos Security Utama" : req.LokasiPos.Trim(),
+                LokasiPos = string.IsNullOrWhiteSpace(req.LokasiPos) ? "POS 1" : req.LokasiPos.Trim(),
                 Latitude = req.Latitude,
                 Longitude = req.Longitude,
                 DetilLokasi = req.DetilLokasi ?? ((req.Latitude.HasValue && req.Longitude.HasValue) ? $"[GPS: {req.Latitude.Value:F6}, {req.Longitude.Value:F6}]" : null),
+                PhotoUrls = photoList.Count > 0 ? System.Text.Json.JsonSerializer.Serialize(photoList) : null,
+                IsDeviation = req.IsDeviation,
+                DeviationNotes = string.IsNullOrWhiteSpace(req.DeviationNotes) ? null : req.DeviationNotes.Trim(),
                 CreatedByNik = userNik,
                 CreatedByName = userName,
                 CreatedAt = DateTime.Now
@@ -1769,16 +1777,142 @@ namespace Indexsafe.Api.Controllers
                     nik = log.Nik,
                     nama = log.Nama,
                     direction = log.Direction,
-                    nomor_unit = log.NomorUnit,
-                    jumlah_penumpang = log.JumlahPenumpang,
-                    keperluan = log.Keperluan,
                     lokasi_pos = log.LokasiPos,
+                    is_deviation = log.IsDeviation,
+                    deviation_notes = log.DeviationNotes,
+                    photo_urls = photoList,
                     latitude = log.Latitude,
                     longitude = log.Longitude,
-                    detil_lokasi = log.DetilLokasi,
-                    created_at = log.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")
+                    created_at = log.CreatedAt
                 }
             });
+        }
+
+        [HttpPost("permit/movement/upload-photo")]
+        public async Task<IActionResult> UploadGateMovementPhoto(
+            [FromForm(Name = "photo")] IFormFile? photo,
+            [FromForm(Name = "foto")] IFormFile? foto,
+            [FromForm(Name = "file")] IFormFile? file)
+        {
+            var uploadFile = photo ?? foto ?? file;
+            if (uploadFile == null || uploadFile.Length == 0)
+            {
+                return BadRequest(new { status = false, message = "File foto tidak ditemukan." });
+            }
+
+            var url = await _imageUploadService.UploadAndCompressImageAsync(uploadFile, "security", "sec");
+            if (string.IsNullOrEmpty(url))
+            {
+                return StatusCode(500, new { status = false, message = "Gagal memproses foto security." });
+            }
+
+            return Ok(new { status = true, photo_url = url });
+        }
+
+        [HttpGet("permit/movements")]
+        public async Task<IActionResult> GetPermitMovements([FromQuery] string? nik = null, [FromQuery] bool only_deviation = false, [FromQuery] int limit = 50)
+        {
+            var take = Math.Clamp(limit, 1, 200);
+            var query = _context.PermitGateLogs.AsNoTracking();
+            if (!string.IsNullOrWhiteSpace(nik))
+            {
+                var cleanNik = nik.Trim();
+                query = query.Where(x => x.Nik == cleanNik);
+            }
+            if (only_deviation)
+            {
+                query = query.Where(x => x.IsDeviation);
+            }
+
+            var rows = await query
+                .OrderByDescending(x => x.CreatedAt)
+                .Take(take)
+                .ToListAsync();
+
+            var data = rows.Select(x =>
+            {
+                var photos = new List<string>();
+                if (!string.IsNullOrWhiteSpace(x.PhotoUrls))
+                {
+                    try
+                    {
+                        photos = System.Text.Json.JsonSerializer.Deserialize<List<string>>(x.PhotoUrls) ?? new List<string>();
+                    }
+                    catch { }
+                }
+                return new
+                {
+                    id = x.Id,
+                    nik = x.Nik,
+                    nama = x.Nama,
+                    perusahaan = x.Perusahaan,
+                    departemen = x.Departemen,
+                    nomor_permit = x.NomorPermit,
+                    direction = x.Direction,
+                    nomor_unit = x.NomorUnit,
+                    jumlah_penumpang = x.JumlahPenumpang ?? 0,
+                    keperluan = x.Keperluan,
+                    lokasi_pos = x.LokasiPos,
+                    latitude = x.Latitude,
+                    longitude = x.Longitude,
+                    detil_lokasi = x.DetilLokasi,
+                    photo_urls = photos,
+                    is_deviation = x.IsDeviation,
+                    deviation_notes = x.DeviationNotes,
+                    created_by_nik = x.CreatedByNik,
+                    created_by_name = x.CreatedByName,
+                    created_at = x.CreatedAt
+                };
+            }).ToList();
+
+            return Ok(new { status = true, total = data.Count, data });
+        }
+
+        [HttpGet("permit/gates")]
+        public async Task<IActionResult> GetLokasiGates()
+        {
+            var gates = await _context.LokasiGates
+                .AsNoTracking()
+                .Where(g => g.IsActive)
+                .OrderBy(g => g.Id)
+                .Select(g => new { id = g.Id, nama_gate = g.NamaGate })
+                .ToListAsync();
+
+            return Ok(new { status = true, total = gates.Count, data = gates });
+        }
+
+        [HttpPost("permit/gates")]
+        public async Task<IActionResult> AddLokasiGate([FromBody] CreateLokasiGateRequest req)
+        {
+            var nama = (req.NamaGate ?? string.Empty).Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(nama))
+            {
+                return BadRequest(new { status = false, message = "Nama gate wajib diisi." });
+            }
+
+            var existing = await _context.LokasiGates
+                .FirstOrDefaultAsync(g => g.NamaGate.ToUpper() == nama);
+            if (existing != null)
+            {
+                if (!existing.IsActive)
+                {
+                    existing.IsActive = true;
+                    await _context.SaveChangesAsync();
+                }
+                return Ok(new { status = true, message = "Lokasi gate sudah tersedia.", data = new { id = existing.Id, nama_gate = existing.NamaGate } });
+            }
+
+            var gate = new LokasiGate
+            {
+                NamaGate = nama,
+                IsActive = true,
+                CreatedAt = DateTime.Now,
+                CreatedBy = GetCurrentNik()
+            };
+            _context.LokasiGates.Add(gate);
+            await _context.SaveChangesAsync();
+
+            return Ok(new { status = true, message = "Lokasi gate berhasil ditambahkan.", data = new { id = gate.Id, nama_gate = gate.NamaGate } });
         }
 
         /// <summary>
@@ -2229,6 +2363,14 @@ namespace Indexsafe.Api.Controllers
         public double? Latitude { get; set; }
         public double? Longitude { get; set; }
         public string? DetilLokasi { get; set; }
+        public List<string>? PhotoUrls { get; set; }
+        public bool IsDeviation { get; set; } = false;
+        public string? DeviationNotes { get; set; }
+    }
+
+    public class CreateLokasiGateRequest
+    {
+        public string NamaGate { get; set; } = string.Empty;
     }
 
     public class ApproverItemRequest

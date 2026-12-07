@@ -10362,11 +10362,90 @@ class ApiService {
 
   }
 
+  Future<String?> uploadGateMovementPhoto(File photoFile) async {
+    final token = getToken;
+    if (token.isNotEmpty) {
+      dio.options.headers['Authorization'] = 'Bearer $token';
+    }
+    try {
+      final formData = FormData.fromMap({
+        'photo': await MultipartFile.fromFile(
+          photoFile.path,
+          filename: photoFile.path.split(Platform.pathSeparator).last,
+        ),
+      });
+      final res = await dio.post('/qr/permit/movement/upload-photo', data: formData);
+      if (res.data is Map && res.data['photo_url'] != null) {
+        return res.data['photo_url'].toString();
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 
+  Future<List<Map<String, dynamic>>> getPermitMovements({
+    String? nik,
+    bool onlyDeviation = false,
+    int limit = 50,
+  }) async {
+    final token = getToken;
+    if (token.isNotEmpty) {
+      dio.options.headers['Authorization'] = 'Bearer $token';
+    }
+    try {
+      final res = await dio.get('/qr/permit/movements', queryParameters: {
+        if (nik != null && nik.trim().isNotEmpty) 'nik': nik.trim(),
+        if (onlyDeviation) 'only_deviation': true,
+        'limit': limit,
+      });
+      if (res.data is Map && res.data['data'] is List) {
+        return (res.data['data'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+      return [];
+    } catch (_) {
+      return [];
+    }
+  }
 
+  Future<List<String>> getLokasiGates() async {
+    final token = getToken;
+    if (token.isNotEmpty) {
+      dio.options.headers['Authorization'] = 'Bearer $token';
+    }
+    try {
+      final res = await dio.get('/qr/permit/gates');
+      if (res.data is Map && res.data['data'] is List) {
+        return (res.data['data'] as List)
+            .whereType<Map>()
+            .map((e) => (e['nama_gate'] ?? '').toString().trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+      }
+      return [];
+    } catch (_) {
+      return [];
+    }
+  }
 
-
-
+  Future<Either<Map, String>> addLokasiGate(String namaGate) async {
+    final token = getToken;
+    if (token.isNotEmpty) {
+      dio.options.headers['Authorization'] = 'Bearer $token';
+    }
+    try {
+      final res = await dio.post('/qr/permit/gates', data: {'namaGate': namaGate.trim()});
+      if (res.data is Map && res.data['data'] is Map) {
+        return Right((res.data['data']['nama_gate'] ?? namaGate.trim()).toString());
+      }
+      return Right(namaGate.trim().toUpperCase());
+    } on DioException catch (err) {
+      return Left(errorHandler(err));
+    }
+  }
 
   Future<List<String>> getMasterAreas({int? perusahaanId}) async {
 

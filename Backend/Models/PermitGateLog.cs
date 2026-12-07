@@ -72,6 +72,16 @@ namespace Indexsafe.Api.Models
         [Column("detil_lokasi")]
         public string? DetilLokasi { get; set; }
 
+        [Column("photo_urls")]
+        public string? PhotoUrls { get; set; }
+
+        [Column("is_deviation")]
+        public bool IsDeviation { get; set; } = false;
+
+        [MaxLength(500)]
+        [Column("deviation_notes")]
+        public string? DeviationNotes { get; set; }
+
         [Column("created_at")]
         public DateTime CreatedAt { get; set; } = DateTime.Now;
     }
