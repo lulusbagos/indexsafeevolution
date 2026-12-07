@@ -1633,6 +1633,9 @@ namespace Indexsafe.Api.Services
 
         [JsonPropertyName("can_input_keluar_masuk")]
         public bool CanInputKeluarMasuk { get; set; }
+
+        [JsonPropertyName("violation_count_6m")]
+        public int ViolationCount6m { get; set; } = 0;
     }
 
     public class PermitFullDetailDto

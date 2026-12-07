@@ -7152,6 +7152,7 @@ class _ScanPageState extends State<ScanPage>
         : (isWarning ? const Color(0xFFFFFBEB) : const Color(0xFFECFDF5));
 
     final photoUrl = (data['photo_url'] ?? data['foto'] ?? '').toString();
+    final violationCount6m = int.tryParse('${data['violation_count_6m'] ?? 0}') ?? 0;
 
     final isLocalPhoto = photoUrl.isNotEmpty && File(photoUrl).existsSync();
 
@@ -7594,6 +7595,22 @@ class _ScanPageState extends State<ScanPage>
                               color: Color(0xFF475569),
 
                               fontWeight: FontWeight.w700)),
+
+                    if (violationCount6m > 0) ...[
+                      const SizedBox(height: 5),
+                      Wrap(
+                        spacing: 2,
+                        runSpacing: 2,
+                        children: List.generate(
+                          violationCount6m,
+                          (_) => const Icon(
+                            Icons.star_rounded,
+                            size: 16,
+                            color: Color(0xFFF59E0B),
+                          ),
+                        ),
+                      ),
+                    ],
 
                   ])),
 

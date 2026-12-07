@@ -343,6 +343,7 @@ namespace Indexsafe.Api.Controllers
                 simperDetail.PhotoUrl = photoUrl;
                 simperDetail.CanInputPelanggaran = canPelanggaran;
                 simperDetail.CanInputKeluarMasuk = canKeluarMasuk;
+                simperDetail.ViolationCount6m = await GetRecentViolationCountAsync(finalNik);
 
                 return Ok(new QrScanResponse
                 {
@@ -564,6 +565,7 @@ namespace Indexsafe.Api.Controllers
                         can_input_pelanggaran = canInputPelanggaranFinal,
                         can_input_keluar_masuk = canKeluarMasuk,
                         can_view_detail = canMine,
+                        violation_count_6m = await GetRecentViolationCountAsync(finalNik),
                         hierarchy_violation_allowed = hierarchyCheck.CanViolate,
                         hierarchy_relation = hierarchyCheck.Relation,
                         hierarchy_restriction_reason = hierarchyCheck.CanViolate ? null : hierarchyCheck.Reason
@@ -657,6 +659,18 @@ namespace Indexsafe.Api.Controllers
                     scanned_at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
                 }
             });
+        }
+
+        private async Task<int> GetRecentViolationCountAsync(string nik)
+        {
+            if (string.IsNullOrWhiteSpace(nik)) return 0;
+            var sixMonthsAgo = DateTime.Today.AddMonths(-6);
+            var cleanNik = nik.Trim();
+            return await _context.PermitViolations
+                .AsNoTracking()
+                .CountAsync(v => v.ViolatorNik == cleanNik
+                    && v.Status != "REJECTED"
+                    && (v.TanggalKejadian ?? v.CreatedAt) >= sixMonthsAgo);
         }
 
         /// <summary>
