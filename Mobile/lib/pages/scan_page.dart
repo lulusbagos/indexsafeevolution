@@ -7955,7 +7955,7 @@ class _ScanPageState extends State<ScanPage>
                             color: const Color(0xFF0F172A),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(Icons.ios_share_rounded, size: 17, color: Colors.white),
+                          child: const Icon(Icons.share_outlined, size: 17, color: Colors.white),
                         ),
                       ],
                     ),
@@ -9061,7 +9061,7 @@ class _ScanPageState extends State<ScanPage>
                                   height: 18,
                                   child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF0F172A)),
                                 )
-                              : const Icon(Icons.ios_share_rounded, size: 20, color: Color(0xFF0F172A)),
+                              : const Icon(Icons.share_outlined, size: 20, color: Color(0xFF0F172A)),
                           style: IconButton.styleFrom(
                             backgroundColor: const Color(0xFFF1F5F9),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -13999,7 +13999,7 @@ class _ScanPageState extends State<ScanPage>
                                       width: 36,
                                       height: 36,
                                       child: Icon(
-                                        Icons.ios_share_rounded,
+                                        Icons.share_outlined,
                                         size: 17,
                                         color: movementHistory.isEmpty ? const Color(0xFF94A3B8) : Colors.white,
                                       ),

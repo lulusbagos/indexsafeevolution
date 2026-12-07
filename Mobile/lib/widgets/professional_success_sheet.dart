@@ -376,7 +376,7 @@ Future<void> showProfessionalSuccessSheet({
                         if (onSharePdf != null) ...[
                           const SizedBox(width: 10),
                           Material(
-                            color: const Color(0xFF0F172A),
+                            color: accentColor.withValues(alpha: 0.10),
                             borderRadius: BorderRadius.circular(14),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(14),
@@ -393,20 +393,26 @@ Future<void> showProfessionalSuccessSheet({
                                         }
                                       }
                                     },
-                              child: SizedBox(
+                              child: Container(
                                 width: 50,
                                 height: 50,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: accentColor.withValues(alpha: 0.30),
+                                  ),
+                                ),
                                 child: isSharingPdf
-                                    ? const Padding(
-                                        padding: EdgeInsets.all(14),
+                                    ? Padding(
+                                        padding: const EdgeInsets.all(14),
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2.2,
-                                          color: Colors.white,
+                                          color: accentColor,
                                         ),
                                       )
-                                    : const Icon(
-                                        Icons.ios_share_rounded,
-                                        color: Colors.white,
+                                    : Icon(
+                                        Icons.share_outlined,
+                                        color: accentColor,
                                         size: 21,
                                       ),
                               ),
