@@ -1839,6 +1839,11 @@ namespace Indexsafe.Api.Controllers
                 query = query.Where(x => x.CreatedAt < endExclusive);
             }
 
+            var totalAll = await query.CountAsync();
+            var totalMasuk = await query.CountAsync(x => x.Direction != "KELUAR");
+            var totalKeluar = await query.CountAsync(x => x.Direction == "KELUAR");
+            var totalDeviasi = await query.CountAsync(x => x.IsDeviation);
+
             var rows = await query
                 .OrderByDescending(x => x.CreatedAt)
                 .Take(take)
@@ -1880,7 +1885,20 @@ namespace Indexsafe.Api.Controllers
                 };
             }).ToList();
 
-            return Ok(new { status = true, total = data.Count, data });
+            return Ok(new
+            {
+                status = true,
+                total = totalAll,
+                returned = data.Count,
+                summary = new
+                {
+                    total = totalAll,
+                    masuk = totalMasuk,
+                    keluar = totalKeluar,
+                    deviasi = totalDeviasi
+                },
+                data
+            });
         }
 
         [HttpGet("permit/gates")]
