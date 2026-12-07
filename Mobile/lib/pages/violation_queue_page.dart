@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import '../services/api.dart';
 import '../services/database.dart';
@@ -29,6 +30,10 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
   bool _syncingOffline = false;
   List<Map<String, dynamic>> _offlineItems = [];
   List<Map<String, dynamic>> _myOnlineViolations = [];
+  String _statusFilter = 'ALL'; // 'ALL', 'PENDING', 'APPROVED', 'REJECTED'
+  String _periodPreset = 'all'; // 'all', 'today', '7d', '30d', 'custom'
+  DateTime? _filterStart;
+  DateTime? _filterEnd;
 
   // Tab 1: Persetujuan PJA
   bool _loadingApprovals = true;
@@ -206,6 +211,100 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
     );
   }
 
+  String _formatViolationDate(dynamic raw) {
+    final s = (raw ?? '').toString().trim();
+    if (s.isEmpty) return '-';
+    final dt = DateTime.tryParse(s.replaceFirst(' ', 'T'));
+    if (dt != null) {
+      return DateFormat('dd MMM yyyy, HH:mm').format(dt.toLocal());
+    }
+    return s;
+  }
+
+  String _activePeriodLabel() {
+    switch (_periodPreset) {
+      case 'today':
+        return 'Hari Ini';
+      case '7d':
+        return '7 Hari';
+      case '30d':
+        return '30 Hari';
+      case 'custom':
+        if (_filterStart != null && _filterEnd != null) {
+          return '${DateFormat('dd MMM').format(_filterStart!)} - ${DateFormat('dd MMM').format(_filterEnd!)}';
+        }
+        return 'Pilih Tanggal';
+      default:
+        return 'Semua Waktu';
+    }
+  }
+
+  void _applyPeriodPreset(String preset) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    setState(() {
+      _periodPreset = preset;
+      if (preset == 'today') {
+        _filterStart = today;
+        _filterEnd = today;
+      } else if (preset == '7d') {
+        _filterStart = today.subtract(const Duration(days: 6));
+        _filterEnd = today;
+      } else if (preset == '30d') {
+        _filterStart = today.subtract(const Duration(days: 29));
+        _filterEnd = today;
+      } else {
+        _filterStart = null;
+        _filterEnd = null;
+      }
+    });
+  }
+
+  Future<void> _pickCustomDateRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2024, 1, 1),
+      lastDate: now.add(const Duration(days: 1)),
+      initialDateRange: (_filterStart != null && _filterEnd != null)
+          ? DateTimeRange(start: _filterStart!, end: _filterEnd!)
+          : DateTimeRange(
+              start: DateTime(now.year, now.month, now.day)
+                  .subtract(const Duration(days: 6)),
+              end: DateTime(now.year, now.month, now.day),
+            ),
+      helpText: 'Pilih Periode Laporan Pelanggaran',
+      saveText: 'Terapkan',
+      cancelText: 'Batal',
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _periodPreset = 'custom';
+        _filterStart = picked.start;
+        _filterEnd = picked.end;
+      });
+    }
+  }
+
+  List<Map<String, dynamic>> _filteredOnlineViolations() {
+    return _myOnlineViolations.where((v) {
+      final status = v['status']?.toString().toUpperCase() ?? 'PENDING';
+      if (_statusFilter != 'ALL' && status != _statusFilter) {
+        return false;
+      }
+      if (_filterStart != null || _filterEnd != null) {
+        final rawDate = (v['created_at'] ?? '').toString().trim();
+        final dt = DateTime.tryParse(rawDate.replaceFirst(' ', 'T'));
+        if (dt != null) {
+          final d = DateTime(dt.year, dt.month, dt.day);
+          if (_filterStart != null && d.isBefore(_filterStart!)) return false;
+          if (_filterEnd != null && d.isAfter(_filterEnd!)) return false;
+        }
+      }
+      return true;
+    }).toList();
+  }
+
   // ==========================================
   // TAB 1: LAPORAN SAYA (OFFLINE + ONLINE TRACKING)
   // ==========================================
@@ -214,19 +313,56 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
       return const Center(child: CircularProgressIndicator());
     }
 
+    final filteredList = _filteredOnlineViolations();
+    final totalCnt = _myOnlineViolations.length;
+    final pendingCnt = _myOnlineViolations
+        .where((v) =>
+            (v['status'] ?? 'PENDING').toString().toUpperCase() == 'PENDING')
+        .length;
+    final approvedCnt = _myOnlineViolations
+        .where((v) =>
+            (v['status'] ?? '').toString().toUpperCase() == 'APPROVED')
+        .length;
+    final rejectedCnt = _myOnlineViolations
+        .where((v) =>
+            (v['status'] ?? '').toString().toUpperCase() == 'REJECTED')
+        .length;
+
+    Widget kpiItem(String label, int val, Color color) {
+      return Expanded(
+        child: Column(
+          children: [
+            Text(
+              '$val',
+              style: TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w900, color: color),
+            ),
+            const SizedBox(height: 1),
+            Text(
+              label,
+              style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF64748B)),
+            ),
+          ],
+        ),
+      );
+    }
+
     return RefreshIndicator(
       onRefresh: _loadMyViolations,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
         children: [
           // Banner Status Antrean Offline
           if (pendingOfflineCount > 0)
             Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFFFFF7ED),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: const Color(0xFFFED7AA)),
               ),
               child: Column(
@@ -235,15 +371,15 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
                   Row(
                     children: [
                       const Icon(Icons.cloud_upload_outlined,
-                          color: Color(0xFFEA580C), size: 22),
-                      const SizedBox(width: 10),
+                          color: Color(0xFFEA580C), size: 20),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           '$pendingOfflineCount laporan offline tersimpan di HP',
                           style: const TextStyle(
                               fontWeight: FontWeight.w800,
                               color: Color(0xFF0F172A),
-                              fontSize: 13),
+                              fontSize: 12.5),
                         ),
                       ),
                     ],
@@ -251,16 +387,16 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
-                    height: 40,
+                    height: 38,
                     child: ElevatedButton.icon(
                       onPressed: _syncingOffline ? null : _syncOfflineQueue,
                       icon: _syncingOffline
                           ? const SizedBox(
-                              width: 16,
-                              height: 16,
+                              width: 15,
+                              height: 15,
                               child: CircularProgressIndicator(
                                   strokeWidth: 2, color: Colors.white))
-                          : const Icon(Icons.sync_rounded, size: 18),
+                          : const Icon(Icons.sync_rounded, size: 17),
                       label: Text(_syncingOffline
                           ? 'Mengirim laporan...'
                           : 'Kirim Antrean Sekarang'),
@@ -276,47 +412,232 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
               ),
             ),
 
-          // Header Laporan Online
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Riwayat & Status Laporan',
-                style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                    color: Color(0xFF0F172A)),
+          // Ringkasan KPI Terpadu
+          if (_myOnlineViolations.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
-              Text(
-                '${_myOnlineViolations.length} Laporan',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              child: Row(
+                children: [
+                  kpiItem('Total', totalCnt, const Color(0xFF0F172A)),
+                  Container(
+                      width: 1, height: 24, color: const Color(0xFFE2E8F0)),
+                  kpiItem('Menunggu', pendingCnt, const Color(0xFFD97706)),
+                  Container(
+                      width: 1, height: 24, color: const Color(0xFFE2E8F0)),
+                  kpiItem('Disetujui', approvedCnt, const Color(0xFF059669)),
+                  Container(
+                      width: 1, height: 24, color: const Color(0xFFE2E8F0)),
+                  kpiItem('Ditolak', rejectedCnt, const Color(0xFFDC2626)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // Toolbar Filter Status + Periode
+          Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE2E8F0).withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final f in const [
+                          ('ALL', 'Semua'),
+                          ('PENDING', 'Menunggu'),
+                          ('APPROVED', 'Disetujui'),
+                          ('REJECTED', 'Ditolak'),
+                        ])
+                          GestureDetector(
+                            onTap: () => setState(() => _statusFilter = f.$1),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: _statusFilter == f.$1
+                                    ? Colors.white
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(8),
+                                boxShadow: _statusFilter == f.$1
+                                    ? [
+                                        BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.05),
+                                            blurRadius: 3,
+                                            offset: const Offset(0, 1))
+                                      ]
+                                    : null,
+                              ),
+                              child: Text(
+                                f.$2,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: _statusFilter == f.$1
+                                      ? const Color(0xFF0F172A)
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              PopupMenuButton<String>(
+                onSelected: (val) {
+                  if (val == 'custom') {
+                    _pickCustomDateRange();
+                  } else {
+                    _applyPeriodPreset(val);
+                  }
+                },
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                      value: 'all',
+                      child: Text('Semua Waktu',
+                          style: TextStyle(
+                              fontSize: 12.5, fontWeight: FontWeight.w600))),
+                  PopupMenuItem(
+                      value: 'today',
+                      child: Text('Hari Ini',
+                          style: TextStyle(
+                              fontSize: 12.5, fontWeight: FontWeight.w600))),
+                  PopupMenuItem(
+                      value: '7d',
+                      child: Text('7 Hari Terakhir',
+                          style: TextStyle(
+                              fontSize: 12.5, fontWeight: FontWeight.w600))),
+                  PopupMenuItem(
+                      value: '30d',
+                      child: Text('30 Hari Terakhir',
+                          style: TextStyle(
+                              fontSize: 12.5, fontWeight: FontWeight.w600))),
+                  PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'custom',
+                    child: Row(
+                      children: [
+                        Icon(Icons.date_range_rounded,
+                            size: 16, color: Color(0xFF0F766E)),
+                        SizedBox(width: 8),
+                        Text('Pilih Tanggal...',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F766E))),
+                      ],
+                    ),
+                  ),
+                ],
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: _periodPreset == 'all'
+                        ? Colors.white
+                        : const Color(0xFFF0FDFA),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: _periodPreset == 'all'
+                          ? const Color(0xFFE2E8F0)
+                          : const Color(0xFF99F6E4),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 12.5,
+                        color: _periodPreset == 'all'
+                            ? const Color(0xFF64748B)
+                            : const Color(0xFF0F766E),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        _activePeriodLabel(),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: _periodPreset == 'all'
+                              ? const Color(0xFF334155)
+                              : const Color(0xFF0F766E),
+                        ),
+                      ),
+                      const Icon(Icons.keyboard_arrow_down_rounded,
+                          size: 15, color: Color(0xFF64748B)),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 12),
 
-          if (_myOnlineViolations.isEmpty && _offlineItems.isEmpty)
+          if (filteredList.isEmpty && _offlineItems.isEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 80),
+              padding: const EdgeInsets.only(top: 64),
               child: Center(
                 child: Column(
                   children: [
-                    Icon(Icons.assignment_outlined,
-                        size: 56, color: Colors.grey.shade400),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Belum ada laporan pelanggaran yang diajukan.',
-                      style: TextStyle(
-                          color: Color(0xFF64748B),
-                          fontWeight: FontWeight.w600),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF1F5F9),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.assignment_outlined,
+                          size: 32, color: Color(0xFF64748B)),
                     ),
+                    const SizedBox(height: 12),
+                    Text(
+                      _myOnlineViolations.isEmpty
+                          ? 'Belum ada laporan pelanggaran yang diajukan.'
+                          : 'Tidak ada laporan sesuai filter aktif.',
+                      style: const TextStyle(
+                          color: Color(0xFF475569),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13),
+                    ),
+                    if (_statusFilter != 'ALL' || _periodPreset != 'all') ...[
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            _statusFilter = 'ALL';
+                            _applyPeriodPreset('all');
+                          });
+                        },
+                        icon: const Icon(Icons.refresh_rounded, size: 15),
+                        label: const Text('Reset Filter',
+                            style: TextStyle(
+                                fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
 
           // Render Online Reports
-          ..._myOnlineViolations.map((v) => _buildOnlineViolationCard(v)),
+          ...filteredList.map((v) => _buildOnlineViolationCard(v)),
 
           // Render Offline Queue Reports
           if (_offlineItems.isNotEmpty) ...[
@@ -341,11 +662,20 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
     final violatorName = v['violator_name']?.toString() ?? 'Karyawan';
     final violatorNik = v['violator_nik']?.toString() ?? '-';
     final violationType = v['violation_type']?.toString() ?? 'Pelanggaran K3';
+    final desc = (v['violation_description'] ?? '').toString().trim();
+    final location = (v['violation_location'] ?? '').toString().trim();
     final company = v['violator_company']?.toString() ?? '-';
-    final createdAt = v['created_at']?.toString() ?? '-';
+    final formattedDate = _formatViolationDate(v['created_at']);
     final totalApp = v['total_approvers'] ?? 0;
     final approvedCount = v['approved_count'] ?? 0;
     final approvers = (v['approvers'] as List?) ?? [];
+    final photoUrl = (v['photo_url'] ?? '').toString().trim();
+    final hasGps = v['latitude'] != null && v['longitude'] != null;
+
+    final displayTitle =
+        (violationType.trim().toLowerCase() == 'other' && desc.isNotEmpty)
+            ? 'Other — $desc'
+            : violationType;
 
     Color badgeColor;
     Color badgeTextColor;
@@ -353,17 +683,17 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
     IconData badgeIcon;
 
     if (status == 'APPROVED') {
-      badgeColor = const Color(0xFFDCFCE7);
+      badgeColor = const Color(0xFFECFDF5);
       badgeTextColor = const Color(0xFF047857);
-      badgeText = 'DISETUJUI (MASUK SISTEM)';
+      badgeText = 'DISETUJUI';
       badgeIcon = Icons.verified_rounded;
     } else if (status == 'REJECTED') {
-      badgeColor = const Color(0xFFFEE2E2);
+      badgeColor = const Color(0xFFFEF2F2);
       badgeTextColor = const Color(0xFFDC2626);
-      badgeText = 'DITOLAK PJA';
+      badgeText = 'DITOLAK';
       badgeIcon = Icons.cancel_rounded;
     } else {
-      badgeColor = const Color(0xFFFEF3C7);
+      badgeColor = const Color(0xFFFFFBEB);
       badgeTextColor = const Color(0xFFB45309);
       badgeText = 'MENUNGGU PJA ($approvedCount/$totalApp)';
       badgeIcon = Icons.hourglass_top_rounded;
@@ -374,18 +704,12 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: status == 'APPROVED'
-              ? const Color(0xFFA7F3D0)
-              : (status == 'REJECTED'
-                  ? const Color(0xFFFECACA)
-                  : const Color(0xFFE2E8F0)),
-        ),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -399,68 +723,9 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Top Bar: Status Pill + Date + Share Icon
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 18,
-                      backgroundColor: badgeColor,
-                      child: Icon(badgeIcon, color: badgeTextColor, size: 20),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            violatorName,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w800, fontSize: 14),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            'NIK: $violatorNik • $company',
-                            style: const TextStyle(
-                                fontSize: 11, color: Color(0xFF64748B)),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      tooltip: 'Bagikan PDF',
-                      onPressed: () => ViolationReceiptPdfService.createAndShare(v),
-                      icon: const Icon(Icons.ios_share_rounded,
-                          size: 18, color: Color(0xFF0F172A)),
-                      style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xFFF1F5F9),
-                        minimumSize: const Size(34, 34),
-                        padding: EdgeInsets.zero,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(9)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  violationType,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                      color: Color(0xFF0F172A)),
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Dibuat $createdAt',
-                      style: const TextStyle(
-                          color: Color(0xFF94A3B8), fontSize: 11),
-                    ),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
@@ -484,69 +749,198 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
                         ],
                       ),
                     ),
+                    const Spacer(),
+                    Text(
+                      formattedDate,
+                      style: const TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => ViolationReceiptPdfService.createAndShare(v),
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.ios_share_rounded,
+                            size: 15, color: Color(0xFF0F172A)),
+                      ),
+                    ),
                   ],
                 ),
-                if (approvers.isNotEmpty) ...[
-                  const Divider(height: 16, color: Color(0xFFF1F5F9)),
-                  Row(
+                const SizedBox(height: 10),
+
+                // Karyawan Pelanggar
+                Text(
+                  violatorName,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14.5,
+                      color: Color(0xFF0F172A)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'NIK: $violatorNik • $company',
+                  style:
+                      const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 10),
+
+                // Kotak Ringkasan Pelanggaran
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.people_alt_outlined,
-                          size: 14, color: Color(0xFF64748B)),
-                      const SizedBox(width: 6),
                       Text(
-                        'PJA Penanggung Jawab ($totalApp orang):',
+                        displayTitle,
                         style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF64748B)),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
+                            color: Color(0xFF0F172A)),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (violationType.trim().toLowerCase() != 'other' &&
+                          desc.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          desc,
+                          style: const TextStyle(
+                              fontSize: 11.5, color: Color(0xFF475569)),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (location.isNotEmpty)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.place_outlined,
+                                    size: 12.5, color: Color(0xFF64748B)),
+                                const SizedBox(width: 3),
+                                Text(
+                                  location,
+                                  style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF475569),
+                                      fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          if (hasGps)
+                            const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.gps_fixed_rounded,
+                                    size: 12, color: Color(0xFF16A34A)),
+                                SizedBox(width: 3),
+                                Text(
+                                  'GPS',
+                                  style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF16A34A),
+                                      fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          if (photoUrl.isNotEmpty)
+                            const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.photo_camera_outlined,
+                                    size: 12, color: Color(0xFF0284C7)),
+                                SizedBox(width: 3),
+                                Text(
+                                  'Foto Bukti',
+                                  style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF0284C7),
+                                      fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                        ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: approvers.map((app) {
-                      final appStatus =
-                          app['status']?.toString().toUpperCase() ?? 'PENDING';
-                      final appName =
-                          app['approver_name']?.toString() ?? 'PJA';
-                      Color stColor = appStatus == 'APPROVED'
-                          ? const Color(0xFF059669)
-                          : (appStatus == 'REJECTED'
-                              ? const Color(0xFFDC2626)
-                              : const Color(0xFFD97706));
-                      IconData stIcon = appStatus == 'APPROVED'
-                          ? Icons.check_circle_rounded
-                          : (appStatus == 'REJECTED'
-                              ? Icons.cancel_rounded
-                              : Icons.schedule_rounded);
+                ),
 
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: stColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(6),
-                          border:
-                              Border.all(color: stColor.withValues(alpha: 0.3)),
+                if (approvers.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: approvers.map((app) {
+                            final appStatus =
+                                app['status']?.toString().toUpperCase() ??
+                                    'PENDING';
+                            final appName =
+                                app['approver_name']?.toString() ?? 'PJA';
+                            final stColor = appStatus == 'APPROVED'
+                                ? const Color(0xFF059669)
+                                : (appStatus == 'REJECTED'
+                                    ? const Color(0xFFDC2626)
+                                    : const Color(0xFFD97706));
+                            final stIcon = appStatus == 'APPROVED'
+                                ? Icons.check_circle_rounded
+                                : (appStatus == 'REJECTED'
+                                    ? Icons.cancel_rounded
+                                    : Icons.schedule_rounded);
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: stColor.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(stIcon, size: 11, color: stColor),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    appName,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: stColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(stIcon, size: 11, color: stColor),
-                            const SizedBox(width: 4),
-                            Text(
-                              appName,
-                              style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: stColor),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
+                      ),
+                      const Icon(Icons.chevron_right_rounded,
+                          size: 18, color: Color(0xFF94A3B8)),
+                    ],
                   ),
                 ],
               ],
