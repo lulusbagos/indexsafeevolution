@@ -90,6 +90,7 @@ android {
             if (keystoreProperties['storeFile'] != null && file(keystoreProperties['storeFile']).exists()) {
                 signingConfig signingConfigs.release
             }
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
