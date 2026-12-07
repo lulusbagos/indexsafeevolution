@@ -18,6 +18,9 @@ import 'package:intl/intl.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'package:permission_handler/permission_handler.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -7856,76 +7859,41 @@ class _ScanPageState extends State<ScanPage>
               decoration: const BoxDecoration(
                 border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _sharePermitScanResult(
-                        company: company,
-                        credentialNumber: credentialNumber,
-                        name: name,
-                        nik: nik,
-                        department: department,
-                        position: position,
-                        status: status,
-                        issuedDate: issuedDate,
-                        validUntil: validUntil,
-                        daysLeft: daysLeft,
-                        isExpired: isExpired,
-                        zones: zones,
-                        units: units,
-                        viaWhatsApp: true,
-                      ),
-                      icon: const Icon(Icons.share_rounded, size: 16),
-                      label: const Text(
-                        'Share Hasil Scan',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF047857),
-                        backgroundColor: const Color(0xFFECFDF5),
-                        side: const BorderSide(color: Color(0xFF6EE7B7)),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                      ),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => _sharePermitPdf(
+                    company: company,
+                    credentialNumber: credentialNumber,
+                    name: name,
+                    nik: nik,
+                    department: department,
+                    position: position,
+                    phone: phone,
+                    email: email,
+                    status: status,
+                    issuedDate: issuedDate,
+                    validUntil: validUntil,
+                    daysLeft: daysLeft,
+                    isExpired: isExpired,
+                    zones: zones,
+                    units: units,
+                  ),
+                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                  label: const Text(
+                    'Bagikan PDF ke Aplikasi Lain',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0F172A),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => _sharePermitScanResult(
-                      company: company,
-                      credentialNumber: credentialNumber,
-                      name: name,
-                      nik: nik,
-                      department: department,
-                      position: position,
-                      status: status,
-                      issuedDate: issuedDate,
-                      validUntil: validUntil,
-                      daysLeft: daysLeft,
-                      isExpired: isExpired,
-                      zones: zones,
-                      units: units,
-                      viaWhatsApp: false,
-                    ),
-                    icon: const Icon(Icons.copy_rounded, size: 15),
-                    label: const Text(
-                      'Salin',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF334155),
-                      backgroundColor: const Color(0xFFF8FAFC),
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
 
@@ -8004,13 +7972,15 @@ class _ScanPageState extends State<ScanPage>
     );
   }
 
-  Future<void> _sharePermitScanResult({
+  Future<void> _sharePermitPdf({
     required String company,
     required String credentialNumber,
     required String name,
     required String nik,
     required String department,
     required String position,
+    required String phone,
+    required String email,
     required String status,
     required String issuedDate,
     required String validUntil,
@@ -8018,53 +7988,228 @@ class _ScanPageState extends State<ScanPage>
     required bool isExpired,
     required List<String> zones,
     required List<dynamic> units,
-    required bool viaWhatsApp,
   }) async {
-    final compLabel = company.isEmpty || company == '-' ? 'PT INDEXIM COALINDO' : company;
-    final statusLabel = isExpired ? 'TIDAK AKTIF' : 'AKTIF ($daysLeft hari tersisa)';
-    final zonaText = zones.isEmpty ? '-' : zones.join(', ');
-    final sb = StringBuffer()
-      ..writeln('*HASIL VERIFIKASI MINE PERMIT / SIMPER*')
-      ..writeln('Perusahaan: $compLabel')
-      ..writeln('No. Dokumen: ${credentialNumber.isEmpty ? '-' : credentialNumber}')
-      ..writeln('Nama: ${name.isEmpty ? '-' : name}')
-      ..writeln('NIK: $nik');
-    if (department.isNotEmpty && department != '-') sb.writeln('Departemen: $department');
-    if (position.isNotEmpty && position != '-') sb.writeln('Jabatan: $position');
-    sb
-      ..writeln('Status: $statusLabel (${status.toUpperCase()})')
-      ..writeln('Terbit: ${_formatDateOnly(issuedDate)}')
-      ..writeln('Berlaku s/d: ${_formatDateOnly(validUntil)}')
-      ..writeln('Akses Area: $zonaText');
-    if (units.isNotEmpty) {
-      sb.writeln('Jumlah Unit Diizinkan: ${units.length}');
-    }
-    sb.writeln('Waktu Cek: ${DateFormat('dd MMM yyyy HH:mm').format(DateTime.now())} WITA');
+    try {
+      final doc = pw.Document();
+      final now = DateTime.now();
+      final checker = PreferenceService.getProfile();
+      final checkerName = checker?.namaLengkap ?? 'Petugas Lapangan';
+      final checkerNik = checker?.noNik ?? '-';
+      final compLabel = company.isEmpty || company == '-' ? 'PT INDEXIM COALINDO' : company;
 
-    final text = sb.toString().trim();
-    if (!viaWhatsApp) {
-      await Clipboard.setData(ClipboardData(text: text));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Ringkasan hasil scan disalin ke clipboard.'),
-          duration: Duration(seconds: 2),
+      pw.MemoryImage? indeximLogo;
+      pw.MemoryImage? mbsLogo;
+      try {
+        indeximLogo = pw.MemoryImage(
+          (await rootBundle.load('assets/images/logo_indexim_pdf.png')).buffer.asUint8List(),
+        );
+      } catch (_) {}
+      try {
+        mbsLogo = pw.MemoryImage(
+          (await rootBundle.load('assets/images/logo_mbs_pdf.png')).buffer.asUint8List(),
+        );
+      } catch (_) {}
+
+      PdfColor pdfBgFor(String zone) {
+        final z = zone.toLowerCase();
+        if (z.contains('handak') || z.contains('gudang') || z.contains('explosive') || z.contains('magazin')) {
+          return PdfColor.fromHex('#FEE2E2');
+        }
+        if (z.contains('peledak') || z.contains('blast')) return PdfColor.fromHex('#FEF3C7');
+        if (z.contains('quar')) return PdfColor.fromHex('#F3E8FF');
+        if (z.contains('pit') || z.contains('tambang')) return PdfColor.fromHex('#E0F2FE');
+        if (z.contains('port') || z.contains('jetty')) return PdfColor.fromHex('#CCFBF1');
+        if (z.contains('cpp') || z.contains('plant') || z.contains('crush')) return PdfColor.fromHex('#E0E7FF');
+        return PdfColor.fromHex('#ECFDF5');
+      }
+
+      PdfColor pdfTextFor(String zone) {
+        final z = zone.toLowerCase();
+        if (z.contains('handak') || z.contains('gudang') || z.contains('explosive') || z.contains('magazin')) {
+          return PdfColor.fromHex('#B91C1C');
+        }
+        if (z.contains('peledak') || z.contains('blast')) return PdfColor.fromHex('#B45309');
+        if (z.contains('quar')) return PdfColor.fromHex('#7E22CE');
+        if (z.contains('pit') || z.contains('tambang')) return PdfColor.fromHex('#0369A1');
+        if (z.contains('port') || z.contains('jetty')) return PdfColor.fromHex('#0F766E');
+        if (z.contains('cpp') || z.contains('plant') || z.contains('crush')) return PdfColor.fromHex('#4338CA');
+        return PdfColor.fromHex('#047857');
+      }
+
+      final rows = <List<String>>[
+        ['Perusahaan', compLabel],
+        ['Nomor Dokumen', credentialNumber.isEmpty ? '-' : credentialNumber],
+        ['Nama Lengkap', name.isEmpty ? '-' : name],
+        ['NIK', nik],
+        ['Departemen', department.isEmpty ? '-' : department],
+        ['Jabatan', position.isEmpty ? '-' : position],
+        if (phone.isNotEmpty && phone != '-') ['No. Telepon', phone],
+        if (email.isNotEmpty && email != '-') ['Email', email],
+        ['Tanggal Terbit', _formatDateOnly(issuedDate)],
+        ['Berlaku Hingga', _formatDateOnly(validUntil)],
+        ['Status Dokumen', isExpired ? 'TIDAK AKTIF' : 'AKTIF ($daysLeft hari tersisa) - ${status.toUpperCase()}'],
+      ];
+
+      doc.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(28),
+          build: (ctx) => pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Container(
+                padding: const pw.EdgeInsets.all(14),
+                decoration: pw.BoxDecoration(
+                  color: PdfColor.fromHex('#0F172A'),
+                  borderRadius: pw.BorderRadius.circular(10),
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Row(
+                      children: [
+                        if (indeximLogo != null) ...[
+                          pw.Image(indeximLogo, height: 28),
+                          pw.SizedBox(width: 10),
+                        ],
+                        pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              'HASIL VERIFIKASI MINE PERMIT / SIMPER',
+                              style: pw.TextStyle(
+                                color: PdfColors.white,
+                                fontSize: 13,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              'Indexsafe Evolution • PT Indexim Coalindo',
+                              style: pw.TextStyle(color: PdfColor.fromHex('#94A3B8'), fontSize: 9),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    if (mbsLogo != null) pw.Image(mbsLogo, height: 26),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 12),
+              pw.Container(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: pw.BoxDecoration(
+                  color: isExpired ? PdfColor.fromHex('#FEE2E2') : PdfColor.fromHex('#ECFDF5'),
+                  borderRadius: pw.BorderRadius.circular(6),
+                ),
+                child: pw.Text(
+                  isExpired ? 'STATUS: TIDAK AKTIF / KEDALUWARSA' : 'STATUS: TERVERIFIKASI AKTIF',
+                  style: pw.TextStyle(
+                    fontSize: 10,
+                    fontWeight: pw.FontWeight.bold,
+                    color: isExpired ? PdfColor.fromHex('#B91C1C') : PdfColor.fromHex('#047857'),
+                  ),
+                ),
+              ),
+              pw.SizedBox(height: 12),
+              pw.Table(
+                border: pw.TableBorder.all(color: PdfColor.fromHex('#E2E8F0'), width: 0.7),
+                columnWidths: {
+                  0: const pw.FlexColumnWidth(2),
+                  1: const pw.FlexColumnWidth(3.5),
+                },
+                children: rows
+                    .map(
+                      (r) => pw.TableRow(
+                        children: [
+                          pw.Container(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                            color: PdfColor.fromHex('#F8FAFC'),
+                            child: pw.Text(r[0], style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
+                          ),
+                          pw.Container(
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                            child: pw.Text(r[1], style: const pw.TextStyle(fontSize: 9.5)),
+                          ),
+                        ],
+                      ),
+                    )
+                    .toList(),
+              ),
+              if (zones.isNotEmpty) ...[
+                pw.SizedBox(height: 14),
+                pw.Text(
+                  'Akses Area Operasional (${zones.length} Zona)',
+                  style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: zones
+                      .map(
+                        (z) => pw.Container(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                          decoration: pw.BoxDecoration(
+                            color: pdfBgFor(z),
+                            borderRadius: pw.BorderRadius.circular(5),
+                            border: pw.Border.all(color: pdfTextFor(z), width: 0.7),
+                          ),
+                          child: pw.Text(
+                            z,
+                            style: pw.TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: pw.FontWeight.bold,
+                              color: pdfTextFor(z),
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+              if (units.isNotEmpty) ...[
+                pw.SizedBox(height: 14),
+                pw.Text(
+                  'Unit yang Diizinkan (${units.length})',
+                  style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+                ),
+                pw.SizedBox(height: 6),
+                ...units.take(12).map(
+                      (u) => pw.Padding(
+                        padding: const pw.EdgeInsets.only(bottom: 3),
+                        child: pw.Text('• ${u.toString()}', style: const pw.TextStyle(fontSize: 9.5)),
+                      ),
+                    ),
+              ],
+              pw.Spacer(),
+              pw.Divider(color: PdfColor.fromHex('#CBD5E1')),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    'Dicek oleh: $checkerName ($checkerNik)',
+                    style: pw.TextStyle(fontSize: 8.5, color: PdfColor.fromHex('#475569')),
+                  ),
+                  pw.Text(
+                    'Waktu Verifikasi: ${DateFormat('dd MMM yyyy HH:mm').format(now)} WITA',
+                    style: pw.TextStyle(fontSize: 8.5, color: PdfColor.fromHex('#475569')),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       );
-      return;
-    }
 
-    final waUri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
-    if (await canLaunchUrl(waUri)) {
-      await launchUrl(waUri, mode: LaunchMode.externalApplication);
-    } else {
-      await Clipboard.setData(ClipboardData(text: text));
+      final safeNik = nik.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
+      final filename = 'Verifikasi_Permit_${safeNik}_${DateFormat('yyyyMMdd_HHmm').format(now)}.pdf';
+      await Printing.sharePdf(bytes: await doc.save(), filename: filename);
+    } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('WhatsApp tidak tersedia, ringkasan disalin ke clipboard.'),
-          duration: Duration(seconds: 2),
-        ),
+        SnackBar(content: Text('Gagal membuat PDF: $e')),
       );
     }
   }
