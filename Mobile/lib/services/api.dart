@@ -10387,16 +10387,22 @@ class ApiService {
   Future<List<Map<String, dynamic>>> getPermitMovements({
     String? nik,
     bool onlyDeviation = false,
-    int limit = 50,
+    DateTime? startDate,
+    DateTime? endDate,
+    int limit = 200,
   }) async {
     final token = getToken;
     if (token.isNotEmpty) {
       dio.options.headers['Authorization'] = 'Bearer $token';
     }
     try {
+      String fmtDate(DateTime d) =>
+          '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
       final res = await dio.get('/qr/permit/movements', queryParameters: {
         if (nik != null && nik.trim().isNotEmpty) 'nik': nik.trim(),
         if (onlyDeviation) 'only_deviation': true,
+        if (startDate != null) 'start_date': fmtDate(startDate),
+        if (endDate != null) 'end_date': fmtDate(endDate),
         'limit': limit,
       });
       if (res.data is Map && res.data['data'] is List) {

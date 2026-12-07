@@ -1810,9 +1810,14 @@ namespace Indexsafe.Api.Controllers
         }
 
         [HttpGet("permit/movements")]
-        public async Task<IActionResult> GetPermitMovements([FromQuery] string? nik = null, [FromQuery] bool only_deviation = false, [FromQuery] int limit = 50)
+        public async Task<IActionResult> GetPermitMovements(
+            [FromQuery] string? nik = null,
+            [FromQuery] bool only_deviation = false,
+            [FromQuery] DateTime? start_date = null,
+            [FromQuery] DateTime? end_date = null,
+            [FromQuery] int limit = 100)
         {
-            var take = Math.Clamp(limit, 1, 200);
+            var take = Math.Clamp(limit, 1, 500);
             var query = _context.PermitGateLogs.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(nik))
             {
@@ -1822,6 +1827,16 @@ namespace Indexsafe.Api.Controllers
             if (only_deviation)
             {
                 query = query.Where(x => x.IsDeviation);
+            }
+            if (start_date.HasValue)
+            {
+                var start = start_date.Value.Date;
+                query = query.Where(x => x.CreatedAt >= start);
+            }
+            if (end_date.HasValue)
+            {
+                var endExclusive = end_date.Value.Date.AddDays(1);
+                query = query.Where(x => x.CreatedAt < endExclusive);
             }
 
             var rows = await query
