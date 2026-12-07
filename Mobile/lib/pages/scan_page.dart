@@ -7948,27 +7948,13 @@ class _ScanPageState extends State<ScanPage>
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          width: 36,
+                          height: 36,
                           decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: const Color(0xFFCBD5E1)),
+                            color: const Color(0xFF0F172A),
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.ios_share_rounded, size: 13, color: Color(0xFF0F172A)),
-                              SizedBox(width: 4),
-                              Text(
-                                'Bagikan',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                            ],
-                          ),
+                          child: const Icon(Icons.ios_share_rounded, size: 17, color: Colors.white),
                         ),
                       ],
                     ),
@@ -9058,6 +9044,30 @@ class _ScanPageState extends State<ScanPage>
                           ),
                         ),
                         IconButton(
+                          tooltip: 'Bagikan PDF',
+                          onPressed: isSharingPdf
+                              ? null
+                              : () async {
+                                  setDetailState(() => isSharingPdf = true);
+                                  await _shareSingleGateMovementPdf(item);
+                                  if (dCtx.mounted) {
+                                    setDetailState(() => isSharingPdf = false);
+                                  }
+                                },
+                          icon: isSharingPdf
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF0F172A)),
+                                )
+                              : const Icon(Icons.ios_share_rounded, size: 20, color: Color(0xFF0F172A)),
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xFFF1F5F9),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
                           onPressed: () => Navigator.pop(dCtx),
                           icon: const Icon(Icons.close_rounded, color: Color(0xFF475569)),
                         ),
@@ -9262,45 +9272,6 @@ class _ScanPageState extends State<ScanPage>
                           ],
                           const SizedBox(height: 20),
                         ],
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(dCtx).padding.bottom + 14),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
-                    ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: ElevatedButton.icon(
-                        onPressed: isSharingPdf
-                            ? null
-                            : () async {
-                                setDetailState(() => isSharingPdf = true);
-                                await _shareSingleGateMovementPdf(item);
-                                if (dCtx.mounted) {
-                                  setDetailState(() => isSharingPdf = false);
-                                }
-                              },
-                        icon: isSharingPdf
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                              )
-                            : const Icon(Icons.picture_as_pdf_rounded, size: 19),
-                        label: Text(
-                          isSharingPdf ? 'Menyiapkan PDF...' : 'Bagikan PDF ke Aplikasi Lain',
-                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0F172A),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          elevation: 0,
-                        ),
                       ),
                     ),
                   ),
@@ -13712,155 +13683,208 @@ class _ScanPageState extends State<ScanPage>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Baris 1: Status Filter & Tombol Share PDF Profesional
+                            // Toolbar Filter Terpadu & Icon Share
                             Row(
                               children: [
-                                FilterChip(
-                                  label: const Text('Semua', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                  selected: !onlyDeviationFilter,
-                                  onSelected: (_) {
-                                    onlyDeviationFilter = false;
-                                    fetchHistory();
-                                  },
-                                ),
-                                const SizedBox(width: 6),
-                                FilterChip(
-                                  label: const Text('Deviasi Temuan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                  selected: onlyDeviationFilter,
-                                  selectedColor: const Color(0xFFFEE2E2),
-                                  checkmarkColor: const Color(0xFFDC2626),
-                                  onSelected: (_) {
-                                    onlyDeviationFilter = true;
-                                    fetchHistory();
-                                  },
-                                ),
-                                const Spacer(),
-                                ElevatedButton.icon(
-                                  onPressed: movementHistory.isEmpty
-                                      ? null
-                                      : () => _shareGateMovementReportPdf(
-                                            movementHistory,
-                                            periodLabel: activePeriodLabel(),
-                                            onlyDeviation: onlyDeviationFilter,
-                                          ),
-                                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
-                                  label: const Text(
-                                    'Share PDF',
-                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                                // Segmented Status Toggle: Semua | Deviasi
+                                Container(
+                                  padding: const EdgeInsets.all(3),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF0F172A),
-                                    foregroundColor: Colors.white,
-                                    disabledBackgroundColor: const Color(0xFFE2E8F0),
-                                    disabledForegroundColor: const Color(0xFF94A3B8),
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                    elevation: 0,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      GestureDetector(
+                                        onTap: () {
+                                          if (onlyDeviationFilter) {
+                                            onlyDeviationFilter = false;
+                                            fetchHistory();
+                                          }
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                                          decoration: BoxDecoration(
+                                            color: !onlyDeviationFilter ? Colors.white : Colors.transparent,
+                                            borderRadius: BorderRadius.circular(8),
+                                            boxShadow: !onlyDeviationFilter
+                                                ? [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 3, offset: const Offset(0, 1))]
+                                                : null,
+                                          ),
+                                          child: Text(
+                                            'Semua',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: !onlyDeviationFilter ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        onTap: () {
+                                          if (!onlyDeviationFilter) {
+                                            onlyDeviationFilter = true;
+                                            fetchHistory();
+                                          }
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                                          decoration: BoxDecoration(
+                                            color: onlyDeviationFilter ? const Color(0xFFDC2626) : Colors.transparent,
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            'Deviasi',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: onlyDeviationFilter ? Colors.white : const Color(0xFF64748B),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                // Dropdown Periode & Tanggal
+                                Expanded(
+                                  child: PopupMenuButton<String>(
+                                    onSelected: (val) {
+                                      if (val == 'custom') {
+                                        pickCustomDateRange();
+                                      } else {
+                                        applyPeriodPreset(val);
+                                      }
+                                    },
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                    itemBuilder: (_) => [
+                                      const PopupMenuItem(value: 'all', child: Text('Semua Waktu', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+                                      const PopupMenuItem(value: 'today', child: Text('Hari Ini', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+                                      const PopupMenuItem(value: '7d', child: Text('7 Hari Terakhir', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+                                      const PopupMenuItem(value: '30d', child: Text('30 Hari Terakhir', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+                                      const PopupMenuDivider(),
+                                      const PopupMenuItem(
+                                        value: 'custom',
+                                        child: Row(
+                                          children: [
+                                            Icon(Icons.date_range_rounded, size: 16, color: Color(0xFF0F766E)),
+                                            SizedBox(width: 8),
+                                            Text('Pilih Tanggal...', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F766E))),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        color: periodPreset == 'all' ? const Color(0xFFF8FAFC) : const Color(0xFFF0FDFA),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: periodPreset == 'all' ? const Color(0xFFE2E8F0) : const Color(0xFF99F6E4),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.calendar_today_rounded,
+                                            size: 13,
+                                            color: periodPreset == 'all' ? const Color(0xFF64748B) : const Color(0xFF0F766E),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              periodPreset == 'today'
+                                                  ? 'Hari Ini'
+                                                  : activePeriodLabel(),
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: periodPreset == 'all' ? const Color(0xFF334155) : const Color(0xFF0F766E),
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: Color(0xFF64748B)),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                // Icon-only Share PDF Button
+                                Material(
+                                  color: movementHistory.isEmpty ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A),
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: movementHistory.isEmpty
+                                        ? null
+                                        : () => _shareGateMovementReportPdf(
+                                              movementHistory,
+                                              periodLabel: activePeriodLabel(),
+                                              onlyDeviation: onlyDeviationFilter,
+                                            ),
+                                    child: SizedBox(
+                                      width: 36,
+                                      height: 36,
+                                      child: Icon(
+                                        Icons.ios_share_rounded,
+                                        size: 17,
+                                        color: movementHistory.isEmpty ? const Color(0xFF94A3B8) : Colors.white,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 8),
-                            // Baris 2: Filter Periode & Tanggal
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  for (final p in const [
-                                    ('all', 'Semua Waktu'),
-                                    ('today', 'Hari Ini'),
-                                    ('7d', '7 Hari'),
-                                    ('30d', '30 Hari'),
-                                  ]) ...[
-                                    ChoiceChip(
-                                      label: Text(
-                                        p.$2,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: periodPreset == p.$1 ? const Color(0xFF0F766E) : const Color(0xFF475569),
-                                        ),
-                                      ),
-                                      selected: periodPreset == p.$1,
-                                      selectedColor: const Color(0xFFCCFBF1),
-                                      backgroundColor: const Color(0xFFF8FAFC),
-                                      side: BorderSide(
-                                        color: periodPreset == p.$1 ? const Color(0xFF14B8A6) : const Color(0xFFE2E8F0),
-                                      ),
-                                      visualDensity: VisualDensity.compact,
-                                      onSelected: (_) => applyPeriodPreset(p.$1),
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  ActionChip(
-                                    avatar: Icon(
-                                      Icons.date_range_rounded,
-                                      size: 14,
-                                      color: periodPreset == 'custom' ? const Color(0xFF0F766E) : const Color(0xFF475569),
-                                    ),
-                                    label: Text(
-                                      periodPreset == 'custom' ? activePeriodLabel() : 'Pilih Tanggal',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: periodPreset == 'custom' ? const Color(0xFF0F766E) : const Color(0xFF475569),
-                                      ),
-                                    ),
-                                    backgroundColor: periodPreset == 'custom' ? const Color(0xFFCCFBF1) : const Color(0xFFF8FAFC),
-                                    side: BorderSide(
-                                      color: periodPreset == 'custom' ? const Color(0xFF14B8A6) : const Color(0xFFE2E8F0),
-                                    ),
-                                    visualDensity: VisualDensity.compact,
-                                    onPressed: pickCustomDateRange,
-                                  ),
-                                ],
-                              ),
-                            ),
                             if (!isLoadingHistory && movementHistory.isNotEmpty) ...[
                               const SizedBox(height: 10),
-                              // Ringkasan KPI Periode Aktif
+                              // Ringkasan KPI Terpadu
                               Builder(
                                 builder: (_) {
                                   final inCnt = movementHistory.where((r) => (r['direction'] ?? 'MASUK').toString().toUpperCase() == 'MASUK').length;
                                   final outCnt = movementHistory.where((r) => (r['direction'] ?? '').toString().toUpperCase() == 'KELUAR').length;
                                   final devCnt = movementHistory.where((r) => r['is_deviation'] == true).length;
-                                  Widget kpiBox(String title, int val, Color color, Color bg) {
+                                  Widget kpiItem(String title, int val, Color color) {
                                     return Expanded(
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
-                                        decoration: BoxDecoration(
-                                          color: bg,
-                                          borderRadius: BorderRadius.circular(10),
-                                          border: Border.all(color: color.withValues(alpha: 0.25)),
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            Text(
-                                              '$val',
-                                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: color),
-                                            ),
-                                            Text(
-                                              title,
-                                              style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)),
-                                            ),
-                                          ],
-                                        ),
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            '$val',
+                                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: color),
+                                          ),
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            title,
+                                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                                          ),
+                                        ],
                                       ),
                                     );
                                   }
 
-                                  return Row(
-                                    children: [
-                                      kpiBox('Total', movementHistory.length, const Color(0xFF0F172A), const Color(0xFFF8FAFC)),
-                                      const SizedBox(width: 6),
-                                      kpiBox('Masuk', inCnt, const Color(0xFF0F766E), const Color(0xFFF0FDFA)),
-                                      const SizedBox(width: 6),
-                                      kpiBox('Keluar', outCnt, const Color(0xFFB45309), const Color(0xFFFFFBEB)),
-                                      const SizedBox(width: 6),
-                                      kpiBox('Deviasi', devCnt, const Color(0xFFDC2626), const Color(0xFFFEF2F2)),
-                                    ],
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(vertical: 9),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        kpiItem('Total', movementHistory.length, const Color(0xFF0F172A)),
+                                        Container(width: 1, height: 24, color: const Color(0xFFE2E8F0)),
+                                        kpiItem('Masuk', inCnt, const Color(0xFF0F766E)),
+                                        Container(width: 1, height: 24, color: const Color(0xFFE2E8F0)),
+                                        kpiItem('Keluar', outCnt, const Color(0xFFB45309)),
+                                        Container(width: 1, height: 24, color: const Color(0xFFE2E8F0)),
+                                        kpiItem('Deviasi', devCnt, const Color(0xFFDC2626)),
+                                      ],
+                                    ),
                                   );
                                 },
                               ),
@@ -14061,11 +14085,7 @@ class _ScanPageState extends State<ScanPage>
                                                               ),
                                                             ),
                                                           const Spacer(),
-                                                          const Text(
-                                                            'Lihat Detail',
-                                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF0F766E)),
-                                                          ),
-                                                          const Icon(Icons.chevron_right_rounded, size: 15, color: Color(0xFF0F766E)),
+                                                          const Icon(Icons.chevron_right_rounded, size: 17, color: Color(0xFF94A3B8)),
                                                         ],
                                                       ),
                                                     ],
