@@ -32,6 +32,7 @@ Future<void> showProfessionalSuccessSheet({
   VoidCallback? onPrimaryAction,
   String? secondaryButtonText,
   VoidCallback? onSecondaryAction,
+  Future<void> Function()? onSharePdf,
   bool autoHaptic = true,
 }) async {
   if (autoHaptic) {
@@ -50,7 +51,9 @@ Future<void> showProfessionalSuccessSheet({
     isDismissible: true,
     enableDrag: true,
     builder: (ctx) {
-      return Container(
+      bool isSharingPdf = false;
+      return StatefulBuilder(
+        builder: (sCtx, setSheetState) => Container(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(ctx).size.height * 0.88,
         ),
@@ -341,33 +344,76 @@ Future<void> showProfessionalSuccessSheet({
                     ),
                     const SizedBox(height: 20),
 
-                    // Primary Button
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: accentColor,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
+                    // Primary Button + Optional Icon-Only Share PDF
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: accentColor,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              elevation: 2,
+                            ),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              if (onPrimaryAction != null) {
+                                onPrimaryAction();
+                              }
+                            },
+                            child: Text(
+                              primaryButtonText,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (onSharePdf != null) ...[
+                          const SizedBox(width: 10),
+                          Material(
+                            color: const Color(0xFF0F172A),
                             borderRadius: BorderRadius.circular(14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: isSharingPdf
+                                  ? null
+                                  : () async {
+                                      setSheetState(() => isSharingPdf = true);
+                                      try {
+                                        await onSharePdf();
+                                      } finally {
+                                        if (sCtx.mounted) {
+                                          setSheetState(
+                                              () => isSharingPdf = false);
+                                        }
+                                      }
+                                    },
+                              child: SizedBox(
+                                width: 50,
+                                height: 50,
+                                child: isSharingPdf
+                                    ? const Padding(
+                                        padding: EdgeInsets.all(14),
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.ios_share_rounded,
+                                        color: Colors.white,
+                                        size: 21,
+                                      ),
+                              ),
+                            ),
                           ),
-                          elevation: 2,
-                        ),
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          if (onPrimaryAction != null) {
-                            onPrimaryAction();
-                          }
-                        },
-                        child: Text(
-                          primaryButtonText,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
+                        ],
+                      ],
                     ),
 
                     if (secondaryButtonText != null) ...[
@@ -398,6 +444,7 @@ Future<void> showProfessionalSuccessSheet({
             ),
           ],
         ),
+      ),
       );
     },
   );

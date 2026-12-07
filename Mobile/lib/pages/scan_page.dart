@@ -40,6 +40,7 @@ import '../services/preference.dart';
 import 'login_page.dart';
 
 import 'violation_queue_page.dart';
+import '../services/violation_receipt_pdf_service.dart';
 
 import '../widgets/professional_success_sheet.dart';
 
@@ -10861,6 +10862,9 @@ class _ScanPageState extends State<ScanPage>
     bool isSubmitting = false;
 
     bool hasLoadedMaster = false;
+    Position? currentGps;
+    bool isLoadingGps = true;
+    bool hasFetchedGps = false;
 
 
 
@@ -10877,6 +10881,18 @@ class _ScanPageState extends State<ScanPage>
         return StatefulBuilder(
 
           builder: (modalCtx, setModalState) {
+
+            if (!hasFetchedGps) {
+              hasFetchedGps = true;
+              _getCurrentLocation().then((pos) {
+                if (modalCtx.mounted) {
+                  setModalState(() {
+                    currentGps = pos;
+                    isLoadingGps = false;
+                  });
+                }
+              });
+            }
 
             if (!hasLoadedMaster) {
 
@@ -11787,6 +11803,92 @@ class _ScanPageState extends State<ScanPage>
 
 
 
+                            // Lokasi GPS Kejadian
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              margin: const EdgeInsets.only(bottom: 14),
+                              decoration: BoxDecoration(
+                                color: currentGps != null
+                                    ? const Color(0xFFF0FDF4)
+                                    : const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: currentGps != null
+                                      ? const Color(0xFFBBF7D0)
+                                      : const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    currentGps != null
+                                        ? Icons.gps_fixed_rounded
+                                        : Icons.gps_not_fixed_rounded,
+                                    size: 18,
+                                    color: currentGps != null
+                                        ? const Color(0xFF16A34A)
+                                        : const Color(0xFF64748B),
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'Koordinat GPS Kejadian',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 1),
+                                        Text(
+                                          isLoadingGps
+                                              ? 'Mendeteksi lokasi GPS...'
+                                              : (currentGps != null
+                                                  ? '${currentGps!.latitude.toStringAsFixed(6)}, ${currentGps!.longitude.toStringAsFixed(6)} (±${currentGps!.accuracy.toStringAsFixed(0)}m)'
+                                                  : 'GPS belum terdeteksi (ketuk refresh)'),
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: currentGps != null
+                                                ? const Color(0xFF166534)
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Refresh GPS',
+                                    constraints: const BoxConstraints(),
+                                    padding: const EdgeInsets.all(6),
+                                    onPressed: isLoadingGps
+                                        ? null
+                                        : () {
+                                            setModalState(() => isLoadingGps = true);
+                                            _getCurrentLocation().then((pos) {
+                                              if (modalCtx.mounted) {
+                                                setModalState(() {
+                                                  currentGps = pos;
+                                                  isLoadingGps = false;
+                                                });
+                                              }
+                                            });
+                                          },
+                                    icon: Icon(
+                                      Icons.refresh_rounded,
+                                      size: 17,
+                                      color: currentGps != null
+                                          ? const Color(0xFF16A34A)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
                             // Lokasi Kejadian
 
                             const Text('Lokasi Kejadian *',
@@ -12398,6 +12500,11 @@ class _ScanPageState extends State<ScanPage>
 
                                               locationController.text.trim(),
 
+                                          if (currentGps != null) ...{
+                                            'latitude': currentGps!.latitude,
+                                            'longitude': currentGps!.longitude,
+                                          },
+
                                           'violationDescription':
 
                                               descController.text.trim(),
@@ -12462,6 +12569,13 @@ class _ScanPageState extends State<ScanPage>
 
                                           (success) {
 
+                                            final Map<String, dynamic> pdfData = {
+                                              ...payload,
+                                              if (success['data'] is Map)
+                                                ...Map<String, dynamic>.from(
+                                                    success['data'] as Map),
+                                            };
+
                                             Navigator.pop(modalCtx);
 
                                             HapticFeedback.heavyImpact();
@@ -12497,6 +12611,12 @@ class _ScanPageState extends State<ScanPage>
                                                   actionController.text.trim(),
 
                                               totalApprovers: selectedPjaList.length,
+
+                                              latitude: currentGps?.latitude,
+
+                                              longitude: currentGps?.longitude,
+
+                                              pdfData: pdfData,
 
                                             );
 
@@ -12610,6 +12730,12 @@ class _ScanPageState extends State<ScanPage>
 
     int totalApprovers = 0,
 
+    double? latitude,
+
+    double? longitude,
+
+    Map<String, dynamic>? pdfData,
+
   }) {
 
     showProfessionalSuccessSheet(
@@ -12628,9 +12754,9 @@ class _ScanPageState extends State<ScanPage>
 
           : 'Laporan diteruskan ke $totalApprovers PJA/Pengawas Lapangan untuk verifikasi dan persetujuan sebelum resmi masuk sistem.',
 
-      referenceNumber:
-
-          'PLG-${DateTime.now().millisecondsSinceEpoch.toString().substring(5)}',
+      referenceNumber: (pdfData != null && pdfData['id'] != null)
+          ? 'PLG-${pdfData['id'].toString().padLeft(5, '0')}'
+          : 'PLG-${DateTime.now().millisecondsSinceEpoch.toString().substring(5)}',
 
       accentColor: const Color(0xFFDC2626),
 
@@ -12670,6 +12796,12 @@ class _ScanPageState extends State<ScanPage>
 
             value: location.isEmpty ? 'Area Tambang' : location),
 
+        if (latitude != null && longitude != null)
+          SuccessReceiptItem(
+              label: 'Koordinat GPS',
+              value:
+                  '${latitude.toStringAsFixed(6)}, ${longitude.toStringAsFixed(6)}'),
+
         SuccessReceiptItem(
 
             label: 'Tindakan Diambil',
@@ -12683,6 +12815,13 @@ class _ScanPageState extends State<ScanPage>
       ],
 
       primaryButtonText: 'Selesai & Tutup',
+
+      onSharePdf: pdfData == null
+          ? null
+          : () => ViolationReceiptPdfService.createAndShare(
+                pdfData,
+                isOfflineQueue: isQueuedOffline,
+              ),
 
     );
 

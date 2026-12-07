@@ -113,6 +113,12 @@ class ViolationReceiptPdfService {
           '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} WITA',
     );
 
+    final lat = data['latitude'];
+    final lng = data['longitude'];
+    final gpsText = (lat != null && lng != null)
+        ? '${double.tryParse('$lat')?.toStringAsFixed(6) ?? lat}, ${double.tryParse('$lng')?.toStringAsFixed(6) ?? lng}'
+        : '';
+
     final rows = <List<String>>[
       ['Nomor dokumen', reference],
       ['Waktu dibuat', createdAt],
@@ -141,6 +147,7 @@ class ViolationReceiptPdfService {
         _pick(data, ['violation_location', 'violationLocation'],
             fallback: 'Area Tambang')
       ],
+      if (gpsText.isNotEmpty) ['Koordinat GPS', gpsText],
       [
         'Uraian kejadian',
         _pick(data, ['violation_description', 'violationDescription'])

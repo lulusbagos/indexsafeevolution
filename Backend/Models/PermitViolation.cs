@@ -47,6 +47,12 @@ namespace Indexsafe.Api.Models
         [Column("violation_location")]
         public string? ViolationLocation { get; set; }
 
+        [Column("latitude")]
+        public double? Latitude { get; set; }
+
+        [Column("longitude")]
+        public double? Longitude { get; set; }
+
         [MaxLength(500)]
         [Column("photo_url")]
         public string? PhotoUrl { get; set; }

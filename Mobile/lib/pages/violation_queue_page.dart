@@ -885,6 +885,11 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
                 const Divider(height: 20, color: Color(0xFFF1F5F9)),
 
                 _detailRow('Lokasi Kejadian', location),
+                if (item['latitude'] != null && item['longitude'] != null) ...[
+                  const SizedBox(height: 6),
+                  _detailRow('Koordinat GPS',
+                      '${double.tryParse('${item['latitude']}')?.toStringAsFixed(6) ?? item['latitude']}, ${double.tryParse('${item['longitude']}')?.toStringAsFixed(6) ?? item['longitude']}'),
+                ],
                 const SizedBox(height: 6),
                 _detailRow('Uraian Kejadian', desc),
                 const SizedBox(height: 6),
@@ -1222,6 +1227,11 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
                   _detailRow('Kriteria Pelanggaran', type),
                   const SizedBox(height: 10),
                   _detailRow('Lokasi Kejadian', location),
+                  if (v['latitude'] != null && v['longitude'] != null) ...[
+                    const SizedBox(height: 10),
+                    _detailRow('Koordinat GPS',
+                        '${double.tryParse('${v['latitude']}')?.toStringAsFixed(6) ?? v['latitude']}, ${double.tryParse('${v['longitude']}')?.toStringAsFixed(6) ?? v['longitude']}'),
+                  ],
                   const SizedBox(height: 10),
                   _detailRow('Kronologi / Uraian', desc),
                   const SizedBox(height: 10),

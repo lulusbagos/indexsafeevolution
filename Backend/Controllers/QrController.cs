@@ -1240,6 +1240,8 @@ namespace Indexsafe.Api.Controllers
                 ViolationType = string.IsNullOrWhiteSpace(req.KriteriaNama) ? req.ViolationType : req.KriteriaNama,
                 ViolationDescription = req.ViolationDescription,
                 ViolationLocation = req.ViolationLocation,
+                Latitude = req.Latitude,
+                Longitude = req.Longitude,
                 PhotoUrl = string.IsNullOrWhiteSpace(req.PhotoUrl) ? null : req.PhotoUrl.Trim(),
                 Severity = string.IsNullOrWhiteSpace(req.Severity) ? "Medium" : req.Severity,
                 ActionTaken = req.ActionTaken,
@@ -1268,6 +1270,8 @@ namespace Indexsafe.Api.Controllers
                 violation_type = violation.ViolationType,
                 violation_description = violation.ViolationDescription,
                 violation_location = violation.ViolationLocation ?? "Area Tambang",
+                latitude = violation.Latitude,
+                longitude = violation.Longitude,
                 severity = violation.Severity,
                 action_taken = violation.ActionTaken ?? "-",
                 photo_url = violation.PhotoUrl,
@@ -1277,7 +1281,10 @@ namespace Indexsafe.Api.Controllers
                 created_at = violation.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")
             });
 
-            var rawNotifMsg = $"Pelanggaran: {violation.ViolationType} • Pelanggar: {violation.ViolatorName} ({violation.ViolatorNik}, {violation.ViolatorCompany ?? "-"}) • Lokasi: {violation.ViolationLocation ?? "Area Tambang"} • Uraian: {violation.ViolationDescription} • Pelapor: {violation.ReportedByName}";
+            var gpsInfo = (violation.Latitude.HasValue && violation.Longitude.HasValue)
+                ? $" (GPS: {violation.Latitude.Value:F5}, {violation.Longitude.Value:F5})"
+                : "";
+            var rawNotifMsg = $"Pelanggaran: {violation.ViolationType} • Pelanggar: {violation.ViolatorName} ({violation.ViolatorNik}, {violation.ViolatorCompany ?? "-"}) • Lokasi: {violation.ViolationLocation ?? "Area Tambang"}{gpsInfo} • Uraian: {violation.ViolationDescription} • Pelapor: {violation.ReportedByName}";
             var safeNotifMsg = rawNotifMsg.Length > 980 ? rawNotifMsg.Substring(0, 977) + "..." : rawNotifMsg;
 
             // Insert assigned approvers and send them notifications
@@ -1346,6 +1353,9 @@ namespace Indexsafe.Api.Controllers
                     violator_nik = violation.ViolatorNik,
                     violator_name = violation.ViolatorName,
                     violation_type = violation.ViolationType,
+                    violation_location = violation.ViolationLocation,
+                    latitude = violation.Latitude,
+                    longitude = violation.Longitude,
                     photo_url = violation.PhotoUrl,
                     severity = violation.Severity,
                     created_by = violation.ReportedByName,
@@ -1385,6 +1395,8 @@ namespace Indexsafe.Api.Controllers
                     violation_type = v.ViolationType,
                     violation_description = v.ViolationDescription,
                     violation_location = v.ViolationLocation,
+                    latitude = v.Latitude,
+                    longitude = v.Longitude,
                     photo_url = v.PhotoUrl,
                     severity = v.Severity,
                     action_taken = v.ActionTaken,
@@ -1445,6 +1457,8 @@ namespace Indexsafe.Api.Controllers
                     violation_type = a.Violation.ViolationType,
                     violation_description = a.Violation.ViolationDescription,
                     violation_location = a.Violation.ViolationLocation,
+                    latitude = a.Violation.Latitude,
+                    longitude = a.Violation.Longitude,
                     photo_url = a.Violation.PhotoUrl,
                     severity = a.Violation.Severity,
                     action_taken = a.Violation.ActionTaken,
@@ -1494,6 +1508,8 @@ namespace Indexsafe.Api.Controllers
                     violation_type = v.ViolationType,
                     violation_description = v.ViolationDescription,
                     violation_location = v.ViolationLocation,
+                    latitude = v.Latitude,
+                    longitude = v.Longitude,
                     photo_url = v.PhotoUrl,
                     severity = v.Severity,
                     action_taken = v.ActionTaken,
@@ -2456,6 +2472,8 @@ namespace Indexsafe.Api.Controllers
         public string ViolationType { get; set; } = string.Empty;
         public string ViolationDescription { get; set; } = string.Empty;
         public string? ViolationLocation { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
         public string? PhotoUrl { get; set; }
         public string Severity { get; set; } = "Medium";
         public string? ActionTaken { get; set; }
