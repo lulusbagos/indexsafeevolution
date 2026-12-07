@@ -1281,10 +1281,13 @@ namespace Indexsafe.Api.Controllers
                 created_at = violation.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")
             });
 
+            var displayTypeForNotif = string.Equals(violation.ViolationType?.Trim(), "Other", StringComparison.OrdinalIgnoreCase)
+                ? $"Other ({violation.ViolationDescription})"
+                : violation.ViolationType;
             var gpsInfo = (violation.Latitude.HasValue && violation.Longitude.HasValue)
                 ? $" (GPS: {violation.Latitude.Value:F5}, {violation.Longitude.Value:F5})"
                 : "";
-            var rawNotifMsg = $"Pelanggaran: {violation.ViolationType} • Pelanggar: {violation.ViolatorName} ({violation.ViolatorNik}, {violation.ViolatorCompany ?? "-"}) • Lokasi: {violation.ViolationLocation ?? "Area Tambang"}{gpsInfo} • Uraian: {violation.ViolationDescription} • Pelapor: {violation.ReportedByName}";
+            var rawNotifMsg = $"Pelanggaran: {displayTypeForNotif} • Pelanggar: {violation.ViolatorName} ({violation.ViolatorNik}, {violation.ViolatorCompany ?? "-"}) • Lokasi: {violation.ViolationLocation ?? "Area Tambang"}{gpsInfo} • Uraian: {violation.ViolationDescription} • Pelapor: {violation.ReportedByName}";
             var safeNotifMsg = rawNotifMsg.Length > 980 ? rawNotifMsg.Substring(0, 977) + "..." : rawNotifMsg;
 
             // Insert assigned approvers and send them notifications
@@ -1589,6 +1592,17 @@ namespace Indexsafe.Api.Controllers
                 violation.RejectionReason = !string.IsNullOrWhiteSpace(req.Notes) ? req.Notes : $"Ditolak oleh PJA {userName} ({userNik})";
                 violation.UpdatedAt = DateTime.Now;
 
+                // Mark PJA approval notifications as actioned so they disappear from pending queue
+                var notifUrl = $"/Permit/Violation/{violation.Id}";
+                var pjaNotifs = await _context.Notifications
+                    .Where(n => n.Url == notifUrl && n.NotifType == "permit_violation_approval" && !n.IsActioned)
+                    .ToListAsync();
+                foreach (var n in pjaNotifs)
+                {
+                    n.IsActioned = true;
+                    n.IsRead = true;
+                }
+
                 // Notify reporter
                 var reporterNik = !string.IsNullOrEmpty(violation.ReportedByNik) ? (violation.ReportedByNik.Split(new[] { '|', ' ' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? violation.ReportedByNik) : userNik;
                 _context.Notifications.Add(new Notification
@@ -1623,6 +1637,17 @@ namespace Indexsafe.Api.Controllers
                 int approvedCount = violation.Approvers.Count(a => a.Status == "APPROVED");
                 violation.ApprovedCount = approvedCount;
                 violation.UpdatedAt = DateTime.Now;
+
+                // Mark this PJA's approval notification as actioned & read
+                var notifUrl = $"/Permit/Violation/{violation.Id}";
+                var myPjaNotifs = await _context.Notifications
+                    .Where(n => n.RecipientNik == userNik && n.Url == notifUrl && n.NotifType == "permit_violation_approval" && !n.IsActioned)
+                    .ToListAsync();
+                foreach (var n in myPjaNotifs)
+                {
+                    n.IsActioned = true;
+                    n.IsRead = true;
+                }
 
                 var reporterNik = !string.IsNullOrEmpty(violation.ReportedByNik) ? (violation.ReportedByNik.Split(new[] { '|', ' ' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? violation.ReportedByNik) : userNik;
 

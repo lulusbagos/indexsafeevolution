@@ -12598,6 +12598,8 @@ class _ScanPageState extends State<ScanPage>
 
                                                   '-',
 
+                                              description: descController.text.trim(),
+
                                               severity:
 
                                                   '${selS['nama']} (${selS['kode']})',
@@ -12722,6 +12724,8 @@ class _ScanPageState extends State<ScanPage>
 
     required String type,
 
+    String description = '',
+
     required String severity,
 
     required String location,
@@ -12782,9 +12786,16 @@ class _ScanPageState extends State<ScanPage>
 
             label: 'Kriteria Pelanggaran',
 
-            value: type,
+            value: (type.trim().toLowerCase() == 'other' &&
+                    description.trim().isNotEmpty)
+                ? '$type (${description.trim()})'
+                : type,
 
             highlightColor: const Color(0xFFDC2626)),
+
+        if (description.trim().isNotEmpty)
+          SuccessReceiptItem(
+              label: 'Uraian Pelanggaran', value: description.trim()),
 
         SuccessReceiptItem(
 
