@@ -12,7 +12,12 @@ import '../services/violation_receipt_pdf_service.dart';
 
 class ViolationQueuePage extends StatefulWidget {
   final int initialIndex;
-  const ViolationQueuePage({super.key, this.initialIndex = 0});
+  final bool embedded;
+  const ViolationQueuePage({
+    super.key,
+    this.initialIndex = 0,
+    this.embedded = false,
+  });
 
   @override
   State<ViolationQueuePage> createState() => _ViolationQueuePageState();
@@ -120,6 +125,94 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
         _offlineItems.where((e) => e['is_synced'] != 1).length;
     final approvalCount = _pendingApprovals.length;
 
+    final tabBar = Container(
+      color: Colors.white,
+      child: TabBar(
+        controller: _tabController,
+        indicatorColor: const Color(0xFF0F766E),
+        indicatorWeight: 3,
+        labelColor: const Color(0xFF0F766E),
+        unselectedLabelColor: const Color(0xFF64748B),
+        labelStyle:
+            const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+        tabs: [
+          Tab(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text('Laporan Saya'),
+                if (pendingOfflineCount > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEA580C),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$pendingOfflineCount',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Tab(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text('Persetujuan PJA'),
+                if (approvalCount > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDC2626),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$approvalCount',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final bodyContent = TabBarView(
+      controller: _tabController,
+      children: [
+        _buildMyViolationsTab(pendingOfflineCount),
+        _buildPendingApprovalsTab(),
+      ],
+    );
+
+    if (widget.embedded) {
+      return Container(
+        color: const Color(0xFFF8FAFC),
+        child: Column(
+          children: [
+            tabBar,
+            const Divider(height: 1, color: Color(0xFFE2E8F0)),
+            Expanded(child: bodyContent),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -137,77 +230,12 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: const Color(0xFF0F766E),
-          indicatorWeight: 3,
-          labelColor: const Color(0xFF0F766E),
-          unselectedLabelColor: const Color(0xFF64748B),
-          labelStyle:
-              const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-          tabs: [
-            Tab(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text('Laporan Saya'),
-                  if (pendingOfflineCount > 0) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEA580C),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '$pendingOfflineCount',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Tab(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text('Persetujuan PJA'),
-                  if (approvalCount > 0) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDC2626),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '$approvalCount',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: tabBar,
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildMyViolationsTab(pendingOfflineCount),
-          _buildPendingApprovalsTab(),
-        ],
-      ),
+      body: bodyContent,
     );
   }
 

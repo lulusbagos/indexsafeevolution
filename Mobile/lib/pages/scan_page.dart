@@ -66,7 +66,9 @@ class _ScanPageState extends State<ScanPage>
 
     with SingleTickerProviderStateMixin {
 
-  int _selectedTab = 0; // 0: Pindai QR, 1: Daftar Acara
+  int _selectedTab = 0; // 0: Pindai QR, 1: Acara, 2: Pelanggaran
+  bool _hasViolationHistory = false;
+  int _violationBadgeCount = 0;
 
   final ApiService _api = ApiService();
   final DatabaseService _db = DatabaseService();
@@ -454,11 +456,46 @@ class _ScanPageState extends State<ScanPage>
           _canScanOther = data['can_scan_other'] ?? false;
 
         });
+        _checkViolationAccessOrHistory();
 
       },
 
     );
 
+  }
+
+  Future<void> _checkViolationAccessOrHistory() async {
+    try {
+      int offlineCount = 0;
+      try {
+        final pending = await _db.getOfflineViolationHistory();
+        offlineCount = pending.where((e) => e['is_synced'] != 1).length;
+      } catch (_) {}
+
+      int myCount = 0;
+      int pendingPjaCount = 0;
+      try {
+        final myRes = await _api.getMyPermitViolations(limit: 5);
+        myRes.fold((_) {}, (list) => myCount = list.length);
+      } catch (_) {}
+      try {
+        final pjaRes = await _api.getPendingPermitViolationApprovals(limit: 20);
+        pjaRes.fold((_) {}, (list) => pendingPjaCount = list.length);
+      } catch (_) {}
+
+      if (mounted) {
+        setState(() {
+          _hasViolationHistory =
+              offlineCount > 0 || myCount > 0 || pendingPjaCount > 0;
+          _violationBadgeCount = pendingPjaCount + offlineCount;
+          if (_selectedTab == 2 &&
+              !_canScanPermitPelanggaran &&
+              !_hasViolationHistory) {
+            _selectedTab = 1;
+          }
+        });
+      }
+    } catch (_) {}
   }
 
 
@@ -17956,9 +17993,13 @@ class _ScanPageState extends State<ScanPage>
 
             Expanded(
 
-              child:
-
-                  _selectedTab == 0 ? _buildScannerView() : _buildEventsView(),
+              child: _selectedTab == 0
+                  ? _buildScannerView()
+                  : (_selectedTab == 1
+                      ? _buildEventsView()
+                      : ((_canScanPermitPelanggaran || _hasViolationHistory)
+                          ? const ViolationQueuePage(embedded: true)
+                          : _buildEventsView())),
 
             ),
 
@@ -18130,46 +18171,6 @@ class _ScanPageState extends State<ScanPage>
 
               const SizedBox(width: 10),
 
-              if (_canScanPermitPelanggaran)
-
-                IconButton(
-
-                  onPressed: () => Navigator.of(context).push(
-
-                    MaterialPageRoute(
-
-                        builder: (_) => const ViolationQueuePage()),
-
-                  ),
-
-                  tooltip: 'Antrean Pelanggaran',
-
-                  style: IconButton.styleFrom(
-
-                    backgroundColor: isDark
-
-                        ? const Color(0xFF1E293B)
-
-                        : const Color(0xFFF1F5F9),
-
-                    foregroundColor: isDark
-
-                        ? const Color(0xFFFBBF24)
-
-                        : const Color(0xFFB45309),
-
-                    shape: RoundedRectangleBorder(
-
-                        borderRadius: BorderRadius.circular(12)),
-
-                  ),
-
-                  icon: const Icon(Icons.assignment_outlined, size: 20),
-
-                ),
-
-              if (_canScanPermitPelanggaran) const SizedBox(width: 8),
-
               // Refresh button
 
               IconButton(
@@ -18181,6 +18182,8 @@ class _ScanPageState extends State<ScanPage>
                   _loadMyPermissions();
 
                   _loadEvents();
+
+                  _checkViolationAccessOrHistory();
 
                   await _refreshOfflineScanDataset();
 
@@ -18372,7 +18375,7 @@ class _ScanPageState extends State<ScanPage>
 
                     icon: Icons.event_available_rounded,
 
-                    label: 'Daftar Acara K3',
+                    label: 'Acara',
 
                     badgeCount: _events.length,
 
@@ -18381,6 +18384,17 @@ class _ScanPageState extends State<ScanPage>
                   ),
 
                 ),
+
+                if (_canScanPermitPelanggaran || _hasViolationHistory)
+                  Expanded(
+                    child: _buildTabButton(
+                      index: 2,
+                      icon: Icons.gavel_rounded,
+                      label: 'Pelanggaran',
+                      badgeCount: _violationBadgeCount,
+                      isDark: isDark,
+                    ),
+                  ),
 
               ],
 
@@ -18490,7 +18504,7 @@ class _ScanPageState extends State<ScanPage>
 
         duration: const Duration(milliseconds: 200),
 
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
 
         decoration: BoxDecoration(
 
@@ -18542,7 +18556,7 @@ class _ScanPageState extends State<ScanPage>
 
             ),
 
-            const SizedBox(width: 8),
+            const SizedBox(width: 5),
 
             Flexible(
 
@@ -18564,7 +18578,7 @@ class _ScanPageState extends State<ScanPage>
 
                           : const Color(0xFF334155)),
 
-                  fontSize: 12.5,
+                  fontSize: 11.5,
 
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
 
