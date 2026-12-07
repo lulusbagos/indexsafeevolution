@@ -6161,24 +6161,6 @@ class _ScanPageState extends State<ScanPage>
 
                                   ),
 
-                                  IconButton(
-                                    tooltip: 'Perbarui GPS',
-                                    onPressed: isLoadingGps
-                                        ? null
-                                        : () {
-                                            setModalState(() => isLoadingGps = true);
-                                            _getCurrentLocation().then((pos) {
-                                              if (modalCtx.mounted) {
-                                                setModalState(() {
-                                                  currentGps = pos;
-                                                  isLoadingGps = false;
-                                                });
-                                              }
-                                            });
-                                          },
-                                    icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF15803D)),
-                                  ),
-
                                 ],
 
                               ),
@@ -7049,24 +7031,6 @@ class _ScanPageState extends State<ScanPage>
 
                                     ),
 
-                                  ),
-
-                                  IconButton(
-                                    tooltip: 'Perbarui GPS',
-                                    onPressed: isLoadingGps
-                                        ? null
-                                        : () {
-                                            setModalState(() => isLoadingGps = true);
-                                            _getCurrentLocation().then((pos) {
-                                              if (modalCtx.mounted) {
-                                                setModalState(() {
-                                                  currentGps = pos;
-                                                  isLoadingGps = false;
-                                                });
-                                              }
-                                            });
-                                          },
-                                    icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF15803D)),
                                   ),
 
                                 ],
