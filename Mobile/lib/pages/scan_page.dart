@@ -15559,7 +15559,7 @@ class _ScanPageState extends State<ScanPage>
 
 
 
-                            // Input Lokasi Pos / Gate (Autocomplete + Master tbl_m_lokasi_gate)
+                            // Input Lokasi Pos / Gate (Searchable Enterprise Selector + Master tbl_m_lokasi_gate)
                             Row(
                               children: [
                                 const Expanded(
@@ -15614,7 +15614,7 @@ class _ScanPageState extends State<ScanPage>
                                     }
                                   },
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                     decoration: BoxDecoration(
                                       color: const Color(0xFFF0FDFA),
                                       borderRadius: BorderRadius.circular(8),
@@ -15633,110 +15633,483 @@ class _ScanPageState extends State<ScanPage>
                               ],
                             ),
                             const SizedBox(height: 8),
-                            Autocomplete<String>(
-                              initialValue: TextEditingValue(text: posController.text),
-                              optionsBuilder: (TextEditingValue tv) {
-                                final q = tv.text.trim().toLowerCase();
-                                if (q.isEmpty) return gateOptions;
-                                return gateOptions.where((g) => g.toLowerCase().contains(q));
-                              },
-                              onSelected: (String selection) {
-                                posController.text = selection;
-                              },
-                              fieldViewBuilder: (ctx, textCtrl, focusNode, onFieldSubmitted) {
-                                if (textCtrl.text != posController.text && posController.text.isNotEmpty && textCtrl.text.isEmpty) {
-                                  textCtrl.text = posController.text;
-                                }
-                                textCtrl.addListener(() {
-                                  posController.text = textCtrl.text;
-                                });
-                                return TextFormField(
-                                  controller: textCtrl,
-                                  focusNode: focusNode,
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-                                  decoration: InputDecoration(
-                                    prefixIcon: const Icon(Icons.security_rounded, size: 19, color: Color(0xFF0F766E)),
-                                    suffixIcon: const Icon(Icons.arrow_drop_down_rounded, size: 22, color: Color(0xFF64748B)),
-                                    hintText: 'Ketik atau pilih pos / gerbang...',
-                                    hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF0D9488), width: 1.5)),
-                                    filled: true,
-                                    fillColor: Colors.white,
+                            Material(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  final gateSearchCtrl = TextEditingController();
+                                  showModalBottomSheet<void>(
+                                    context: modalCtx,
+                                    isScrollControlled: true,
+                                    backgroundColor: Colors.transparent,
+                                    builder: (gCtx) => StatefulBuilder(
+                                      builder: (gCtx, setGateSheetState) {
+                                        final q = gateSearchCtrl.text.trim().toLowerCase();
+                                        final filteredGates = q.isEmpty
+                                            ? gateOptions
+                                            : gateOptions.where((g) => g.toLowerCase().contains(q)).toList();
+                                        final exactMatch = gateOptions.any((g) => g.toLowerCase() == q);
+                                        return Container(
+                                          height: MediaQuery.of(gCtx).size.height * 0.72,
+                                          decoration: const BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.fromLTRB(20, 14, 14, 12),
+                                                decoration: const BoxDecoration(
+                                                  border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    Container(
+                                                      padding: const EdgeInsets.all(8),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(0xFFF0FDFA),
+                                                        borderRadius: BorderRadius.circular(10),
+                                                      ),
+                                                      child: const Icon(Icons.security_rounded, size: 19, color: Color(0xFF0F766E)),
+                                                    ),
+                                                    const SizedBox(width: 10),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: [
+                                                          const Text(
+                                                            'Pilih Lokasi Pos / Gate',
+                                                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                                          ),
+                                                          Text(
+                                                            '${gateOptions.length} lokasi pos terdaftar',
+                                                            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    IconButton(
+                                                      onPressed: () => Navigator.pop(gCtx),
+                                                      icon: const Icon(Icons.close_rounded, color: Color(0xFF475569)),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              Padding(
+                                                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                                                child: TextField(
+                                                  controller: gateSearchCtrl,
+                                                  autofocus: true,
+                                                  onChanged: (_) => setGateSheetState(() {}),
+                                                  decoration: InputDecoration(
+                                                    prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Color(0xFF64748B)),
+                                                    suffixIcon: gateSearchCtrl.text.isNotEmpty
+                                                        ? IconButton(
+                                                            icon: const Icon(Icons.clear_rounded, size: 18),
+                                                            onPressed: () {
+                                                              gateSearchCtrl.clear();
+                                                              setGateSheetState(() {});
+                                                            },
+                                                          )
+                                                        : null,
+                                                    hintText: 'Cari nama pos / gate (misal: POS 1, JETTY, CPP)...',
+                                                    hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                                                    filled: true,
+                                                    fillColor: const Color(0xFFF8FAFC),
+                                                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                                                    border: OutlineInputBorder(
+                                                      borderRadius: BorderRadius.circular(12),
+                                                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                                    ),
+                                                    enabledBorder: OutlineInputBorder(
+                                                      borderRadius: BorderRadius.circular(12),
+                                                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                                    ),
+                                                    focusedBorder: OutlineInputBorder(
+                                                      borderRadius: BorderRadius.circular(12),
+                                                      borderSide: const BorderSide(color: Color(0xFF0D9488), width: 1.4),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              if (q.isNotEmpty && !exactMatch)
+                                                Padding(
+                                                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                                                  child: InkWell(
+                                                    borderRadius: BorderRadius.circular(10),
+                                                    onTap: () async {
+                                                      final newName = gateSearchCtrl.text.trim().toUpperCase();
+                                                      final r = await _api.addLokasiGate(newName);
+                                                      final savedName = r.fold((_) => newName, (s) => s);
+                                                      if (modalCtx.mounted) {
+                                                        setModalState(() {
+                                                          if (!gateOptions.any((e) => e.toUpperCase() == savedName.toUpperCase())) {
+                                                            gateOptions.add(savedName);
+                                                          }
+                                                          posController.text = savedName;
+                                                        });
+                                                      }
+                                                      if (gCtx.mounted) Navigator.pop(gCtx);
+                                                    },
+                                                    child: Container(
+                                                      width: double.infinity,
+                                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(0xFFF0FDFA),
+                                                        borderRadius: BorderRadius.circular(10),
+                                                        border: Border.all(color: const Color(0xFF99F6E4)),
+                                                      ),
+                                                      child: Row(
+                                                        children: [
+                                                          const Icon(Icons.add_circle_outline_rounded, size: 17, color: Color(0xFF0F766E)),
+                                                          const SizedBox(width: 8),
+                                                          Expanded(
+                                                            child: Text(
+                                                              'Tambahkan "${gateSearchCtrl.text.trim().toUpperCase()}" sebagai gate baru',
+                                                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F766E)),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              Expanded(
+                                                child: filteredGates.isEmpty
+                                                    ? const Center(
+                                                        child: Text(
+                                                          'Lokasi pos/gate tidak ditemukan.',
+                                                          style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                                                        ),
+                                                      )
+                                                    : ListView.separated(
+                                                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                                                        itemCount: filteredGates.length,
+                                                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                                                        itemBuilder: (_, idx) {
+                                                          final gate = filteredGates[idx];
+                                                          final isSelected = posController.text.trim().toUpperCase() == gate.toUpperCase();
+                                                          return Material(
+                                                            color: isSelected ? const Color(0xFFF0FDFA) : const Color(0xFFF8FAFC),
+                                                            borderRadius: BorderRadius.circular(12),
+                                                            child: InkWell(
+                                                              borderRadius: BorderRadius.circular(12),
+                                                              onTap: () {
+                                                                setModalState(() => posController.text = gate);
+                                                                Navigator.pop(gCtx);
+                                                              },
+                                                              child: Container(
+                                                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                                                decoration: BoxDecoration(
+                                                                  borderRadius: BorderRadius.circular(12),
+                                                                  border: Border.all(
+                                                                    color: isSelected ? const Color(0xFF0D9488) : const Color(0xFFE2E8F0),
+                                                                    width: isSelected ? 1.4 : 1.0,
+                                                                  ),
+                                                                ),
+                                                                child: Row(
+                                                                  children: [
+                                                                    Icon(
+                                                                      Icons.location_on_outlined,
+                                                                      size: 18,
+                                                                      color: isSelected ? const Color(0xFF0F766E) : const Color(0xFF64748B),
+                                                                    ),
+                                                                    const SizedBox(width: 10),
+                                                                    Expanded(
+                                                                      child: Text(
+                                                                        gate,
+                                                                        style: TextStyle(
+                                                                          fontSize: 13,
+                                                                          fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                                                                          color: isSelected ? const Color(0xFF0F766E) : const Color(0xFF0F172A),
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                    if (isSelected)
+                                                                      const Icon(Icons.check_circle_rounded, size: 19, color: Color(0xFF0D9488)),
+                                                                  ],
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          );
+                                                        },
+                                                      ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: posController.text.trim().isNotEmpty ? const Color(0xFF0D9488) : const Color(0xFFCBD5E1),
+                                      width: posController.text.trim().isNotEmpty ? 1.2 : 1.0,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                                        blurRadius: 6,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ],
                                   ),
-                                );
-                              },
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(8),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF0FDFA),
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        child: const Icon(Icons.security_rounded, size: 18, color: Color(0xFF0F766E)),
+                                      ),
+                                      const SizedBox(width: 11),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'POS / GATE PEMERIKSAAN',
+                                              style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.4),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              posController.text.trim().isEmpty
+                                                  ? 'Pilih lokasi pos atau gerbang...'
+                                                  : posController.text.trim(),
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: posController.text.trim().isEmpty ? const Color(0xFF94A3B8) : const Color(0xFF0F172A),
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF1F5F9),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text('Pilih', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                                            SizedBox(width: 2),
+                                            Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: Color(0xFF334155)),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
                             const SizedBox(height: 16),
 
-                            // Deviasi / Temuan Pemeriksaan
+                            // Status Pemeriksaan & Temuan Deviasi (Segmented Card Profesional)
                             Container(
-                              padding: const EdgeInsets.all(12),
+                              padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: isDeviation ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(14),
+                                color: isDeviation ? const Color(0xFFFEF2F2) : Colors.white,
+                                borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: isDeviation ? const Color(0xFFEF4444) : const Color(0xFFE2E8F0),
                                   width: isDeviation ? 1.3 : 1.0,
                                 ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(10),
-                                    onTap: () => setModalState(() => isDeviation = !isDeviation),
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(7),
+                                        decoration: BoxDecoration(
+                                          color: isDeviation ? const Color(0xFFFEE2E2) : const Color(0xFFECFDF5),
+                                          borderRadius: BorderRadius.circular(9),
+                                        ),
+                                        child: Icon(
+                                          isDeviation ? Icons.report_problem_rounded : Icons.verified_user_rounded,
+                                          size: 17,
+                                          color: isDeviation ? const Color(0xFFDC2626) : const Color(0xFF059669),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      const Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Hasil Pemeriksaan Gerbang',
+                                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                            ),
+                                            Text(
+                                              'Tentukan apakah kendaraan & dokumen sesuai standar',
+                                              style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                                        decoration: BoxDecoration(
+                                          color: isDeviation ? const Color(0xFFDC2626) : const Color(0xFF059669),
+                                          borderRadius: BorderRadius.circular(20),
+                                        ),
+                                        child: Text(
+                                          isDeviation ? 'DEVIASI' : 'SESUAI',
+                                          style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.4),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: isDeviation ? const Color(0xFFFEE2E2).withValues(alpha: 0.6) : const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
                                     child: Row(
                                       children: [
-                                        SizedBox(
-                                          width: 22,
-                                          height: 22,
-                                          child: Checkbox(
-                                            value: isDeviation,
-                                            activeColor: const Color(0xFFDC2626),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-                                            onChanged: (v) => setModalState(() => isDeviation = v ?? false),
+                                        Expanded(
+                                          child: GestureDetector(
+                                            onTap: () => setModalState(() => isDeviation = false),
+                                            child: AnimatedContainer(
+                                              duration: const Duration(milliseconds: 180),
+                                              padding: const EdgeInsets.symmetric(vertical: 9),
+                                              decoration: BoxDecoration(
+                                                color: !isDeviation ? Colors.white : Colors.transparent,
+                                                borderRadius: BorderRadius.circular(9),
+                                                boxShadow: !isDeviation
+                                                    ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1))]
+                                                    : null,
+                                              ),
+                                              child: Row(
+                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                children: [
+                                                  Icon(
+                                                    Icons.check_circle_rounded,
+                                                    size: 16,
+                                                    color: !isDeviation ? const Color(0xFF059669) : const Color(0xFF64748B),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    'Sesuai / Aman',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: !isDeviation ? const Color(0xFF065F46) : const Color(0xFF64748B),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
                                           ),
                                         ),
-                                        const SizedBox(width: 10),
+                                        const SizedBox(width: 4),
                                         Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                'Temuan / Deviasi Pemeriksaan',
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: isDeviation ? const Color(0xFFB91C1C) : const Color(0xFF0F172A),
-                                                ),
+                                          child: GestureDetector(
+                                            onTap: () => setModalState(() => isDeviation = true),
+                                            child: AnimatedContainer(
+                                              duration: const Duration(milliseconds: 180),
+                                              padding: const EdgeInsets.symmetric(vertical: 9),
+                                              decoration: BoxDecoration(
+                                                color: isDeviation ? const Color(0xFFDC2626) : Colors.transparent,
+                                                borderRadius: BorderRadius.circular(9),
+                                                boxShadow: isDeviation
+                                                    ? [BoxShadow(color: const Color(0xFFDC2626).withValues(alpha: 0.25), blurRadius: 6, offset: const Offset(0, 2))]
+                                                    : null,
                                               ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                isDeviation
-                                                    ? 'Tercatat sebagai temuan prioritas pada laporan pemeriksaan'
-                                                    : 'Centang apabila ditemukan ketidaksesuaian unit, dokumen, atau muatan',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: isDeviation ? const Color(0xFFDC2626) : const Color(0xFF64748B),
-                                                ),
+                                              child: Row(
+                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                children: [
+                                                  Icon(
+                                                    Icons.warning_amber_rounded,
+                                                    size: 16,
+                                                    color: isDeviation ? Colors.white : const Color(0xFF64748B),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    'Ada Temuan',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: isDeviation ? Colors.white : const Color(0xFF64748B),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
-                                            ],
+                                            ),
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
                                   if (isDeviation) ...[
+                                    const SizedBox(height: 12),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        for (final tag in const [
+                                          'Belum P2H',
+                                          'Dokumen / Permit',
+                                          'Muatan Tidak Sesuai',
+                                          'APD Tidak Lengkap',
+                                          'Lampu / Unit Rusak',
+                                        ])
+                                          InkWell(
+                                            borderRadius: BorderRadius.circular(20),
+                                            onTap: () {
+                                              final curr = deviationNotesController.text.trim();
+                                              if (curr.isEmpty) {
+                                                deviationNotesController.text = tag;
+                                              } else if (!curr.toLowerCase().contains(tag.toLowerCase())) {
+                                                deviationNotesController.text = '$curr, $tag';
+                                              }
+                                              setModalState(() {});
+                                            },
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                borderRadius: BorderRadius.circular(20),
+                                                border: Border.all(color: const Color(0xFFFCA5A5)),
+                                              ),
+                                              child: Text(
+                                                '+ $tag',
+                                                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFB91C1C)),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                     const SizedBox(height: 10),
                                     TextFormField(
                                       controller: deviationNotesController,
                                       maxLines: 2,
-                                      style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A)),
+                                      style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
                                       decoration: InputDecoration(
-                                        hintText: 'Contoh: APAR tidak tersedia, lampu utama mati, atau dokumen tidak lengkap...',
+                                        hintText: 'Jelaskan detail temuan / deviasi (otomatis ditandai merah pada laporan & PDF)...',
                                         hintStyle: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
                                         filled: true,
                                         fillColor: Colors.white,
@@ -15754,48 +16127,69 @@ class _ScanPageState extends State<ScanPage>
 
                             // Lampiran Evidence (Opsional, maks 10 foto terkompresi)
                             Container(
-                              padding: const EdgeInsets.all(12),
+                              padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(14),
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
                                 border: Border.all(color: const Color(0xFFE2E8F0)),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
                                     children: [
-                                      const Icon(Icons.photo_camera_back_outlined, size: 17, color: Color(0xFF0F766E)),
-                                      const SizedBox(width: 7),
+                                      Container(
+                                        padding: const EdgeInsets.all(7),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF0FDFA),
+                                          borderRadius: BorderRadius.circular(9),
+                                        ),
+                                        child: const Icon(Icons.photo_camera_back_outlined, size: 17, color: Color(0xFF0F766E)),
+                                      ),
+                                      const SizedBox(width: 10),
                                       const Expanded(
-                                        child: Text(
-                                          'Lampiran Evidence (Opsional)',
-                                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF0F172A)),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Lampiran Evidence',
+                                              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF0F172A)),
+                                            ),
+                                            Text(
+                                              'Opsional • Dokumentasi kendaraan, muatan, atau temuan',
+                                              style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
                                         decoration: BoxDecoration(
-                                          color: Colors.white,
+                                          color: selectedPhotos.isNotEmpty ? const Color(0xFFCCFBF1) : const Color(0xFFF1F5F9),
                                           borderRadius: BorderRadius.circular(20),
-                                          border: Border.all(color: const Color(0xFFCBD5E1)),
                                         ),
                                         child: Text(
                                           '${selectedPhotos.length}/10 Foto',
-                                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569)),
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: selectedPhotos.isNotEmpty ? const Color(0xFF0F766E) : const Color(0xFF475569),
+                                          ),
                                         ),
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 3),
-                                  const Text(
-                                    'Lampirkan foto kondisi kendaraan, muatan, atau temuan di pos pemeriksaan',
-                                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                                  ),
-                                  const SizedBox(height: 10),
+                                  const SizedBox(height: 12),
                                   SizedBox(
                                     width: double.infinity,
-                                    child: OutlinedButton.icon(
+                                    child: ElevatedButton.icon(
                                       onPressed: selectedPhotos.length >= 10
                                           ? null
                                           : () {
@@ -15862,17 +16256,20 @@ class _ScanPageState extends State<ScanPage>
                                                 ),
                                               );
                                             },
-                                      icon: const Icon(Icons.add_a_photo_outlined, size: 16),
+                                      icon: const Icon(Icons.add_a_photo_outlined, size: 17),
                                       label: const Text(
                                         'Tambah Evidence',
                                         style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
                                       ),
-                                      style: OutlinedButton.styleFrom(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFFF0FDFA),
                                         foregroundColor: const Color(0xFF0F766E),
-                                        backgroundColor: Colors.white,
-                                        side: const BorderSide(color: Color(0xFF99F6E4), width: 1.2),
+                                        elevation: 0,
                                         padding: const EdgeInsets.symmetric(vertical: 11),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                          side: const BorderSide(color: Color(0xFF99F6E4)),
+                                        ),
                                       ),
                                     ),
                                   ),
