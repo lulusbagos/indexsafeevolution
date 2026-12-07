@@ -8316,6 +8316,28 @@ class _ScanPageState extends State<ScanPage>
     return s.replaceFirst('T', ' ').split('.').first;
   }
 
+  Future<List<pw.MemoryImage>> _fetchGatePdfImages(List<String> urls, {int maxCount = 10}) async {
+    final result = <pw.MemoryImage>[];
+    for (final raw in urls.take(maxCount)) {
+      final url = _resolveGateMediaUrl(raw);
+      if (url.isEmpty) continue;
+      try {
+        final resp = await _api.dio.get<List<int>>(
+          url,
+          options: Options(
+            responseType: ResponseType.bytes,
+            receiveTimeout: const Duration(seconds: 8),
+            sendTimeout: const Duration(seconds: 8),
+          ),
+        );
+        if (resp.data != null && resp.data!.isNotEmpty) {
+          result.add(pw.MemoryImage(Uint8List.fromList(resp.data!)));
+        }
+      } catch (_) {}
+    }
+    return result;
+  }
+
   Future<void> _shareGateMovementReportPdf(
     List<Map<String, dynamic>> rows, {
     String periodLabel = 'Semua Waktu',
@@ -8342,13 +8364,82 @@ class _ScanPageState extends State<ScanPage>
         );
       } catch (_) {}
 
+      // Unduh lampiran foto untuk setiap baris yang memiliki dokumentasi (maks 4 foto/baris, maks 24 total)
+      final photoAttachments = <Map<String, dynamic>>[];
+      int totalFetchedPhotos = 0;
+      for (final r in rows) {
+        if (totalFetchedPhotos >= 24) break;
+        final rawPhotos = (r['photo_urls'] is List)
+            ? (r['photo_urls'] as List).map((e) => e.toString()).where((u) => u.trim().isNotEmpty).toList()
+            : <String>[];
+        if (rawPhotos.isEmpty) continue;
+        final remaining = 24 - totalFetchedPhotos;
+        final allowCount = remaining < 4 ? remaining : 4;
+        final imgs = await _fetchGatePdfImages(rawPhotos, maxCount: allowCount);
+        if (imgs.isNotEmpty) {
+          totalFetchedPhotos += imgs.length;
+          photoAttachments.add({
+            'row': r,
+            'images': imgs,
+          });
+        }
+      }
+
+      pw.Widget kpiPdfCard(String label, String value, String hexColor, String hexBg) {
+        return pw.Expanded(
+          child: pw.Container(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: pw.BoxDecoration(
+              color: PdfColor.fromHex(hexBg),
+              borderRadius: pw.BorderRadius.circular(6),
+              border: pw.Border.all(color: PdfColor.fromHex(hexColor), width: 0.6),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  label,
+                  style: pw.TextStyle(fontSize: 7.5, color: PdfColor.fromHex('#475569'), fontWeight: pw.FontWeight.bold),
+                ),
+                pw.SizedBox(height: 2),
+                pw.Text(
+                  value,
+                  style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex(hexColor)),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
       doc.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4.landscape,
-          margin: const pw.EdgeInsets.all(24),
+          margin: const pw.EdgeInsets.fromLTRB(24, 22, 24, 24),
+          footer: (ctx) => pw.Container(
+            margin: const pw.EdgeInsets.only(top: 8),
+            padding: const pw.EdgeInsets.only(top: 6),
+            decoration: pw.BoxDecoration(
+              border: pw.Border(top: pw.BorderSide(color: PdfColor.fromHex('#E2E8F0'), width: 0.6)),
+            ),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'PT Indexim Coalindo • Indexsafe Evolution Gate Control',
+                  style: pw.TextStyle(fontSize: 7.5, color: PdfColor.fromHex('#64748B')),
+                ),
+                pw.Text(
+                  'Halaman ${ctx.pageNumber} dari ${ctx.pagesCount}',
+                  style: pw.TextStyle(fontSize: 7.5, color: PdfColor.fromHex('#64748B'), fontWeight: pw.FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
           build: (ctx) => [
+            // Kop Resmi Perusahaan
             pw.Container(
-              padding: const pw.EdgeInsets.all(12),
+              padding: const pw.EdgeInsets.all(14),
               decoration: pw.BoxDecoration(
                 color: PdfColor.fromHex('#0F172A'),
                 borderRadius: pw.BorderRadius.circular(8),
@@ -8359,22 +8450,31 @@ class _ScanPageState extends State<ScanPage>
                   pw.Row(
                     children: [
                       if (indeximLogo != null) ...[
-                        pw.Image(indeximLogo, height: 26),
-                        pw.SizedBox(width: 10),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.all(4),
+                          decoration: pw.BoxDecoration(
+                            color: PdfColors.white,
+                            borderRadius: pw.BorderRadius.circular(6),
+                          ),
+                          child: pw.Image(indeximLogo, height: 28),
+                        ),
+                        pw.SizedBox(width: 12),
                       ],
                       pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
                           pw.Text(
-                            'LAPORAN CEK KELUAR MASUK & DEVIASI GERBANG',
-                            style: pw.TextStyle(color: PdfColors.white, fontSize: 12, fontWeight: pw.FontWeight.bold),
+                            'PT INDEXIM COALINDO — SECURITY & GATE CONTROL',
+                            style: pw.TextStyle(color: PdfColor.fromHex('#5EEAD4'), fontSize: 8, fontWeight: pw.FontWeight.bold),
                           ),
+                          pw.SizedBox(height: 2),
                           pw.Text(
-                            'Periode: $periodLabel${onlyDeviation ? " • Filter: Deviasi Temuan" : ""}',
-                            style: pw.TextStyle(color: PdfColor.fromHex('#93C5FD'), fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                            'LAPORAN REKAPITULASI CEK KELUAR MASUK GERBANG',
+                            style: pw.TextStyle(color: PdfColors.white, fontSize: 12.5, fontWeight: pw.FontWeight.bold),
                           ),
+                          pw.SizedBox(height: 2),
                           pw.Text(
-                            'Dicetak oleh: $checkerName ($checkerNik) • ${DateFormat('dd MMM yyyy HH:mm').format(now)} WITA',
+                            'Periode: $periodLabel${onlyDeviation ? " • Filter: Hanya Deviasi Temuan" : ""}  |  Dicetak: $checkerName ($checkerNik) • ${DateFormat('dd MMM yyyy HH:mm').format(now)} WITA',
                             style: pw.TextStyle(color: PdfColor.fromHex('#CBD5E1'), fontSize: 8),
                           ),
                         ],
@@ -8382,44 +8482,63 @@ class _ScanPageState extends State<ScanPage>
                     ],
                   ),
                   pw.Container(
-                    padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                     decoration: pw.BoxDecoration(
                       color: devCount > 0 ? PdfColor.fromHex('#DC2626') : PdfColor.fromHex('#059669'),
                       borderRadius: pw.BorderRadius.circular(6),
                     ),
                     child: pw.Text(
-                      'Total: ${rows.length} (IN: $inCount | OUT: $outCount) | Deviasi: $devCount',
-                      style: pw.TextStyle(color: PdfColors.white, fontSize: 9, fontWeight: pw.FontWeight.bold),
+                      devCount > 0 ? '$devCount DEVIASI TEMUAN' : 'SEMUA NORMAL',
+                      style: pw.TextStyle(color: PdfColors.white, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
                     ),
                   ),
                 ],
               ),
             ),
+            pw.SizedBox(height: 10),
+            // Ringkasan KPI
+            pw.Row(
+              children: [
+                kpiPdfCard('TOTAL PERGERAKAN', '${rows.length}', '#0F172A', '#F8FAFC'),
+                pw.SizedBox(width: 8),
+                kpiPdfCard('MASUK (IN)', '$inCount', '#0F766E', '#F0FDFA'),
+                pw.SizedBox(width: 8),
+                kpiPdfCard('KELUAR (OUT)', '$outCount', '#B45309', '#FFFBEB'),
+                pw.SizedBox(width: 8),
+                kpiPdfCard('DEVIASI / TEMUAN', '$devCount', '#DC2626', '#FEF2F2'),
+              ],
+            ),
             pw.SizedBox(height: 12),
+            // Tabel Data Utama
             pw.Table(
-              border: pw.TableBorder.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.6),
+              border: pw.TableBorder.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.5),
               columnWidths: {
-                0: const pw.FlexColumnWidth(1.4),
-                1: const pw.FlexColumnWidth(0.9),
-                2: const pw.FlexColumnWidth(2.0),
-                3: const pw.FlexColumnWidth(1.8),
-                4: const pw.FlexColumnWidth(2.2),
-                5: const pw.FlexColumnWidth(1.7),
+                0: const pw.FlexColumnWidth(1.3),
+                1: const pw.FlexColumnWidth(0.75),
+                2: const pw.FlexColumnWidth(1.9),
+                3: const pw.FlexColumnWidth(1.7),
+                4: const pw.FlexColumnWidth(2.1),
+                5: const pw.FlexColumnWidth(0.7),
+                6: const pw.FlexColumnWidth(1.55),
               },
               children: [
                 pw.TableRow(
-                  decoration: pw.BoxDecoration(color: PdfColor.fromHex('#F1F5F9')),
-                  children: ['Waktu', 'Arah', 'Karyawan', 'Pos / Gate & GPS', 'Unit & Keperluan', 'Status / Deviasi']
+                  decoration: pw.BoxDecoration(color: PdfColor.fromHex('#1E293B')),
+                  children: ['Waktu', 'Arah', 'Karyawan', 'Pos / Gate & GPS', 'Unit & Keperluan', 'Foto', 'Status / Deviasi']
                       .map((h) => pw.Padding(
-                            padding: const pw.EdgeInsets.all(6),
-                            child: pw.Text(h, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                            padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+                            child: pw.Text(h, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
                           ))
                       .toList(),
                 ),
-                ...rows.map((r) {
+                ...rows.asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final r = entry.value;
                   final hasDev = r['is_deviation'] == true;
-                  final rowBg = hasDev ? PdfColor.fromHex('#FEE2E2') : PdfColors.white;
-                  final txtColor = hasDev ? PdfColor.fromHex('#B91C1C') : PdfColors.black;
+                  final rowBg = hasDev
+                      ? PdfColor.fromHex('#FEE2E2')
+                      : (idx.isOdd ? PdfColor.fromHex('#F8FAFC') : PdfColors.white);
+                  final txtColor = hasDev ? PdfColor.fromHex('#991B1B') : PdfColor.fromHex('#0F172A');
                   final lat = r['latitude'];
                   final lng = r['longitude'];
                   final gps = (lat != null && lng != null)
@@ -8427,6 +8546,7 @@ class _ScanPageState extends State<ScanPage>
                       : '';
                   final devNote = (r['deviation_notes'] ?? '').toString().trim();
                   final statusText = hasDev ? (devNote.isEmpty ? 'DEVIASI TEMUAN' : 'DEVIASI: $devNote') : 'NORMAL';
+                  final photoCount = (r['photo_urls'] is List) ? (r['photo_urls'] as List).length : 0;
                   return pw.TableRow(
                     decoration: pw.BoxDecoration(color: rowBg),
                     children: [
@@ -8434,35 +8554,46 @@ class _ScanPageState extends State<ScanPage>
                         padding: const pw.EdgeInsets.all(5),
                         child: pw.Text(
                           _formatGateDateTime(r['created_at']),
-                          style: pw.TextStyle(fontSize: 8, color: txtColor),
+                          style: pw.TextStyle(fontSize: 7.5, color: txtColor),
                         ),
                       ),
                       pw.Padding(
                         padding: const pw.EdgeInsets.all(5),
                         child: pw.Text(
                           (r['direction'] ?? 'MASUK').toString(),
-                          style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: txtColor),
+                          style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: txtColor),
                         ),
                       ),
                       pw.Padding(
                         padding: const pw.EdgeInsets.all(5),
                         child: pw.Text(
                           '${r['nama'] ?? '-'}\nNIK: ${r['nik'] ?? '-'}',
-                          style: pw.TextStyle(fontSize: 8, color: txtColor),
+                          style: pw.TextStyle(fontSize: 7.5, color: txtColor),
                         ),
                       ),
                       pw.Padding(
                         padding: const pw.EdgeInsets.all(5),
                         child: pw.Text(
                           '${r['lokasi_pos'] ?? '-'}$gps',
-                          style: pw.TextStyle(fontSize: 8, color: txtColor),
+                          style: pw.TextStyle(fontSize: 7.5, color: txtColor),
                         ),
                       ),
                       pw.Padding(
                         padding: const pw.EdgeInsets.all(5),
                         child: pw.Text(
                           'Unit: ${(r['nomor_unit'] ?? '').toString().isEmpty ? '-' : r['nomor_unit']} (${r['jumlah_penumpang'] ?? 0} org)\n${r['keperluan'] ?? '-'}',
-                          style: pw.TextStyle(fontSize: 8, color: txtColor),
+                          style: pw.TextStyle(fontSize: 7.5, color: txtColor),
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(5),
+                        child: pw.Text(
+                          photoCount > 0 ? '$photoCount Foto' : '-',
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: photoCount > 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            color: photoCount > 0 ? PdfColor.fromHex('#0284C7') : PdfColor.fromHex('#64748B'),
+                          ),
                         ),
                       ),
                       pw.Padding(
@@ -8470,7 +8601,7 @@ class _ScanPageState extends State<ScanPage>
                         child: pw.Text(
                           statusText,
                           style: pw.TextStyle(
-                            fontSize: 8,
+                            fontSize: 7.5,
                             fontWeight: hasDev ? pw.FontWeight.bold : pw.FontWeight.normal,
                             color: hasDev ? PdfColor.fromHex('#B91C1C') : PdfColor.fromHex('#047857'),
                           ),
@@ -8481,6 +8612,74 @@ class _ScanPageState extends State<ScanPage>
                 }),
               ],
             ),
+            if (photoAttachments.isNotEmpty) ...[
+              pw.SizedBox(height: 16),
+              pw.Container(
+                width: double.infinity,
+                padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: pw.BoxDecoration(
+                  color: PdfColor.fromHex('#F1F5F9'),
+                  borderRadius: pw.BorderRadius.circular(6),
+                  border: pw.Border.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.6),
+                ),
+                child: pw.Text(
+                  'LAMPIRAN FOTO DOKUMENTASI SECURITY ($totalFetchedPhotos Foto)',
+                  style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#0F172A')),
+                ),
+              ),
+              pw.SizedBox(height: 10),
+              ...photoAttachments.map((att) {
+                final r = att['row'] as Map<String, dynamic>;
+                final imgs = att['images'] as List<pw.MemoryImage>;
+                final hasDev = r['is_deviation'] == true;
+                return pw.Container(
+                  margin: const pw.EdgeInsets.only(bottom: 10),
+                  padding: const pw.EdgeInsets.all(10),
+                  decoration: pw.BoxDecoration(
+                    borderRadius: pw.BorderRadius.circular(6),
+                    border: pw.Border.all(
+                      color: hasDev ? PdfColor.fromHex('#EF4444') : PdfColor.fromHex('#CBD5E1'),
+                      width: 0.7,
+                    ),
+                  ),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        '${_formatGateDateTime(r['created_at'])}  •  ${r['nama'] ?? '-'} (${r['nik'] ?? '-'})  •  Pos: ${r['lokasi_pos'] ?? '-'}  •  ${r['direction'] ?? 'MASUK'}${hasDev ? ' [DEVIASI]' : ''}',
+                        style: pw.TextStyle(
+                          fontSize: 8.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: hasDev ? PdfColor.fromHex('#B91C1C') : PdfColor.fromHex('#0F172A'),
+                        ),
+                      ),
+                      pw.SizedBox(height: 6),
+                      pw.Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: imgs
+                            .map(
+                              (img) => pw.Container(
+                                width: 175,
+                                height: 118,
+                                decoration: pw.BoxDecoration(
+                                  border: pw.Border.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.6),
+                                  borderRadius: pw.BorderRadius.circular(5),
+                                ),
+                                child: pw.ClipRRect(
+                                  horizontalRadius: 5,
+                                  verticalRadius: 5,
+                                  child: pw.Image(img, fit: pw.BoxFit.cover),
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
           ],
         ),
       );
@@ -8499,6 +8698,9 @@ class _ScanPageState extends State<ScanPage>
     try {
       final doc = pw.Document();
       final now = DateTime.now();
+      final checker = PreferenceService.getProfile();
+      final checkerName = checker?.namaLengkap ?? 'Petugas Security';
+      final checkerNik = checker?.noNik ?? '-';
       final hasDev = item['is_deviation'] == true;
       final dir = (item['direction'] ?? 'MASUK').toString().toUpperCase();
       final devNote = (item['deviation_notes'] ?? '').toString().trim();
@@ -8508,7 +8710,7 @@ class _ScanPageState extends State<ScanPage>
           ? '${double.tryParse('$lat')?.toStringAsFixed(6) ?? lat}, ${double.tryParse('$lng')?.toStringAsFixed(6) ?? lng}'
           : '-';
       final photoUrls = (item['photo_urls'] is List)
-          ? (item['photo_urls'] as List).map((e) => _resolveGateMediaUrl(e.toString())).where((u) => u.isNotEmpty).toList()
+          ? (item['photo_urls'] as List).map((e) => e.toString()).where((u) => u.trim().isNotEmpty).toList()
           : <String>[];
 
       pw.MemoryImage? indeximLogo;
@@ -8518,34 +8720,19 @@ class _ScanPageState extends State<ScanPage>
         );
       } catch (_) {}
 
-      final loadedImages = <pw.MemoryImage>[];
-      for (final url in photoUrls.take(6)) {
-        try {
-          final resp = await _api.dio.get<List<int>>(
-            url,
-            options: Options(
-              responseType: ResponseType.bytes,
-              receiveTimeout: const Duration(seconds: 6),
-              sendTimeout: const Duration(seconds: 6),
-            ),
-          );
-          if (resp.data != null && resp.data!.isNotEmpty) {
-            loadedImages.add(pw.MemoryImage(Uint8List.fromList(resp.data!)));
-          }
-        } catch (_) {}
-      }
+      final loadedImages = await _fetchGatePdfImages(photoUrls, maxCount: 10);
 
       pw.Widget infoRow(String label, String value) {
         return pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 3),
+          padding: const pw.EdgeInsets.symmetric(vertical: 3.5),
           child: pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
               pw.SizedBox(
-                width: 135,
+                width: 145,
                 child: pw.Text(
                   label,
-                  style: pw.TextStyle(fontSize: 9.5, color: PdfColor.fromHex('#64748B')),
+                  style: pw.TextStyle(fontSize: 9, color: PdfColor.fromHex('#64748B')),
                 ),
               ),
               pw.Expanded(
@@ -8562,8 +8749,29 @@ class _ScanPageState extends State<ScanPage>
       doc.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.all(24),
+          margin: const pw.EdgeInsets.fromLTRB(26, 24, 26, 26),
+          footer: (ctx) => pw.Container(
+            margin: const pw.EdgeInsets.only(top: 10),
+            padding: const pw.EdgeInsets.only(top: 6),
+            decoration: pw.BoxDecoration(
+              border: pw.Border(top: pw.BorderSide(color: PdfColor.fromHex('#E2E8F0'), width: 0.6)),
+            ),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'Dicetak oleh: $checkerName ($checkerNik) • ${DateFormat('dd MMM yyyy HH:mm').format(now)} WITA',
+                  style: pw.TextStyle(fontSize: 7.5, color: PdfColor.fromHex('#64748B')),
+                ),
+                pw.Text(
+                  'Halaman ${ctx.pageNumber} dari ${ctx.pagesCount}',
+                  style: pw.TextStyle(fontSize: 7.5, color: PdfColor.fromHex('#64748B'), fontWeight: pw.FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
           build: (ctx) => [
+            // Kop Resmi
             pw.Container(
               padding: const pw.EdgeInsets.all(14),
               decoration: pw.BoxDecoration(
@@ -8576,16 +8784,29 @@ class _ScanPageState extends State<ScanPage>
                   pw.Row(
                     children: [
                       if (indeximLogo != null) ...[
-                        pw.Image(indeximLogo, height: 28),
-                        pw.SizedBox(width: 10),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.all(4),
+                          decoration: pw.BoxDecoration(
+                            color: PdfColors.white,
+                            borderRadius: pw.BorderRadius.circular(6),
+                          ),
+                          child: pw.Image(indeximLogo, height: 28),
+                        ),
+                        pw.SizedBox(width: 11),
                       ],
                       pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
                           pw.Text(
-                            'DETAIL LAPORAN CEK KELUAR MASUK GERBANG',
-                            style: pw.TextStyle(color: PdfColors.white, fontSize: 12, fontWeight: pw.FontWeight.bold),
+                            'PT INDEXIM COALINDO — SECURITY & GATE CONTROL',
+                            style: pw.TextStyle(color: PdfColor.fromHex('#5EEAD4'), fontSize: 7.5, fontWeight: pw.FontWeight.bold),
                           ),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            'LAPORAN DETAIL CEK KELUAR MASUK GERBANG',
+                            style: pw.TextStyle(color: PdfColors.white, fontSize: 11.5, fontWeight: pw.FontWeight.bold),
+                          ),
+                          pw.SizedBox(height: 2),
                           pw.Text(
                             'Waktu Scan: ${_formatGateDateTime(item['created_at'])} WITA',
                             style: pw.TextStyle(color: PdfColor.fromHex('#CBD5E1'), fontSize: 8.5),
@@ -8595,14 +8816,14 @@ class _ScanPageState extends State<ScanPage>
                     ],
                   ),
                   pw.Container(
-                    padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: pw.BoxDecoration(
                       color: hasDev ? PdfColor.fromHex('#DC2626') : PdfColor.fromHex('#059669'),
                       borderRadius: pw.BorderRadius.circular(6),
                     ),
                     child: pw.Text(
                       hasDev ? 'DEVIASI TEMUAN' : 'NORMAL ($dir)',
-                      style: pw.TextStyle(color: PdfColors.white, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+                      style: pw.TextStyle(color: PdfColors.white, fontSize: 9, fontWeight: pw.FontWeight.bold),
                     ),
                   ),
                 ],
@@ -8613,38 +8834,39 @@ class _ScanPageState extends State<ScanPage>
               pw.Container(
                 width: double.infinity,
                 margin: const pw.EdgeInsets.only(bottom: 12),
-                padding: const pw.EdgeInsets.all(10),
+                padding: const pw.EdgeInsets.all(11),
                 decoration: pw.BoxDecoration(
                   color: PdfColor.fromHex('#FEE2E2'),
-                  borderRadius: pw.BorderRadius.circular(6),
-                  border: pw.Border.all(color: PdfColor.fromHex('#DC2626'), width: 0.8),
+                  borderRadius: pw.BorderRadius.circular(8),
+                  border: pw.Border.all(color: PdfColor.fromHex('#DC2626'), width: 0.9),
                 ),
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      'CATATAN DEVIASI / TEMUAN',
+                      'CATATAN DEVIASI / TEMUAN PEMERIKSAAN',
                       style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#991B1B')),
                     ),
-                    pw.SizedBox(height: 3),
+                    pw.SizedBox(height: 4),
                     pw.Text(
-                      devNote.isEmpty ? 'Terdapat temuan deviasi saat pemeriksaan gerbang.' : devNote,
+                      devNote.isEmpty ? 'Terdapat temuan deviasi saat pemeriksaan di pos gerbang.' : devNote,
                       style: pw.TextStyle(fontSize: 9.5, color: PdfColor.fromHex('#7F1D1D')),
                     ),
                   ],
                 ),
               ),
             pw.Container(
-              padding: const pw.EdgeInsets.all(12),
+              padding: const pw.EdgeInsets.all(13),
               decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#F8FAFC'),
                 border: pw.Border.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.7),
                 borderRadius: pw.BorderRadius.circular(8),
               ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text('DATA KARYAWAN & PERMIT', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#0F766E'))),
-                  pw.Divider(color: PdfColor.fromHex('#E2E8F0')),
+                  pw.Text('INFORMASI KARYAWAN & MINE PERMIT', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#0F766E'))),
+                  pw.Divider(color: PdfColor.fromHex('#CBD5E1')),
                   infoRow('Nama Karyawan', '${item['nama'] ?? '-'}'),
                   infoRow('NIK', '${item['nik'] ?? '-'}'),
                   infoRow('Nomor Mine Permit', '${item['nomor_permit'] ?? '-'}'),
@@ -8655,17 +8877,18 @@ class _ScanPageState extends State<ScanPage>
             ),
             pw.SizedBox(height: 10),
             pw.Container(
-              padding: const pw.EdgeInsets.all(12),
+              padding: const pw.EdgeInsets.all(13),
               decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#F8FAFC'),
                 border: pw.Border.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.7),
                 borderRadius: pw.BorderRadius.circular(8),
               ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text('DETAIL PERGERAKAN & KENDARAAN', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#0F766E'))),
-                  pw.Divider(color: PdfColor.fromHex('#E2E8F0')),
-                  infoRow('Arah Pergerakan', dir),
+                  pw.Text('DETAIL PERGERAKAN, KENDARAAN & LOKASI', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#0F766E'))),
+                  pw.Divider(color: PdfColor.fromHex('#CBD5E1')),
+                  infoRow('Arah Pergerakan', dir == 'KELUAR' ? 'KELUAR (OUT)' : 'MASUK (IN)'),
                   infoRow('Pos / Lokasi Gate', '${item['lokasi_pos'] ?? '-'}'),
                   infoRow('Nomor Unit', (item['nomor_unit'] ?? '').toString().isEmpty ? '-' : '${item['nomor_unit']}'),
                   infoRow('Jumlah Penumpang', '${item['jumlah_penumpang'] ?? 0} Orang'),
@@ -8678,39 +8901,51 @@ class _ScanPageState extends State<ScanPage>
               ),
             ),
             if (loadedImages.isNotEmpty) ...[
-              pw.SizedBox(height: 12),
-              pw.Text(
-                'FOTO DOKUMENTASI SECURITY (${loadedImages.length})',
-                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#0F172A')),
+              pw.SizedBox(height: 14),
+              pw.Container(
+                width: double.infinity,
+                padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: pw.BoxDecoration(
+                  color: PdfColor.fromHex('#F1F5F9'),
+                  borderRadius: pw.BorderRadius.circular(6),
+                  border: pw.Border.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.6),
+                ),
+                child: pw.Text(
+                  'LAMPIRAN FOTO DOKUMENTASI SECURITY (${loadedImages.length} Foto)',
+                  style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('#0F172A')),
+                ),
               ),
-              pw.SizedBox(height: 6),
+              pw.SizedBox(height: 8),
               pw.Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: loadedImages
-                    .map(
-                      (img) => pw.Container(
-                        width: 250,
-                        height: 165,
+                spacing: 10,
+                runSpacing: 10,
+                children: loadedImages.asMap().entries.map((e) {
+                  return pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Container(
+                        width: 262,
+                        height: 175,
                         decoration: pw.BoxDecoration(
-                          border: pw.Border.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.6),
+                          border: pw.Border.all(color: PdfColor.fromHex('#CBD5E1'), width: 0.7),
                           borderRadius: pw.BorderRadius.circular(6),
                         ),
                         child: pw.ClipRRect(
                           horizontalRadius: 6,
                           verticalRadius: 6,
-                          child: pw.Image(img, fit: pw.BoxFit.cover),
+                          child: pw.Image(e.value, fit: pw.BoxFit.cover),
                         ),
                       ),
-                    )
-                    .toList(),
+                      pw.SizedBox(height: 3),
+                      pw.Text(
+                        'Dokumentasi #${e.key + 1}',
+                        style: pw.TextStyle(fontSize: 7.5, color: PdfColor.fromHex('#64748B')),
+                      ),
+                    ],
+                  );
+                }).toList(),
               ),
             ],
-            pw.SizedBox(height: 14),
-            pw.Text(
-              'Dokumen digenerate otomatis oleh Indexsafe Evolution • ${DateFormat('dd MMM yyyy HH:mm').format(now)} WITA',
-              style: pw.TextStyle(fontSize: 8, color: PdfColor.fromHex('#64748B')),
-            ),
           ],
         ),
       );
