@@ -14630,19 +14630,21 @@ class _ScanPageState extends State<ScanPage>
                                     ),
                                   ),
                                 ),
-                                TextButton.icon(
-                                  onPressed: () async {
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () async {
                                     final newGateCtrl = TextEditingController();
                                     final added = await showDialog<String>(
                                       context: modalCtx,
                                       builder: (dCtx) => AlertDialog(
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                                         title: const Text('Tambah Lokasi Gate', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                                         content: TextField(
                                           controller: newGateCtrl,
                                           textCapitalization: TextCapitalization.characters,
-                                          decoration: const InputDecoration(
+                                          decoration: InputDecoration(
                                             hintText: 'Contoh: POS KM 50',
-                                            border: OutlineInputBorder(),
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                           ),
                                         ),
                                         actions: [
@@ -14669,12 +14671,26 @@ class _ScanPageState extends State<ScanPage>
                                       });
                                     }
                                   },
-                                  icon: const Icon(Icons.add_location_alt_outlined, size: 15),
-                                  label: const Text('+ Tambah Gate', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF0FDFA),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: const Color(0xFF99F6E4)),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.add_location_alt_outlined, size: 13.5, color: Color(0xFF0F766E)),
+                                        SizedBox(width: 4),
+                                        Text('Tambah Gate', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF0F766E))),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 8),
                             Autocomplete<String>(
                               initialValue: TextEditingValue(text: posController.text),
                               optionsBuilder: (TextEditingValue tv) {
@@ -14695,10 +14711,11 @@ class _ScanPageState extends State<ScanPage>
                                 return TextFormField(
                                   controller: textCtrl,
                                   focusNode: focusNode,
-                                  style: const TextStyle(fontSize: 13),
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
                                   decoration: InputDecoration(
-                                    prefixIcon: const Icon(Icons.security_rounded, size: 20, color: Color(0xFF64748B)),
-                                    hintText: 'Ketik / pilih lokasi pos atau gate...',
+                                    prefixIcon: const Icon(Icons.security_rounded, size: 19, color: Color(0xFF0F766E)),
+                                    suffixIcon: const Icon(Icons.arrow_drop_down_rounded, size: 22, color: Color(0xFF64748B)),
+                                    hintText: 'Ketik atau pilih pos / gerbang...',
                                     hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
@@ -14712,157 +14729,245 @@ class _ScanPageState extends State<ScanPage>
                             ),
                             const SizedBox(height: 16),
 
-                            // Deviasi Temuan Checkbox (Merah)
+                            // Deviasi / Temuan Pemeriksaan
                             Container(
+                              padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
                                 color: isDeviation ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(13),
+                                borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: isDeviation ? const Color(0xFFEF4444) : const Color(0xFFE2E8F0),
-                                  width: isDeviation ? 1.4 : 1.0,
+                                  width: isDeviation ? 1.3 : 1.0,
                                 ),
                               ),
                               child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  CheckboxListTile(
-                                    value: isDeviation,
-                                    activeColor: const Color(0xFFDC2626),
-                                    onChanged: (v) => setModalState(() => isDeviation = v ?? false),
-                                    title: Text(
-                                      'Ada Deviasi / Temuan',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w800,
-                                        color: isDeviation ? const Color(0xFFB91C1C) : const Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      isDeviation
-                                          ? 'Ditandai merah pada laporan & PDF'
-                                          : 'Centang jika ditemukan pelanggaran/ketidaksesuaian di gate',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: isDeviation ? const Color(0xFFDC2626) : const Color(0xFF64748B),
-                                      ),
-                                    ),
-                                    controlAffinity: ListTileControlAffinity.leading,
-                                    dense: true,
-                                  ),
-                                  if (isDeviation)
-                                    Padding(
-                                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                                      child: TextFormField(
-                                        controller: deviationNotesController,
-                                        maxLines: 2,
-                                        style: const TextStyle(fontSize: 12.5),
-                                        decoration: InputDecoration(
-                                          hintText: 'Jelaskan temuan/deviasi (opsional)...',
-                                          filled: true,
-                                          fillColor: Colors.white,
-                                          contentPadding: const EdgeInsets.all(10),
-                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFFCA5A5))),
-                                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFFCA5A5))),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () => setModalState(() => isDeviation = !isDeviation),
+                                    child: Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: Checkbox(
+                                            value: isDeviation,
+                                            activeColor: const Color(0xFFDC2626),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+                                            onChanged: (v) => setModalState(() => isDeviation = v ?? false),
+                                          ),
                                         ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Temuan / Deviasi Pemeriksaan',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: isDeviation ? const Color(0xFFB91C1C) : const Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                isDeviation
+                                                    ? 'Tercatat sebagai temuan prioritas pada laporan pemeriksaan'
+                                                    : 'Centang apabila ditemukan ketidaksesuaian unit, dokumen, atau muatan',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: isDeviation ? const Color(0xFFDC2626) : const Color(0xFF64748B),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (isDeviation) ...[
+                                    const SizedBox(height: 10),
+                                    TextFormField(
+                                      controller: deviationNotesController,
+                                      maxLines: 2,
+                                      style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A)),
+                                      decoration: InputDecoration(
+                                        hintText: 'Contoh: APAR tidak tersedia, lampu utama mati, atau dokumen tidak lengkap...',
+                                        hintStyle: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                                        filled: true,
+                                        fillColor: Colors.white,
+                                        contentPadding: const EdgeInsets.all(11),
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFFCA5A5))),
+                                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFFCA5A5))),
+                                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFDC2626), width: 1.4)),
                                       ),
                                     ),
+                                  ],
                                 ],
                               ),
                             ),
                             const SizedBox(height: 16),
 
-                            // Foto Dokumentasi Security (Opsional, maks 10 foto terkompresi)
-                            Row(
-                              children: [
-                                const Expanded(
-                                  child: Text(
-                                    'Foto Dokumentasi (Opsional, maks 10)',
-                                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF1E293B)),
-                                  ),
-                                ),
-                                Text(
-                                  '${selectedPhotos.length}/10',
-                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: selectedPhotos.length >= 10
-                                        ? null
-                                        : () async {
-                                            final picked = await ImagePicker().pickImage(
-                                              source: ImageSource.camera,
-                                              imageQuality: 70,
-                                              maxWidth: 1280,
-                                              maxHeight: 1280,
-                                            );
-                                            if (picked != null && modalCtx.mounted) {
-                                              setModalState(() => selectedPhotos.add(File(picked.path)));
-                                            }
-                                          },
-                                    icon: const Icon(Icons.camera_alt_outlined, size: 16),
-                                    label: const Text('Kamera', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: selectedPhotos.length >= 10
-                                        ? null
-                                        : () async {
-                                            final picks = await ImagePicker().pickMultiImage(
-                                              imageQuality: 70,
-                                              maxWidth: 1280,
-                                              maxHeight: 1280,
-                                            );
-                                            if (picks.isNotEmpty && modalCtx.mounted) {
-                                              setModalState(() {
-                                                for (final p in picks) {
-                                                  if (selectedPhotos.length < 10) selectedPhotos.add(File(p.path));
-                                                }
-                                              });
-                                            }
-                                          },
-                                    icon: const Icon(Icons.photo_library_outlined, size: 16),
-                                    label: const Text('Galeri', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (selectedPhotos.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              SizedBox(
-                                height: 76,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: selectedPhotos.length,
-                                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                                  itemBuilder: (_, idx) => Stack(
+                            // Lampiran Evidence (Opsional, maks 10 foto terkompresi)
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
                                     children: [
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Image.file(selectedPhotos[idx], width: 76, height: 76, fit: BoxFit.cover),
+                                      const Icon(Icons.photo_camera_back_outlined, size: 17, color: Color(0xFF0F766E)),
+                                      const SizedBox(width: 7),
+                                      const Expanded(
+                                        child: Text(
+                                          'Lampiran Evidence (Opsional)',
+                                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF0F172A)),
+                                        ),
                                       ),
-                                      Positioned(
-                                        top: 2,
-                                        right: 2,
-                                        child: GestureDetector(
-                                          onTap: () => setModalState(() => selectedPhotos.removeAt(idx)),
-                                          child: Container(
-                                            padding: const EdgeInsets.all(2),
-                                            decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                                            child: const Icon(Icons.close, size: 14, color: Colors.white),
-                                          ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(20),
+                                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                                        ),
+                                        child: Text(
+                                          '${selectedPhotos.length}/10 Foto',
+                                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF475569)),
                                         ),
                                       ),
                                     ],
                                   ),
-                                ),
+                                  const SizedBox(height: 3),
+                                  const Text(
+                                    'Lampirkan foto kondisi kendaraan, muatan, atau temuan di pos pemeriksaan',
+                                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      onPressed: selectedPhotos.length >= 10
+                                          ? null
+                                          : () {
+                                              showModalBottomSheet<void>(
+                                                context: modalCtx,
+                                                shape: const RoundedRectangleBorder(
+                                                  borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+                                                ),
+                                                builder: (pickCtx) => SafeArea(
+                                                  child: Padding(
+                                                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                                                    child: Column(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: [
+                                                        const Text(
+                                                          'Tambah Evidence Foto',
+                                                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                                        ),
+                                                        const SizedBox(height: 10),
+                                                        ListTile(
+                                                          leading: const CircleAvatar(
+                                                            backgroundColor: Color(0xFFF0FDFA),
+                                                            child: Icon(Icons.camera_alt_rounded, color: Color(0xFF0F766E)),
+                                                          ),
+                                                          title: const Text('Ambil Foto dari Kamera', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                                                          onTap: () async {
+                                                            Navigator.pop(pickCtx);
+                                                            final picked = await ImagePicker().pickImage(
+                                                              source: ImageSource.camera,
+                                                              imageQuality: 70,
+                                                              maxWidth: 1280,
+                                                              maxHeight: 1280,
+                                                            );
+                                                            if (picked != null && modalCtx.mounted) {
+                                                              setModalState(() => selectedPhotos.add(File(picked.path)));
+                                                            }
+                                                          },
+                                                        ),
+                                                        ListTile(
+                                                          leading: const CircleAvatar(
+                                                            backgroundColor: Color(0xFFEFF6FF),
+                                                            child: Icon(Icons.photo_library_rounded, color: Color(0xFF2563EB)),
+                                                          ),
+                                                          title: const Text('Pilih dari Galeri (Multi-Foto)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                                                          onTap: () async {
+                                                            Navigator.pop(pickCtx);
+                                                            final picks = await ImagePicker().pickMultiImage(
+                                                              imageQuality: 70,
+                                                              maxWidth: 1280,
+                                                              maxHeight: 1280,
+                                                            );
+                                                            if (picks.isNotEmpty && modalCtx.mounted) {
+                                                              setModalState(() {
+                                                                for (final p in picks) {
+                                                                  if (selectedPhotos.length < 10) selectedPhotos.add(File(p.path));
+                                                                }
+                                                              });
+                                                            }
+                                                          },
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                      icon: const Icon(Icons.add_a_photo_outlined, size: 16),
+                                      label: const Text(
+                                        'Tambah Evidence',
+                                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFF0F766E),
+                                        backgroundColor: Colors.white,
+                                        side: const BorderSide(color: Color(0xFF99F6E4), width: 1.2),
+                                        padding: const EdgeInsets.symmetric(vertical: 11),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                                      ),
+                                    ),
+                                  ),
+                                  if (selectedPhotos.isNotEmpty) ...[
+                                    const SizedBox(height: 10),
+                                    SizedBox(
+                                      height: 76,
+                                      child: ListView.separated(
+                                        scrollDirection: Axis.horizontal,
+                                        itemCount: selectedPhotos.length,
+                                        separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                        itemBuilder: (_, idx) => Stack(
+                                          children: [
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(10),
+                                              child: Image.file(selectedPhotos[idx], width: 76, height: 76, fit: BoxFit.cover),
+                                            ),
+                                            Positioned(
+                                              top: 2,
+                                              right: 2,
+                                              child: GestureDetector(
+                                                onTap: () => setModalState(() => selectedPhotos.removeAt(idx)),
+                                                child: Container(
+                                                  padding: const EdgeInsets.all(2),
+                                                  decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                                                  child: const Icon(Icons.close, size: 14, color: Colors.white),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                            ],
+                            ),
 
                             const SizedBox(height: 20),
 
