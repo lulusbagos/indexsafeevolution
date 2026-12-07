@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -37,6 +39,14 @@ class _LoginPageState extends State<LoginPage>
   bool _remember = true;
   bool _obscureText = true;
   bool _isLoading = false;
+  bool _isSlowNetwork = false;
+  Timer? _slowNetworkTimer;
+  String? _networkErrorTitle;
+  String? _networkErrorMessage;
+  String? _networkErrorHint;
+  String? _networkErrorBadge;
+  IconData _networkErrorIcon = Icons.wifi_off_rounded;
+  Color _networkErrorColor = const Color(0xFFDC2626);
   bool _isBiometricSupported = false;
   bool _isBiometricEnrolled = false;
 
@@ -47,6 +57,8 @@ class _LoginPageState extends State<LoginPage>
       vsync: this,
       duration: const Duration(seconds: 14),
     )..repeat();
+    _userCtrl.addListener(_clearNetworkError);
+    _pswdCtrl.addListener(_clearNetworkError);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       PackageInfo packageInfo = await PackageInfo.fromPlatform();
@@ -93,10 +105,236 @@ class _LoginPageState extends State<LoginPage>
 
   @override
   void dispose() {
+    _slowNetworkTimer?.cancel();
     _animCtrl.dispose();
     _userCtrl.dispose();
     _pswdCtrl.dispose();
     super.dispose();
+  }
+
+  void _clearNetworkError() {
+    if (_networkErrorTitle != null && mounted) {
+      setState(() {
+        _networkErrorTitle = null;
+        _networkErrorMessage = null;
+        _networkErrorHint = null;
+        _networkErrorBadge = null;
+      });
+    }
+  }
+
+  Widget _buildSmartNetworkErrorCard() {
+    final color = _networkErrorColor;
+    final bgColor = color.withValues(alpha: 0.06);
+    final borderColor = color.withValues(alpha: 0.28);
+
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(_networkErrorIcon, size: 18, color: color),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _networkErrorTitle ?? '',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: color,
+                            ),
+                          ),
+                        ),
+                        if (_networkErrorBadge != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              _networkErrorBadge!,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: color,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _networkErrorMessage ?? '',
+                      style: const TextStyle(
+                        fontSize: 11.8,
+                        height: 1.38,
+                        color: Color(0xFF334155),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                onTap: _clearNetworkError,
+                borderRadius: BorderRadius.circular(8),
+                child: const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: Icon(Icons.close_rounded,
+                      size: 16, color: Color(0xFF94A3B8)),
+                ),
+              ),
+            ],
+          ),
+          if (_networkErrorHint != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: color.withValues(alpha: 0.16)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.lightbulb_outline_rounded, size: 14, color: color),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _networkErrorHint!,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        height: 1.35,
+                        color: Color(0xFF475569),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 36,
+            child: OutlinedButton.icon(
+              onPressed: _isLoading ? null : _login,
+              icon: Icon(Icons.refresh_rounded, size: 16, color: color),
+              label: Text(
+                'Coba Lagi',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                side: BorderSide(color: color.withValues(alpha: 0.45)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showSmartNetworkError(
+    Map? error, {
+    bool isExplicitOffline = false,
+    bool isProfileStage = false,
+  }) async {
+    final errMsg = (error?['message']?.toString() ?? '').toLowerCase();
+    bool hasDeviceNetwork = true;
+    try {
+      final con = await Connectivity().checkConnectivity();
+      hasDeviceNetwork = con.contains(ConnectivityResult.wifi) ||
+          con.contains(ConnectivityResult.mobile) ||
+          con.contains(ConnectivityResult.ethernet);
+    } catch (_) {}
+
+    String title;
+    String badge;
+    String message;
+    String hint;
+    IconData icon;
+    Color color;
+
+    final isTimeout = errMsg.contains('timeout') || errMsg.contains('timed out');
+    final isNoInternet = !hasDeviceNetwork ||
+        errMsg.contains('no internet') ||
+        errMsg.contains('failed host lookup') ||
+        errMsg.contains('network is unreachable');
+
+    if (isNoInternet || isExplicitOffline) {
+      title = 'Tidak Ada Koneksi Internet';
+      badge = 'Offline';
+      message =
+          'Perangkat tidak terhubung ke Wi-Fi atau data seluler, dan data login lokal untuk akun ini belum tersimpan.';
+      hint =
+          'Aktifkan Wi-Fi atau data seluler terlebih dahulu untuk sinkronisasi awal, lalu tekan Coba Lagi.';
+      icon = Icons.wifi_off_rounded;
+      color = const Color(0xFFDC2626);
+    } else if (isTimeout) {
+      title = isProfileStage
+          ? 'Jaringan Lambat saat Memuat Profil'
+          : 'Jaringan Lambat / Timeout';
+      badge = 'Koneksi Lemot';
+      message = isProfileStage
+          ? 'Login berhasil terverifikasi, namun pengambilan data profil melebihi batas waktu karena sinyal lemah.'
+          : 'Permintaan login ke server melebihi batas waktu karena sinyal lemah atau jaringan sedang padat.';
+      hint =
+          'Pastikan sinyal stabil atau berpindah ke Wi-Fi yang lebih cepat, lalu tekan Coba Lagi.';
+      icon = Icons.network_check_rounded;
+      color = const Color(0xFFD97706);
+    } else {
+      title = 'Server Tidak Dapat Dijangkau';
+      badge = 'Gangguan Koneksi';
+      message =
+          'Koneksi internet aktif, namun server belum merespons dan akun ini belum memiliki cache login offline.';
+      hint =
+          'Tunggu beberapa saat lalu tekan Coba Lagi. Jika kendala berlanjut, hubungi tim IT/HSE.';
+      icon = Icons.cloud_off_rounded;
+      color = const Color(0xFFEA580C);
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _networkErrorTitle = title;
+      _networkErrorBadge = badge;
+      _networkErrorMessage = message;
+      _networkErrorHint = hint;
+      _networkErrorIcon = icon;
+      _networkErrorColor = color;
+    });
   }
 
   Future<void> _handleBiometricLogin({bool autoPrompt = false}) async {
@@ -253,7 +491,10 @@ class _LoginPageState extends State<LoginPage>
     );
   }
 
-  Future<void> _performOfflineLogin({bool isExplicitOffline = false}) async {
+  Future<void> _performOfflineLogin({
+    bool isExplicitOffline = false,
+    Map? networkError,
+  }) async {
     final rawNik = _userCtrl.text.trim();
     final cleanNik = rawNik.replaceAll(RegExp(r'[^0-9]'), '');
     final currentPassword = _pswdCtrl.text;
@@ -326,13 +567,10 @@ class _LoginPageState extends State<LoginPage>
       if (!isAccountValid) {
         if (!mounted) return;
         setState(() => _isLoading = false);
-        if (isExplicitOffline) {
-          SnackBarMsg.danger(
-              context, 'Data otentikasi lokal belum tersedia. Silakan hubungkan internet & lakukan sinkronisasi data awal.');
-        } else {
-          SnackBarMsg.danger(
-              context, 'Server tidak aktif & data otentikasi lokal belum tersedia. Lakukan sinkronisasi data awal minimal 1x.');
-        }
+        await _showSmartNetworkError(
+          networkError,
+          isExplicitOffline: isExplicitOffline,
+        );
         return;
       }
 
@@ -417,9 +655,26 @@ class _LoginPageState extends State<LoginPage>
   void _login() {
     if (_key.currentState != null && _key.currentState!.validate()) {
       _key.currentState?.save();
-      setState(() => _isLoading = true);
+      _slowNetworkTimer?.cancel();
+      setState(() {
+        _isLoading = true;
+        _isSlowNetwork = false;
+        _networkErrorTitle = null;
+        _networkErrorMessage = null;
+        _networkErrorHint = null;
+        _networkErrorBadge = null;
+      });
+      _slowNetworkTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted && _isLoading) {
+          setState(() => _isSlowNetwork = true);
+        }
+      });
 
       _api.login(_userCtrl.text, _pswdCtrl.text).then((res) {
+        _slowNetworkTimer?.cancel();
+        if (mounted && _isSlowNetwork) {
+          setState(() => _isSlowNetwork = false);
+        }
         res.fold((error) async {
           if (mounted) setState(() => _isLoading = false);
 
@@ -495,7 +750,10 @@ class _LoginPageState extends State<LoginPage>
           }
 
           if (isOffline) {
-            await _performOfflineLogin(isExplicitOffline: false);
+            await _performOfflineLogin(
+              isExplicitOffline: false,
+              networkError: error,
+            );
           } else {
             SnackBarMsg.danger(context, errMsg);
           }
@@ -516,9 +774,22 @@ class _LoginPageState extends State<LoginPage>
           }
 
           _api.getProfile().then((res) {
-            res.fold((error) {
+            res.fold((error) async {
               if (mounted) setState(() => _isLoading = false);
               final pErr = error['message'].toString();
+              final lowerPErr = pErr.toLowerCase();
+              final isProfileNetworkErr = error['isOffline'] == true ||
+                  lowerPErr.contains('timeout') ||
+                  lowerPErr.contains('connection') ||
+                  lowerPErr.contains('socket') ||
+                  lowerPErr.contains('network') ||
+                  lowerPErr.contains('no internet') ||
+                  lowerPErr.contains('unreachable') ||
+                  lowerPErr.contains('server');
+              if (isProfileNetworkErr) {
+                await _showSmartNetworkError(error, isProfileStage: true);
+                return;
+              }
               showDialog(
                 context: context,
                 builder: (ctx) => AlertDialog(
@@ -1193,6 +1464,44 @@ class _LoginPageState extends State<LoginPage>
                                                 ),
                                               ),
                                             ),
+                                          ],
+                                          if (_isLoading && _isSlowNetwork) ...[
+                                            const SizedBox(height: 12),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFFFBEB),
+                                                borderRadius: BorderRadius.circular(12),
+                                                border: Border.all(color: const Color(0xFFFDE68A)),
+                                              ),
+                                              child: const Row(
+                                                children: [
+                                                  SizedBox(
+                                                    width: 15,
+                                                    height: 15,
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color: Color(0xFFD97706),
+                                                    ),
+                                                  ),
+                                                  SizedBox(width: 10),
+                                                  Expanded(
+                                                    child: Text(
+                                                      'Jaringan terasa lambat, sedang mencoba jalur server cadangan...',
+                                                      style: TextStyle(
+                                                        fontSize: 11.5,
+                                                        fontWeight: FontWeight.w600,
+                                                        color: Color(0xFF92400E),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                          if (!_isLoading && _networkErrorTitle != null) ...[
+                                            const SizedBox(height: 12),
+                                            _buildSmartNetworkErrorCard(),
                                           ],
                                         ],
                                       ),
