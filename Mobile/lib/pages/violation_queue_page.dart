@@ -428,6 +428,20 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
                         ],
                       ),
                     ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Bagikan PDF',
+                      onPressed: () => ViolationReceiptPdfService.createAndShare(v),
+                      icon: const Icon(Icons.ios_share_rounded,
+                          size: 18, color: Color(0xFF0F172A)),
+                      style: IconButton.styleFrom(
+                        backgroundColor: const Color(0xFFF1F5F9),
+                        minimumSize: const Size(34, 34),
+                        padding: EdgeInsets.zero,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(9)),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -625,24 +639,29 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
               ),
             ),
           ],
-          if (pdfPath.isNotEmpty) ...[
             const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final latestPdf =
-                    await ViolationReceiptPdfService.create(data);
-                await ViolationReceiptPdfService.share(latestPdf);
-              },
-              icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
-              label: const Text('Bagikan Bukti PDF',
-                  style: TextStyle(fontSize: 11)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFB45309),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                tooltip: 'Bagikan PDF',
+                onPressed: () async {
+                  final latestPdf = await ViolationReceiptPdfService.create(
+                    data,
+                    isOfflineQueue: true,
+                  );
+                  await ViolationReceiptPdfService.share(latestPdf);
+                },
+                icon: const Icon(Icons.ios_share_rounded,
+                    size: 18, color: Color(0xFFB45309)),
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xFFFEF3C7),
+                  minimumSize: const Size(34, 34),
+                  padding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9)),
+                ),
               ),
             ),
-          ],
         ],
       ),
     );
@@ -792,6 +811,24 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                         color: Color(0xFFDC2626)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => ViolationReceiptPdfService.createAndShare({
+                    ...item,
+                    'status': 'PENDING',
+                  }),
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: const Icon(Icons.ios_share_rounded,
+                        size: 15, color: Color(0xFFDC2626)),
                   ),
                 ),
               ],
@@ -1144,9 +1181,25 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
                       ),
                     ],
                   ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(Icons.close_rounded),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Bagikan PDF',
+                        onPressed: () => ViolationReceiptPdfService.createAndShare(v),
+                        icon: const Icon(Icons.ios_share_rounded,
+                            size: 19, color: Color(0xFF0F172A)),
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFFF1F5F9),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
                   ),
                 ],
               ),

@@ -1240,7 +1240,7 @@ namespace Indexsafe.Api.Controllers
                 ViolationType = string.IsNullOrWhiteSpace(req.KriteriaNama) ? req.ViolationType : req.KriteriaNama,
                 ViolationDescription = req.ViolationDescription,
                 ViolationLocation = req.ViolationLocation,
-                PhotoUrl = req.PhotoUrl,
+                PhotoUrl = string.IsNullOrWhiteSpace(req.PhotoUrl) ? null : req.PhotoUrl.Trim(),
                 Severity = string.IsNullOrWhiteSpace(req.Severity) ? "Medium" : req.Severity,
                 ActionTaken = req.ActionTaken,
                 ReportedByNik = $"{userNik} | mobile",
@@ -1256,6 +1256,29 @@ namespace Indexsafe.Api.Controllers
 
             _context.PermitViolations.Add(violation);
             await _context.SaveChangesAsync();
+
+            var notifPayloadJson = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                violation_id = violation.Id,
+                violator_nik = violation.ViolatorNik,
+                violator_name = violation.ViolatorName,
+                violator_company = violation.ViolatorCompany,
+                violator_department = violation.ViolatorDepartment,
+                permit_number = violation.PermitNumber,
+                violation_type = violation.ViolationType,
+                violation_description = violation.ViolationDescription,
+                violation_location = violation.ViolationLocation ?? "Area Tambang",
+                severity = violation.Severity,
+                action_taken = violation.ActionTaken ?? "-",
+                photo_url = violation.PhotoUrl,
+                reported_by_nik = userNik,
+                reported_by_name = violation.ReportedByName,
+                status = violation.Status,
+                created_at = violation.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")
+            });
+
+            var rawNotifMsg = $"Pelanggaran: {violation.ViolationType} • Pelanggar: {violation.ViolatorName} ({violation.ViolatorNik}, {violation.ViolatorCompany ?? "-"}) • Lokasi: {violation.ViolationLocation ?? "Area Tambang"} • Uraian: {violation.ViolationDescription} • Pelapor: {violation.ReportedByName}";
+            var safeNotifMsg = rawNotifMsg.Length > 980 ? rawNotifMsg.Substring(0, 977) + "..." : rawNotifMsg;
 
             // Insert assigned approvers and send them notifications
             foreach (var app in approverList)
@@ -1273,17 +1296,19 @@ namespace Indexsafe.Api.Controllers
                 };
                 _context.PermitViolationApprovers.Add(appEntity);
 
-                // Notification to PJA
+                // Notification to PJA (with violation photo & full details)
                 _context.Notifications.Add(new Notification
                 {
                     RecipientNik = app.Nik,
                     Title = "Persetujuan Pelanggaran K3 (PJA)",
-                    Message = $"Laporan pelanggaran K3 atas nama {violation.ViolatorName} ({violation.ViolatorNik}) dilaporkan oleh {violation.ReportedByName}. Mohon periksa dan berikan persetujuan Anda sebagai PJA / Pengawas.",
+                    Message = safeNotifMsg,
                     Url = $"/Permit/Violation/{violation.Id}",
                     NotifType = "permit_violation_approval",
+                    Logo = violation.PhotoUrl,
                     Category = "approval",
                     SenderName = violation.ReportedByName ?? "Pengawas K3",
                     Priority = "urgent",
+                    Payload = notifPayloadJson,
                     ActionText = "Review Laporan",
                     IsRead = false,
                     IsActioned = false,
@@ -1346,7 +1371,7 @@ namespace Indexsafe.Api.Controllers
             var list = await _context.PermitViolations
                 .AsNoTracking()
                 .Include(v => v.Approvers)
-                .Where(v => v.ReportedByNik.StartsWith(userNik) || v.ReportedByNik == userNik)
+                .Where(v => v.ReportedByNik == userNik || v.ReportedByNik.StartsWith(userNik + " "))
                 .OrderByDescending(v => v.Id)
                 .Take(limit)
                 .Select(v => new
@@ -1363,6 +1388,8 @@ namespace Indexsafe.Api.Controllers
                     photo_url = v.PhotoUrl,
                     severity = v.Severity,
                     action_taken = v.ActionTaken,
+                    reported_by_nik = v.ReportedByNik,
+                    reported_by_name = v.ReportedByName,
                     status = v.Status,
                     total_approvers = v.TotalApprovers,
                     approved_count = v.ApprovedCount,

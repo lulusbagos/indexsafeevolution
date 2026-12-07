@@ -11060,14 +11060,35 @@ class _ScanPageState extends State<ScanPage>
 
                         ),
 
-                        IconButton(
-
-                          onPressed: () => Navigator.pop(modalCtx),
-
-                          icon: const Icon(Icons.close_rounded,
-
-                              color: Color(0xFF64748B)),
-
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Riwayat Pelanggaran',
+                              onPressed: () {
+                                Navigator.pop(modalCtx);
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const ViolationQueuePage(initialIndex: 0),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.history_rounded,
+                                  color: Color(0xFF0F172A)),
+                              style: IconButton.styleFrom(
+                                backgroundColor: const Color(0xFFF1F5F9),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            IconButton(
+                              onPressed: () => Navigator.pop(modalCtx),
+                              icon: const Icon(Icons.close_rounded,
+                                  color: Color(0xFF64748B)),
+                            ),
+                          ],
                         ),
 
                       ],
@@ -13603,13 +13624,9 @@ class _ScanPageState extends State<ScanPage>
                         ),
 
                         IconButton(
-
                           onPressed: () => Navigator.pop(modalCtx),
-
                           icon: const Icon(Icons.close_rounded,
-
                               color: Color(0xFF64748B)),
-
                         ),
 
                       ],

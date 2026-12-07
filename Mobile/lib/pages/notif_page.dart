@@ -3732,8 +3732,11 @@ class _NotifPageState extends State<NotifPage> {
     if (logo == null || logo.trim().isEmpty) return const SizedBox.shrink();
 
     final clean = logo.trim();
+    final resolvedUrl = (clean.startsWith('http://') || clean.startsWith('https://'))
+        ? clean
+        : (clean.startsWith('/') ? _api.resolveImageUrl(clean) : '');
 
-    if (clean.startsWith('http://') || clean.startsWith('https://')) {
+    if (resolvedUrl.isNotEmpty) {
 
       return Container(
 
@@ -3771,7 +3774,7 @@ class _NotifPageState extends State<NotifPage> {
 
           child: Image.network(
 
-            clean,
+            resolvedUrl,
 
             fit: BoxFit.cover,
 
