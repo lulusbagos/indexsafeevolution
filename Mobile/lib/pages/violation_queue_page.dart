@@ -43,6 +43,7 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
   // Tab 1: Persetujuan PJA
   bool _loadingApprovals = true;
   List<Map<String, dynamic>> _pendingApprovals = [];
+  List<Map<String, dynamic>> _approvalHistory = [];
 
   @override
   void initState() {
@@ -89,15 +90,23 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
 
   Future<void> _loadPendingApprovals() async {
     setState(() => _loadingApprovals = true);
-    final res = await _api.getPendingPermitViolationApprovals(limit: 50);
+    final results = await Future.wait([
+      _api.getPendingPermitViolationApprovals(limit: 50),
+      _api.getPermitViolationApprovalHistory(limit: 50),
+    ]);
     List<Map<String, dynamic>> pending = [];
-    res.fold((_) {}, (data) {
+    List<Map<String, dynamic>> history = [];
+    results[0].fold((_) {}, (data) {
       pending = data;
+    });
+    results[1].fold((_) {}, (data) {
+      history = data;
     });
 
     if (mounted) {
       setState(() {
         _pendingApprovals = pending;
+        _approvalHistory = history;
         _loadingApprovals = false;
       });
     }
@@ -1226,7 +1235,7 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
           ),
           const SizedBox(height: 14),
 
-          if (_pendingApprovals.isEmpty)
+          if (_pendingApprovals.isEmpty && _approvalHistory.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 80),
               child: Center(
@@ -1254,7 +1263,258 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
             ),
 
           ..._pendingApprovals.map((item) => _buildApprovalCard(item)),
+
+          if (_approvalHistory.isNotEmpty) ...[
+            SizedBox(height: _pendingApprovals.isNotEmpty ? 16 : 2),
+            Row(
+              children: [
+                const Icon(Icons.history_rounded,
+                    size: 16, color: Color(0xFF475569)),
+                const SizedBox(width: 6),
+                const Text(
+                  'Riwayat Persetujuan PJA',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: Color(0xFF334155)),
+                ),
+                const Spacer(),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '${_approvalHistory.length} Diproses',
+                    style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF475569)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ..._approvalHistory.map((item) => _buildApprovalHistoryCard(item)),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildApprovalHistoryCard(Map<String, dynamic> item) {
+    final approverStatus =
+        (item['approver_status'] ?? item['status'] ?? 'APPROVED')
+            .toString()
+            .toUpperCase();
+    final overallStatus =
+        (item['status'] ?? approverStatus).toString().toUpperCase();
+    final isApproved = approverStatus == 'APPROVED';
+    final violatorName = item['violator_name']?.toString() ?? 'Karyawan';
+    final violatorNik = item['violator_nik']?.toString() ?? '-';
+    final company = item['violator_company']?.toString() ?? '-';
+    final violationType =
+        item['violation_type']?.toString() ?? 'Pelanggaran K3';
+    final desc = (item['violation_description'] ?? '').toString().trim();
+    final location = (item['violation_location'] ?? '').toString().trim();
+    final approverNotes = (item['approver_notes'] ?? '').toString().trim();
+    final actionDate =
+        _formatViolationDate(item['action_at'] ?? item['created_at']);
+
+    final displayTitle =
+        (violationType.trim().toLowerCase() == 'other' && desc.isNotEmpty)
+            ? 'Other — $desc'
+            : violationType;
+
+    final badgeColor =
+        isApproved ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2);
+    final badgeTextColor =
+        isApproved ? const Color(0xFF047857) : const Color(0xFFDC2626);
+    final badgeIcon =
+        isApproved ? Icons.verified_rounded : Icons.cancel_rounded;
+    final badgeText = isApproved ? 'ANDA SETUJUI' : 'ANDA TOLAK';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _showViolationDetailSheet(item),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: badgeColor,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(badgeIcon, size: 12, color: badgeTextColor),
+                          const SizedBox(width: 4),
+                          Text(
+                            badgeText,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: badgeTextColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      actionDate,
+                      style: const TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => ViolationReceiptPdfService.createAndShare(item),
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.share_outlined,
+                            size: 15, color: Color(0xFF0F172A)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  violatorName,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14.5,
+                      color: Color(0xFF0F172A)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'NIK: $violatorNik • $company',
+                  style:
+                      const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayTitle,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
+                            color: Color(0xFF0F172A)),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (violationType.trim().toLowerCase() != 'other' &&
+                          desc.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          desc,
+                          style: const TextStyle(
+                              fontSize: 11.5, color: Color(0xFF475569)),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                      if (location.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(Icons.location_on_outlined,
+                                size: 13, color: Color(0xFF64748B)),
+                            const SizedBox(width: 3),
+                            Expanded(
+                              child: Text(
+                                location,
+                                style: const TextStyle(
+                                    fontSize: 11, color: Color(0xFF64748B)),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (approverNotes.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Catatan Anda: $approverNotes',
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isApproved
+                                  ? const Color(0xFF047857)
+                                  : const Color(0xFFB91C1C)),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text(
+                      'Status Akhir: ${overallStatus == 'APPROVED' ? 'Disetujui (Masuk Sistem)' : overallStatus == 'REJECTED' ? 'Ditolak' : 'Menunggu PJA Lain'}',
+                      style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF64748B)),
+                    ),
+                    const Spacer(),
+                    const Icon(Icons.chevron_right_rounded,
+                        size: 18, color: Color(0xFF94A3B8)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

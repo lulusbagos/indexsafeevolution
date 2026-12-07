@@ -10086,6 +10086,30 @@ class ApiService {
 
   }
 
+  Future<Either<Map, List<Map<String, dynamic>>>> getPermitViolationApprovalHistory({int limit = 50}) async {
+    final token = getToken;
+    if (token.isNotEmpty) {
+      dio.options.headers['Authorization'] = 'Bearer $token';
+    }
+    try {
+      var res = await dio.get('/qr/permit/approval-history', queryParameters: {'limit': limit});
+      if (res.data is Map && res.data['data'] is List) {
+        final list = (res.data['data'] as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+        return Right(list);
+      }
+      return const Right([]);
+    } on DioException catch (err) {
+      if (err.response?.statusCode == 404) {
+        return const Right([]);
+      }
+      return Left(errorHandler(err));
+    } catch (e) {
+      return Left({'message': e.toString()});
+    }
+  }
+
 
 
 

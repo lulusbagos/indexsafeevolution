@@ -1480,6 +1480,59 @@ namespace Indexsafe.Api.Controllers
         }
 
         /// <summary>
+        /// GET /api/qr/permit/approval-history
+        /// Returns violations already approved or rejected by the logged-in user as a PJA.
+        /// </summary>
+        [HttpGet("permit/approval-history")]
+        public async Task<IActionResult> GetApprovalHistory([FromQuery] int limit = 50)
+        {
+            var userNik = GetCurrentNik();
+            if (string.IsNullOrWhiteSpace(userNik) || userNik == "0000")
+            {
+                return Unauthorized(new { status = false, message = "Sesi tidak valid." });
+            }
+
+            var list = await _context.PermitViolationApprovers
+                .AsNoTracking()
+                .Include(a => a.Violation)
+                .Where(a => a.ApproverNik == userNik && a.Status != "PENDING" && a.Violation != null)
+                .OrderByDescending(a => a.ActionAt ?? a.Violation!.CreatedAt)
+                .Take(limit)
+                .Select(a => new
+                {
+                    approver_id = a.Id,
+                    violation_id = a.Violation!.Id,
+                    id = a.Violation.Id,
+                    violator_nik = a.Violation.ViolatorNik,
+                    violator_name = a.Violation.ViolatorName,
+                    violator_company = a.Violation.ViolatorCompany,
+                    violator_department = a.Violation.ViolatorDepartment,
+                    permit_number = a.Violation.PermitNumber,
+                    violation_type = a.Violation.ViolationType,
+                    violation_description = a.Violation.ViolationDescription,
+                    violation_location = a.Violation.ViolationLocation,
+                    latitude = a.Violation.Latitude,
+                    longitude = a.Violation.Longitude,
+                    photo_url = a.Violation.PhotoUrl,
+                    severity = a.Violation.Severity,
+                    action_taken = a.Violation.ActionTaken,
+                    reported_by_nik = a.Violation.ReportedByNik,
+                    reported_by_name = a.Violation.ReportedByName,
+                    total_approvers = a.Violation.TotalApprovers,
+                    approved_count = a.Violation.ApprovedCount,
+                    status = a.Violation.Status,
+                    approver_status = a.Status,
+                    approver_notes = a.Notes,
+                    rejection_reason = a.Violation.RejectionReason,
+                    action_at = a.ActionAt.HasValue ? a.ActionAt.Value.ToString("yyyy-MM-dd HH:mm:ss") : null,
+                    created_at = a.Violation.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")
+                })
+                .ToListAsync();
+
+            return Ok(new { status = true, data = list });
+        }
+
+        /// <summary>
         /// GET /api/qr/permit/violation/{id}
         /// Returns detailed violation and all approver states.
         /// </summary>

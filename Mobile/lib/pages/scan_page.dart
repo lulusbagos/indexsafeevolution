@@ -474,6 +474,7 @@ class _ScanPageState extends State<ScanPage>
 
       int myCount = 0;
       int pendingPjaCount = 0;
+      int historyPjaCount = 0;
       try {
         final myRes = await _api.getMyPermitViolations(limit: 5);
         myRes.fold((_) {}, (list) => myCount = list.length);
@@ -482,11 +483,15 @@ class _ScanPageState extends State<ScanPage>
         final pjaRes = await _api.getPendingPermitViolationApprovals(limit: 20);
         pjaRes.fold((_) {}, (list) => pendingPjaCount = list.length);
       } catch (_) {}
+      try {
+        final histRes = await _api.getPermitViolationApprovalHistory(limit: 1);
+        histRes.fold((_) {}, (list) => historyPjaCount = list.length);
+      } catch (_) {}
 
       if (mounted) {
         setState(() {
           _hasViolationHistory =
-              offlineCount > 0 || myCount > 0 || pendingPjaCount > 0;
+              offlineCount > 0 || myCount > 0 || pendingPjaCount > 0 || historyPjaCount > 0;
           _violationBadgeCount = pendingPjaCount + offlineCount;
           if (_selectedTab == 2 &&
               !_canScanPermitPelanggaran &&
