@@ -2367,17 +2367,19 @@ class _ScanPageState extends State<ScanPage>
 
                             style: ElevatedButton.styleFrom(
 
-                              backgroundColor: const Color(0xFF0D9488),
+                              backgroundColor: const Color(0xFFF0FDFA),
 
-                              foregroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF0F766E),
 
-                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
 
                               elevation: 0,
 
+                              side: const BorderSide(color: Color(0xFF99F6E4), width: 1.2),
+
                               shape: RoundedRectangleBorder(
 
-                                  borderRadius: BorderRadius.circular(14)),
+                                  borderRadius: BorderRadius.circular(13)),
 
                             ),
 
@@ -2415,17 +2417,19 @@ class _ScanPageState extends State<ScanPage>
 
                             style: ElevatedButton.styleFrom(
 
-                              backgroundColor: const Color(0xFFDC2626),
+                              backgroundColor: const Color(0xFFFEF2F2),
 
-                              foregroundColor: Colors.white,
+                              foregroundColor: const Color(0xFFB91C1C),
 
-                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
 
                               elevation: 0,
 
+                              side: const BorderSide(color: Color(0xFFFECACA), width: 1.2),
+
                               shape: RoundedRectangleBorder(
 
-                                  borderRadius: BorderRadius.circular(14)),
+                                  borderRadius: BorderRadius.circular(13)),
 
                             ),
 
@@ -7876,10 +7880,12 @@ class _ScanPageState extends State<ScanPage>
               decoration: const BoxDecoration(
                 border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
               ),
-              child: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () => _sharePermitPdf(
+              child: Material(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(13),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(13),
+                  onTap: () => _sharePermitPdf(
                     company: company,
                     credentialNumber: credentialNumber,
                     name: name,
@@ -7896,18 +7902,76 @@ class _ScanPageState extends State<ScanPage>
                     zones: zones,
                     units: units,
                   ),
-                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
-                  label: const Text(
-                    'Bagikan PDF ke Aplikasi Lain',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(11),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEE2E2),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.picture_as_pdf_rounded,
+                            size: 18,
+                            color: Color(0xFFDC2626),
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Dokumen Verifikasi (PDF)',
+                                style: TextStyle(
+                                  fontSize: 12.2,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              SizedBox(height: 1),
+                              Text(
+                                'Ekspor & bagikan ke aplikasi lain',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: Color(0xFF64748B),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: const Color(0xFFCBD5E1)),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.ios_share_rounded, size: 13, color: Color(0xFF0F172A)),
+                              SizedBox(width: 4),
+                              Text(
+                                'Bagikan',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
