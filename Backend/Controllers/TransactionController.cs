@@ -1688,7 +1688,7 @@ namespace Indexsafe.Api.Controllers
 
 
 
-                if (targetName == "inspection" || targetName == "simama")
+                if (targetName == "inspection" || targetName == "inspeksi" || targetName == "inspectionweekly" || targetName == "simama")
 
 
 
@@ -4996,7 +4996,7 @@ namespace Indexsafe.Api.Controllers
 
 
 
-            if (targetName == "inspection" || targetName == "simama")
+            if (targetName == "inspection" || targetName == "inspeksi" || targetName == "inspectionweekly" || targetName == "simama")
 
             {
 
@@ -9162,7 +9162,7 @@ namespace Indexsafe.Api.Controllers
 
 
 
-            if (targetName == "inspection" || targetName == "simama")
+            if (targetName == "inspection" || targetName == "inspeksi" || targetName == "inspectionweekly" || targetName == "simama")
 
 
 
@@ -9332,20 +9332,193 @@ namespace Indexsafe.Api.Controllers
 
                     return Ok(new { status = true, message = "P5M berhasil dihapus" });
 
-
-
                 }
-
-
 
             }
 
+            else if (targetName == "coaching")
+            {
+                var item = await _context.Coachings.FindAsync(id);
+                if (item != null)
+                {
+                    item.IsDeleted = true;
+                    await _context.SaveChangesAsync();
+                    return Ok(new { status = true, message = "Coaching berhasil dihapus" });
+                }
+            }
 
+            else if (targetName == "safety" || targetName == "safety_talk" || targetName == "safetytalk")
+            {
+                var item = await _context.SafetyTalks.FindAsync(id);
+                if (item != null)
+                {
+                    item.IsDeleted = true;
+                    await _context.SaveChangesAsync();
+                    return Ok(new { status = true, message = "Safety Talk berhasil dihapus" });
+                }
+            }
 
             return Ok(new { status = true, message = "Data berhasil dihapus" });
 
+        }
 
+        [HttpPut("tran/inspection/{id:int}")]
+        [HttpPut("/tran/inspection/{id:int}")]
+        [HttpPut("tran/simama/{id:int}")]
+        [HttpPut("/tran/simama/{id:int}")]
+        public async Task<IActionResult> UpdateInspection(int id, [FromBody] JsonElement body)
+        {
+            var item = await _context.Inspections.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
+            if (item == null)
+            {
+                return NotFound(new { status = false, message = "Data inspeksi tidak ditemukan." });
+            }
 
+            string? TryStr(params string[] keys)
+            {
+                foreach (var k in keys)
+                {
+                    if (body.ValueKind == JsonValueKind.Object && body.TryGetProperty(k, out var el) &&
+                        el.ValueKind != JsonValueKind.Null && el.ValueKind != JsonValueKind.Undefined)
+                    {
+                        var val = el.ToString();
+                        return val;
+                    }
+                }
+                return null;
+            }
+
+            int? TryInt(params string[] keys)
+            {
+                foreach (var k in keys)
+                {
+                    if (body.ValueKind == JsonValueKind.Object && body.TryGetProperty(k, out var el))
+                    {
+                        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int v)) return v;
+                        if (el.ValueKind == JsonValueKind.String && int.TryParse(el.GetString(), out int sv)) return sv;
+                    }
+                }
+                return null;
+            }
+
+            var tanggalStr = TryStr("tanggal", "date");
+            if (!string.IsNullOrWhiteSpace(tanggalStr) && DateTime.TryParse(tanggalStr, out var parsedDate))
+                item.Tanggal = parsedDate;
+
+            var waktuStr = TryStr("waktu", "time");
+            if (!string.IsNullOrWhiteSpace(waktuStr) && TimeSpan.TryParse(waktuStr, out var parsedTime))
+                item.Waktu = parsedTime;
+
+            var area = TryStr("area");
+            if (area != null) item.Area = area;
+
+            var lokasi = TryStr("lokasi");
+            if (lokasi != null) item.Lokasi = lokasi;
+
+            var detilLokasi = TryStr("detil_lokasi", "detilLokasi", "location_detail");
+            if (detilLokasi != null) item.DetilLokasi = detilLokasi;
+
+            var jenis = TryStr("jenis_inspeksi", "jenisInspeksi");
+            if (!string.IsNullOrWhiteSpace(jenis)) item.JenisInspeksi = jenis;
+
+            var pja = TryStr("pja");
+            if (pja != null) item.Pja = pja;
+
+            var nikPja = TryStr("nik_pja", "nikPja");
+            if (nikPja != null) item.NikPja = nikPja;
+
+            var deptPja = TryStr("departemen_pja", "departemenPja");
+            if (deptPja != null) item.DepartemenPja = deptPja;
+
+            var catatan = TryStr("catatan", "remark");
+            if (catatan != null) item.Catatan = catatan;
+
+            var lampiran = TryStr("lampiran_json", "lampiranJson");
+            if (lampiran != null) item.LampiranJson = lampiran;
+
+            item.Q1_1 = TryInt("q1_1") ?? item.Q1_1;
+            item.Q1_2 = TryInt("q1_2") ?? item.Q1_2;
+            item.Q1_3 = TryInt("q1_3") ?? item.Q1_3;
+            item.Q2_1 = TryInt("q2_1") ?? item.Q2_1;
+            item.Q2_2 = TryInt("q2_2") ?? item.Q2_2;
+            item.Q2_3 = TryInt("q2_3") ?? item.Q2_3;
+            item.Q3_1 = TryInt("q3_1") ?? item.Q3_1;
+            item.Q3_2 = TryInt("q3_2") ?? item.Q3_2;
+            item.Q3_3 = TryInt("q3_3") ?? item.Q3_3;
+            item.Q4_1 = TryInt("q4_1") ?? item.Q4_1;
+            item.Q4_2 = TryInt("q4_2") ?? item.Q4_2;
+            item.Q4_3 = TryInt("q4_3") ?? item.Q4_3;
+            item.Q5_1 = TryInt("q5_1") ?? item.Q5_1;
+            item.Q5_2 = TryInt("q5_2") ?? item.Q5_2;
+            item.Q5_3 = TryInt("q5_3") ?? item.Q5_3;
+
+            await _context.SaveChangesAsync();
+            return Ok(new { status = true, message = "Inspeksi berhasil diperbarui", data = item });
+        }
+
+        [HttpPut("tran/p5m/{id:int}")]
+        [HttpPut("/tran/p5m/{id:int}")]
+        public async Task<IActionResult> UpdateP5m(int id, [FromBody] JsonElement body)
+        {
+            var item = await _context.P5ms.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
+            if (item == null)
+            {
+                return NotFound(new { status = false, message = "Data P5M tidak ditemukan." });
+            }
+
+            string? TryStr(params string[] keys)
+            {
+                foreach (var k in keys)
+                {
+                    if (body.ValueKind == JsonValueKind.Object && body.TryGetProperty(k, out var el) &&
+                        el.ValueKind != JsonValueKind.Null && el.ValueKind != JsonValueKind.Undefined)
+                    {
+                        return el.ToString();
+                    }
+                }
+                return null;
+            }
+
+            var tanggalStr = TryStr("tanggal", "date");
+            if (!string.IsNullOrWhiteSpace(tanggalStr) && DateTime.TryParse(tanggalStr, out var parsedDate))
+                item.Tanggal = parsedDate;
+
+            var waktuStr = TryStr("waktu", "time");
+            if (!string.IsNullOrWhiteSpace(waktuStr) && TimeSpan.TryParse(waktuStr, out var parsedTime))
+                item.Waktu = parsedTime;
+
+            var area = TryStr("area");
+            if (area != null) item.Area = area;
+
+            var lokasi = TryStr("lokasi");
+            if (lokasi != null) item.Lokasi = lokasi;
+
+            var detilLokasi = TryStr("detil_lokasi", "detilLokasi", "location_detail");
+            if (detilLokasi != null) item.DetilLokasi = detilLokasi;
+
+            var topik = TryStr("topik", "topic");
+            if (topik != null) item.Topik = topik;
+
+            var judul = TryStr("judul", "title");
+            if (judul != null) item.Judul = judul;
+
+            var keterangan = TryStr("keterangan", "remark", "description");
+            if (keterangan != null) item.Keterangan = keterangan;
+
+            var catatan = TryStr("catatan");
+            if (catatan != null) item.Catatan = catatan;
+
+            var pjaNama = TryStr("pja_nama", "pjaNama", "pja");
+            if (pjaNama != null) item.PjaNama = pjaNama;
+
+            var pjaNik = TryStr("pja_nik", "pjaNik", "nik_pja");
+            if (pjaNik != null) item.PjaNik = pjaNik;
+
+            var pjaDept = TryStr("pja_departemen", "pjaDepartemen", "departemen_pja");
+            if (pjaDept != null) item.PjaDepartemen = pjaDept;
+
+            await _context.SaveChangesAsync();
+            return Ok(new { status = true, message = "Data P5M berhasil diperbarui", data = item });
         }
 
 

@@ -75,14 +75,16 @@ class _InspectionHubPageState extends State<InspectionHubPage> {
         if (isOnline) {
           final res = await _api.getTran(userNik.isNotEmpty ? 'inspection?nik=$userNik&limit=100' : 'inspection?limit=100');
           await res.fold((_) async {}, (r) async {
-            if (r['data'] is List && (r['data'] as List).isNotEmpty) {
+            if (r['data'] is List) {
               final existingCols = await DatabaseService.instance.getTableColumns('inspection_trans');
               final batch = db.batch();
+              final serverIds = <int>[];
               for (var raw in (r['data'] as List)) {
                 if (raw is! Map) continue;
                 final map = Map<String, dynamic>.from(raw);
                 final sId = map['id'];
                 if (sId is! int) continue;
+                serverIds.add(sId);
                 final itemNik = (map['nik'] ?? '').toString().trim();
                 final itemPjaNik = (map['nik_pja'] ?? '').toString().trim();
 
@@ -121,6 +123,16 @@ class _InspectionHubPageState extends State<InspectionHubPage> {
                 batch.insert('inspection_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
               }
               await batch.commit(noResult: true);
+              if (serverIds.isNotEmpty) {
+                final idList = serverIds.join(',');
+                await db.rawDelete(
+                  'DELETE FROM inspection_trans WHERE sync_id IS NOT NULL AND sync_id NOT IN ($idList)',
+                );
+              } else {
+                await db.rawDelete(
+                  'DELETE FROM inspection_trans WHERE sync_id IS NOT NULL',
+                );
+              }
             }
           });
         }
@@ -1104,13 +1116,47 @@ class _InspectionHubPageState extends State<InspectionHubPage> {
                             isOffline ? 'Draft Offline' : 'Sinkron',
                             style: TextStyle(
                               fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: isOffline ? const Color(0xFFB45309) : const Color(0xFF15803D),
+                              fontWeight: FontWeight.w700,
+                              color: isOffline ? const Color(0xFFD97706) : const Color(0xFF16A34A),
                             ),
                           ),
                         ],
                       ),
                     ),
+                    if (item.isMyReport || item.isOfflinePending || item.nik == (_profile?.noNik ?? '')) ...[
+                      const SizedBox(width: 4),
+                      PopupMenuButton<String>(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(Icons.more_vert_rounded, size: 18, color: Color(0xFF64748B)),
+                        onSelected: (val) {
+                          if (val == 'edit') _editInspection(item);
+                          if (val == 'delete') _deleteInspection(item);
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Row(
+                              children: [
+                                Icon(Icons.edit_outlined, size: 18, color: Color(0xFF0F766E)),
+                                SizedBox(width: 8),
+                                Text('Edit Inspeksi'),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Row(
+                              children: [
+                                Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                                SizedBox(width: 8),
+                                Text('Hapus Inspeksi', style: TextStyle(color: Color(0xFFDC2626))),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
 
@@ -1286,48 +1332,47 @@ class _InspectionHubPageState extends State<InspectionHubPage> {
                     ),
                   ],
 
-                  if (item.isOfflinePending) ...[
-                    const SizedBox(height: 24),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFDC2626),
-                          side: const BorderSide(color: Color(0xFFFECACA)),
-                          minimumSize: const Size.fromHeight(46),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: () async {
-                          final messenger = ScaffoldMessenger.of(context);
-                          final confirm = await showDialog<bool>(
-                            context: ctx,
-                            builder: (dCtx) => AlertDialog(
-                              title: const Text('Hapus Draft Inspeksi?'),
-                              content: const Text('Laporan inspeksi offline ini akan dihapus dari perangkat.'),
-                              actions: [
-                                TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Batal')),
-                                FilledButton(
-                                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
-                                  onPressed: () => Navigator.pop(dCtx, true),
-                                  child: const Text('Hapus'),
-                                ),
-                              ],
+                  if (item.isMyReport || item.isOfflinePending || item.nik == (_profile?.noNik ?? '')) ...[
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: primaryGreen,
+                              side: const BorderSide(color: Color(0xFF99F6E4)),
+                              minimumSize: const Size.fromHeight(46),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
-                          );
-                          if (confirm == true) {
-                            await _db.delete('inspection_trans', item.id);
-                            if (ctx.mounted) Navigator.pop(ctx);
-                            if (mounted) {
-                              _loadData();
-                              messenger.showSnackBar(
-                                const SnackBar(content: Text('Laporan inspeksi offline berhasil dihapus.')),
-                              );
-                            }
-                          }
-                        },
-                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                        label: const Text('Hapus Draft Offline', style: TextStyle(fontWeight: FontWeight.bold)),
-                      ),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _editInspection(item);
+                            },
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: const Text('Edit', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFDC2626),
+                              side: const BorderSide(color: Color(0xFFFECACA)),
+                              minimumSize: const Size.fromHeight(46),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: () async {
+                              Navigator.pop(ctx);
+                              await _deleteInspection(item);
+                            },
+                            icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                            label: Text(
+                              item.isOfflinePending ? 'Hapus Draft' : 'Hapus',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -1337,6 +1382,92 @@ class _InspectionHubPageState extends State<InspectionHubPage> {
         );
       },
     );
+  }
+
+  Future<void> _editInspection(InspectionReportItem item) async {
+    final res = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InspeksiFormPage(Module.inspection, editItem: item),
+      ),
+    );
+    if (res == true && mounted) {
+      _loadData();
+    }
+  }
+
+  Future<void> _deleteInspection(InspectionReportItem item) async {
+    final isDraft = item.isOfflinePending;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626), size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                isDraft ? 'Hapus Draft Inspeksi?' : 'Hapus Laporan Inspeksi?',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          isDraft
+              ? 'Draft inspeksi (${item.lokasi}) akan dihapus permanen dari perangkat.'
+              : 'Laporan inspeksi #${item.id} (${item.lokasi}) akan dihapus dari sistem.',
+          style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true || !mounted) return;
+
+    try {
+      if (isDraft) {
+        await _db.delete('inspection_trans', item.id);
+        if (mounted) {
+          SnackBarMsg.success(context, 'Draft inspeksi berhasil dihapus.');
+          _loadData();
+        }
+      } else {
+        await _api.dio.delete('/tran/inspection/${item.id}');
+        final db = await _db.database;
+        await db.delete(
+          'inspection_trans',
+          where: 'id = ? OR sync_id = ?',
+          whereArgs: [item.id, item.id],
+        );
+        if (mounted) {
+          SnackBarMsg.success(context, 'Laporan inspeksi berhasil dihapus.');
+          _loadData();
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        SnackBarMsg.danger(context, 'Gagal menghapus inspeksi: $e');
+      }
+    }
   }
 
   Widget _buildDetailRow(String label, String value) {

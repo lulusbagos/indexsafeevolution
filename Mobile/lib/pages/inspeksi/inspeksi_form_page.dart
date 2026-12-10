@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
+import '../../models/inspection_hub_model.dart';
 import '../../services/api.dart';
 import '../../services/database.dart';
 import '../../services/inspection_question_service.dart';
@@ -18,10 +19,11 @@ import '../../widgets/top_bar.dart';
 import '../../widgets/professional_success_sheet.dart';
 
 class InspeksiFormPage extends StatefulWidget {
-  const InspeksiFormPage(this.module, {this.idx, super.key});
+  const InspeksiFormPage(this.module, {this.idx, this.editItem, super.key});
 
   final Module module;
   final int? idx;
+  final InspectionReportItem? editItem;
 
   @override
   State<InspeksiFormPage> createState() => _InspeksiFormPageState();
@@ -152,8 +154,55 @@ class _InspeksiFormPageState extends State<InspeksiFormPage> {
       _jenisInspeksi = 'INSPEKSI MINGGUAN (WEEKLY)';
     }
     _initCheckpoints();
+    if (widget.editItem != null) {
+      _prefillFromEditItem(widget.editItem!);
+    }
     _loadAreasFromMaster();
-    _fillGpsFromDevice(silent: true);
+    if (widget.editItem == null) {
+      _fillGpsFromDevice(silent: true);
+    }
+  }
+
+  void _prefillFromEditItem(InspectionReportItem item) {
+    final parsedDate = DateTime.tryParse(item.tanggal);
+    if (parsedDate != null) _tanggal = parsedDate;
+    final tParts = item.waktu.split(':');
+    if (tParts.length >= 2) {
+      final h = int.tryParse(tParts[0]);
+      final m = int.tryParse(tParts[1]);
+      if (h != null && m != null) {
+        _waktu = TimeOfDay(hour: h.clamp(0, 23), minute: m.clamp(0, 59));
+      }
+    }
+    if (item.jenisInspeksi.isNotEmpty) {
+      _jenisInspeksi = item.jenisInspeksi;
+    }
+    _area = item.area;
+    if (item.lokasi.isNotEmpty) {
+      _selectedBenchmark = item.lokasi;
+      _detilLokasiCtrl.text = item.lokasi;
+    }
+    if ((item.detilLokasi ?? '').isNotEmpty) {
+      _lokasiSpesifikCtrl.text = item.detilLokasi!;
+    }
+    if ((item.catatan ?? '').isNotEmpty) {
+      _catatanCtrl.text = item.catatan!;
+    }
+    if ((item.pja ?? '').isNotEmpty || (item.nikPja ?? '').isNotEmpty) {
+      _selectedPja = _PjaCandidate(
+        id: 0,
+        nik: item.nikPja ?? '',
+        nama: item.pja ?? '',
+        jabatan: 'PJA',
+        departemen: item.departemenPja ?? '',
+        perusahaan: '',
+      );
+    }
+    for (var cp in _checkpoints) {
+      if (item.scores.containsKey(cp.key)) {
+        cp.score = item.scores[cp.key]!;
+      }
+    }
   }
 
   @override
@@ -1524,6 +1573,50 @@ class _InspeksiFormPageState extends State<InspeksiFormPage> {
       }
       if (primaryPhoto != null) {
         insertValues['image'] = primaryPhoto.path;
+      }
+
+      if (widget.editItem != null) {
+        final edit = widget.editItem!;
+        if (edit.isOfflinePending) {
+          await _db.update('inspection_trans', insertValues, edit.id);
+          if (!mounted) return;
+          setState(() => _isSaving = false);
+          SnackBarMsg.success(context, 'Draft inspeksi berhasil diperbarui.');
+          Navigator.pop(context, true);
+          return;
+        } else {
+          final updateBody = <String, dynamic>{
+            'tanggal': tanggalFormatted,
+            'waktu': waktuFormatted,
+            'area': _area,
+            'lokasi': lokasiFormatted,
+            'detil_lokasi': detilLokasiFormatted,
+            'jenis_inspeksi': _jenisInspeksi,
+            'pja': pjaName,
+            'nik_pja': pjaNik,
+            'departemen_pja': pjaDept,
+            'catatan': catatanFormatted,
+          };
+          for (var cp in _checkpoints) {
+            updateBody['q${cp.key}'] = cp.score;
+          }
+          await _api.dio.put('/tran/inspection/${edit.id}', data: updateBody);
+          final localUpdate = Map<String, dynamic>.from(insertValues)
+            ..['id'] = edit.id
+            ..['sync_id'] = edit.id;
+          final db = await _db.database;
+          await db.update(
+            'inspection_trans',
+            localUpdate,
+            where: 'id = ? OR sync_id = ?',
+            whereArgs: [edit.id, edit.id],
+          );
+          if (!mounted) return;
+          setState(() => _isSaving = false);
+          SnackBarMsg.success(context, 'Laporan inspeksi berhasil diperbarui.');
+          Navigator.pop(context, true);
+          return;
+        }
       }
 
       final insertedId = await _db.insert('inspection_trans', insertValues);
