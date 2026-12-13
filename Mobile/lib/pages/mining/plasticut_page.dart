@@ -182,7 +182,7 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
   @override
   bool get wantKeepAlive => true;
 
-  String? _organisasi;
+  final _organisasiCtrl = TextEditingController();
   final _deptCtrl = TextEditingController();
   final _lokasiCtrl = TextEditingController();
   DateTime _periodeDate = DateTime.now();
@@ -212,8 +212,11 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
   @override
   void initState() {
     super.initState();
-    _organisasi = widget.masters.companies.isNotEmpty ? widget.masters.companies.first.namaPerusahaan : null;
     final prof = PreferenceService.getProfile();
+    final comp = (prof?.company ?? '').trim();
+    final dept = (prof?.depart ?? '').trim();
+    _organisasiCtrl.text = comp.isNotEmpty ? comp : 'PT INDEXIM COALINDO';
+    _deptCtrl.text = dept.isNotEmpty ? dept : '-';
     if (prof != null) {
       _dibuatOlehCtrl.text = prof.namaLengkap ?? '';
     }
@@ -221,6 +224,7 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
 
   @override
   void dispose() {
+    _organisasiCtrl.dispose();
     _deptCtrl.dispose();
     _lokasiCtrl.dispose();
     for (final r in _kegiatanRows) {
@@ -270,8 +274,8 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
   }
 
   Future<void> _submit() async {
-    if ((_organisasi ?? '').isEmpty) {
-      _showSnack('Pilih Nama Organisasi/Instansi terlebih dahulu', isError: true);
+    if (_organisasiCtrl.text.trim().isEmpty) {
+      _showSnack('Nama Organisasi/Instansi wajib terisi', isError: true);
       return;
     }
     for (int i = 0; i < _kegiatanRows.length; i++) {
@@ -296,7 +300,7 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
     }
 
     final payload = {
-      'organisasi': _organisasi,
+      'organisasi': _organisasiCtrl.text.trim(),
       'departemen': _deptCtrl.text.trim(),
       'lokasi': _lokasiCtrl.text.trim(),
       'periode': DateFormat('yyyy-MM-dd').format(_periodeDate),
@@ -344,39 +348,32 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final depts = widget.masters.departmentsByCompany[_organisasi ?? ''] ?? const <String>[];
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
         _sectionCard(
           step: 'A',
-          title: 'Informasi Umum',
+          title: 'Informasi Umum (Sesuai Profil Login)',
           accent: _kTeal,
           child: Column(
             children: [
-              DropdownButtonFormField<String>(
-                initialValue: _organisasi,
-                isExpanded: true,
-                decoration: _inputDeco('1. Nama Organisasi/Instansi *'),
-                items: widget.masters.companies
-                    .map((c) => DropdownMenuItem(value: c.namaPerusahaan, child: Text(c.namaPerusahaan)))
-                    .toList(),
-                onChanged: (v) => setState(() {
-                  _organisasi = v;
-                  _deptCtrl.clear();
-                }),
+              TextFormField(
+                controller: _organisasiCtrl,
+                readOnly: true,
+                decoration: _inputDeco('1. Nama Organisasi/Instansi *').copyWith(
+                  fillColor: const Color(0xFFF1F5F9),
+                  suffixIcon: const Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                ),
               ),
               const SizedBox(height: 10),
-              if (depts.isNotEmpty)
-                DropdownButtonFormField<String>(
-                  initialValue: depts.contains(_deptCtrl.text) ? _deptCtrl.text : null,
-                  isExpanded: true,
-                  decoration: _inputDeco('2. Departemen / Subcon'),
-                  items: depts.map((d) => DropdownMenuItem(value: d, child: Text(d))).toList(),
-                  onChanged: (v) => setState(() => _deptCtrl.text = v ?? ''),
-                )
-              else
-                TextFormField(controller: _deptCtrl, decoration: _inputDeco('2. Departemen / Subcon')),
+              TextFormField(
+                controller: _deptCtrl,
+                readOnly: true,
+                decoration: _inputDeco('2. Departemen / Subcon').copyWith(
+                  fillColor: const Color(0xFFF1F5F9),
+                  suffixIcon: const Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                ),
+              ),
               const SizedBox(height: 10),
               TextFormField(controller: _lokasiCtrl, decoration: _inputDeco('3. Lokasi')),
               const SizedBox(height: 10),
@@ -430,6 +427,7 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
                             ),
                         ],
                       ),
+                      const SizedBox(height: 8),
                       TextFormField(
                         controller: r.namaCtrl,
                         maxLines: 2,
@@ -642,7 +640,7 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
 
   // BOK State
   DateTime _bokDate = DateTime.now();
-  String? _bokCompany;
+  final _bokCompanyCtrl = TextEditingController();
   String? _bokArea;
   final _bokAreaLainCtrl = TextEditingController();
   final _bokOrgCtrl = TextEditingController(text: '0');
@@ -665,7 +663,7 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
 
   // Pickup State
   DateTime _pickupDate = DateTime.now();
-  String? _pickupCompany;
+  final _pickupCompanyCtrl = TextEditingController();
   String? _pickupLoc;
   bool _pickupDiambil = true;
   final _pickupKetCtrl = TextEditingController();
@@ -673,16 +671,20 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
   @override
   void initState() {
     super.initState();
-    _bokCompany = widget.masters.companies.isNotEmpty ? widget.masters.companies.first.namaPerusahaan : null;
-    _pickupCompany = _bokCompany;
+    final prof = PreferenceService.getProfile();
+    final comp = (prof?.company ?? '').trim();
+    final defaultComp = comp.isNotEmpty ? comp : 'PT INDEXIM COALINDO';
+    _bokCompanyCtrl.text = defaultComp;
+    _pickupCompanyCtrl.text = defaultComp;
     _bokArea = widget.masters.bokAreas.isNotEmpty ? widget.masters.bokAreas.first : null;
     _pickupLoc = widget.masters.pickupLocations.isNotEmpty ? widget.masters.pickupLocations.first : null;
-    final prof = PreferenceService.getProfile();
     if (prof != null) _bokPetugasCtrl.text = prof.namaLengkap ?? '';
   }
 
   @override
   void dispose() {
+    _bokCompanyCtrl.dispose();
+    _pickupCompanyCtrl.dispose();
     _bokAreaLainCtrl.dispose();
     _bokOrgCtrl.dispose();
     _bokAnorgCtrl.dispose();
@@ -727,7 +729,7 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
     setState(() => _submitting = true);
     final res = await PlasticutService.submitLogBok({
       'tanggal': DateFormat('yyyy-MM-dd').format(_bokDate),
-      'perusahaanNama': _bokCompany ?? 'PT INDEXIM COALINDO',
+      'perusahaanNama': _bokCompanyCtrl.text.trim(),
       'area': _bokArea ?? 'Area Kantor',
       'areaLain': _bokAreaLainCtrl.text.trim(),
       'sampahOrganikKg': double.tryParse(_bokOrgCtrl.text.replaceAll(',', '.')) ?? 0,
@@ -772,7 +774,7 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
     setState(() => _submitting = true);
     final res = await PlasticutService.submitPickup({
       'tanggal': DateFormat('yyyy-MM-dd').format(_pickupDate),
-      'perusahaanNama': _pickupCompany ?? 'PT INDEXIM COALINDO',
+      'perusahaanNama': _pickupCompanyCtrl.text.trim(),
       'lokasiPengambilan': _pickupLoc ?? 'Kantor Utama / Main Office',
       'statusDiambil': _pickupDiambil,
       'keterangan': _pickupKetCtrl.text.trim(),
@@ -786,34 +788,66 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
     if (ok) widget.onSaved();
   }
 
+  Widget _buildModeSegment(int idx, IconData icon, String label, Color accent) {
+    final selected = _subMode == idx;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _subMode = idx),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          decoration: BoxDecoration(
+            color: selected ? accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: selected
+                ? [BoxShadow(color: accent.withValues(alpha: 0.25), blurRadius: 6, offset: const Offset(0, 2))]
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 15, color: selected ? Colors.white : const Color(0xFF64748B)),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? Colors.white : const Color(0xFF475569),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              label: const Text('Logbook Sampah (BOK)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-              selected: _subMode == 0,
-              selectedColor: _kTeal.withValues(alpha: 0.18),
-              onSelected: (_) => setState(() => _subMode = 0),
-            ),
-            ChoiceChip(
-              label: const Text('Mesin Pirolisis', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-              selected: _subMode == 1,
-              selectedColor: _kAmber.withValues(alpha: 0.18),
-              onSelected: (_) => setState(() => _subMode = 1),
-            ),
-            ChoiceChip(
-              label: const Text('Titik Pengambilan', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-              selected: _subMode == 2,
-              selectedColor: _kSky.withValues(alpha: 0.18),
-              onSelected: (_) => setState(() => _subMode = 2),
-            ),
-          ],
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+            boxShadow: const [BoxShadow(color: Color(0x06000000), blurRadius: 8, offset: Offset(0, 2))],
+          ),
+          child: Row(
+            children: [
+              _buildModeSegment(0, Icons.delete_sweep_rounded, 'Logbook BOK', _kTeal),
+              _buildModeSegment(1, Icons.local_fire_department_rounded, 'Pirolisis', _kAmber),
+              _buildModeSegment(2, Icons.local_shipping_rounded, 'Titik Pickup', _kSky),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         if (_subMode == 0)
@@ -825,14 +859,13 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
               children: [
                 _datePickerBox('Tanggal', _bokDate, (d) => setState(() => _bokDate = d), context),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _bokCompany,
-                  isExpanded: true,
-                  decoration: _inputDeco('Perusahaan *'),
-                  items: widget.masters.companies
-                      .map((c) => DropdownMenuItem(value: c.namaPerusahaan, child: Text(c.namaPerusahaan)))
-                      .toList(),
-                  onChanged: (v) => setState(() => _bokCompany = v),
+                TextFormField(
+                  controller: _bokCompanyCtrl,
+                  readOnly: true,
+                  decoration: _inputDeco('Perusahaan *').copyWith(
+                    fillColor: const Color(0xFFF1F5F9),
+                    suffixIcon: const Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
@@ -1002,14 +1035,13 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
               children: [
                 _datePickerBox('Tanggal Pengambilan', _pickupDate, (d) => setState(() => _pickupDate = d), context),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _pickupCompany,
-                  isExpanded: true,
-                  decoration: _inputDeco('Perusahaan *'),
-                  items: widget.masters.companies
-                      .map((c) => DropdownMenuItem(value: c.namaPerusahaan, child: Text(c.namaPerusahaan)))
-                      .toList(),
-                  onChanged: (v) => setState(() => _pickupCompany = v),
+                TextFormField(
+                  controller: _pickupCompanyCtrl,
+                  readOnly: true,
+                  decoration: _inputDeco('Perusahaan *').copyWith(
+                    fillColor: const Color(0xFFF1F5F9),
+                    suffixIcon: const Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
@@ -1241,12 +1273,15 @@ class _ReportAnalisaTabState extends State<_ReportAnalisaTab> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      initialValue: widget.companyFilter,
+                      initialValue: (widget.companyFilter.isEmpty ||
+                              widget.masters.activeCompanies.contains(widget.companyFilter))
+                          ? widget.companyFilter
+                          : '',
                       isExpanded: true,
-                      decoration: _inputDeco('Perusahaan'),
+                      decoration: _inputDeco('Perusahaan (Sesuai Data)'),
                       items: [
                         const DropdownMenuItem(value: '', child: Text('Semua Perusahaan')),
-                        ...widget.masters.companies.map((c) => DropdownMenuItem(value: c.namaPerusahaan, child: Text(c.namaPerusahaan))),
+                        ...widget.masters.activeCompanies.map((c) => DropdownMenuItem(value: c, child: Text(c))),
                       ],
                       onChanged: (v) => widget.onFilterChanged(widget.month, widget.year, v ?? ''),
                     ),

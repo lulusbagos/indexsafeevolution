@@ -25,29 +25,23 @@ class PlasticutCompany {
 
 class PlasticutMasterBundle {
   final List<PlasticutCompany> companies;
+  final List<String> activeCompanies;
   final Map<String, List<String>> departmentsByCompany;
   final List<String> bokAreas;
   final List<String> pickupLocations;
 
   PlasticutMasterBundle({
     required this.companies,
+    this.activeCompanies = const [],
     required this.departmentsByCompany,
     required this.bokAreas,
     required this.pickupLocations,
   });
 
   factory PlasticutMasterBundle.fallback() => PlasticutMasterBundle(
-        companies: [
-          PlasticutCompany(id: 1, namaPerusahaan: 'PT INDEXIM COALINDO'),
-          PlasticutCompany(id: 2, namaPerusahaan: 'PT UNGGUL DINAMIKA UTAMA'),
-          PlasticutCompany(id: 3, namaPerusahaan: 'PT MEGA GLOBAL ENERGI'),
-          PlasticutCompany(id: 4, namaPerusahaan: 'PT KALIMANTAN PRIMA PERSADA'),
-          PlasticutCompany(id: 5, namaPerusahaan: 'PT KALIMANTAN CITRA BARA'),
-          PlasticutCompany(id: 6, namaPerusahaan: 'PT MULTI HARAPAN UTAMA'),
-        ],
-        departmentsByCompany: {
-          'PT INDEXIM COALINDO': ['ENVIRONMENTAL', 'QHSE', 'OPERATION', 'MINING & JO SOUTH', 'FACILITIES MANAGEMENT & SCM'],
-        },
+        companies: const [],
+        activeCompanies: const [],
+        departmentsByCompany: const {},
         bokAreas: const [
           'Area Kantor',
           'Area Tempat Parkir/Taman/Jalan',
@@ -284,10 +278,12 @@ class PlasticutService {
       });
       final areas = _asList(map['bokAreas']).map((e) => e.toString()).toList();
       final locs = _asList(map['pickupLocations']).map((e) => e.toString()).toList();
+      final active = _asList(map['activeCompanies']).map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
 
       return PlasticutMasterBundle(
-        companies: companies.isNotEmpty ? companies : PlasticutMasterBundle.fallback().companies,
-        departmentsByCompany: depts.isNotEmpty ? depts : PlasticutMasterBundle.fallback().departmentsByCompany,
+        companies: companies,
+        activeCompanies: active,
+        departmentsByCompany: depts,
         bokAreas: areas.isNotEmpty ? areas : PlasticutMasterBundle.fallback().bokAreas,
         pickupLocations: locs.isNotEmpty ? locs : PlasticutMasterBundle.fallback().pickupLocations,
       );

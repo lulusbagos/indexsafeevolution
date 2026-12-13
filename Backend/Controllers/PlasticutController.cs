@@ -274,10 +274,26 @@ namespace Indexsafe.Api.Controllers
                     }
                 }
 
+                var activeCompanies = new List<string>();
+                const string sqlActiveComp = @"
+                    SELECT DISTINCT val FROM (
+                        SELECT LTRIM(RTRIM(perusahaan_nama)) AS val FROM dbo.tbl_t_plasticut_log_bok WHERE ISNULL(LTRIM(RTRIM(perusahaan_nama)),'') <> ''
+                        UNION
+                        SELECT LTRIM(RTRIM(organisasi)) AS val FROM dbo.tbl_t_plasticut_laporan WHERE ISNULL(LTRIM(RTRIM(organisasi)),'') <> ''
+                        UNION
+                        SELECT LTRIM(RTRIM(perusahaan_nama)) AS val FROM dbo.tbl_t_plasticut_log_bok_pickup WHERE ISNULL(LTRIM(RTRIM(perusahaan_nama)),'') <> ''
+                    ) t ORDER BY val;";
+                await using (var cmd = new SqlCommand(sqlActiveComp, conn))
+                await using (var r = await cmd.ExecuteReaderAsync())
+                {
+                    while (await r.ReadAsync()) activeCompanies.Add(r.GetString(0));
+                }
+
                 return Ok(new
                 {
                     status = true,
                     companies,
+                    activeCompanies,
                     departmentsByCompany = depts,
                     bokAreas = areas.Count > 0 ? areas.ToArray() : BokAreaOptions,
                     pickupLocations = pickupLocs.Count > 0 ? pickupLocs.ToArray() : DefaultPickupLocations,
