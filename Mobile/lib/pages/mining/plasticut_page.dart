@@ -353,16 +353,15 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
       children: [
         _sectionCard(
           step: 'A',
-          title: 'Informasi Umum (Sesuai Profil Login)',
+          title: 'Informasi Umum',
           accent: _kTeal,
           child: Column(
             children: [
               TextFormField(
                 controller: _organisasiCtrl,
                 readOnly: true,
-                decoration: _inputDeco('1. Nama Organisasi/Instansi *').copyWith(
-                  fillColor: const Color(0xFFF1F5F9),
-                  suffixIcon: const Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                decoration: _inputDeco('1. Nama Organisasi / Instansi').copyWith(
+                  prefixIcon: const Icon(Icons.business_rounded, size: 18, color: _kTeal),
                 ),
               ),
               const SizedBox(height: 10),
@@ -370,8 +369,7 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
                 controller: _deptCtrl,
                 readOnly: true,
                 decoration: _inputDeco('2. Departemen / Subcon').copyWith(
-                  fillColor: const Color(0xFFF1F5F9),
-                  suffixIcon: const Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                  prefixIcon: const Icon(Icons.account_tree_outlined, size: 18, color: _kTeal),
                 ),
               ),
               const SizedBox(height: 10),
@@ -514,7 +512,7 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
         const SizedBox(height: 12),
         _sectionCard(
           step: 'E',
-          title: 'Hasil dan Dampak (Otomatis)',
+          title: 'Hasil dan Dampak',
           accent: _kTeal,
           child: Row(
             children: [
@@ -862,9 +860,8 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
                 TextFormField(
                   controller: _bokCompanyCtrl,
                   readOnly: true,
-                  decoration: _inputDeco('Perusahaan *').copyWith(
-                    fillColor: const Color(0xFFF1F5F9),
-                    suffixIcon: const Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                  decoration: _inputDeco('Perusahaan').copyWith(
+                    prefixIcon: const Icon(Icons.business_rounded, size: 18, color: _kTeal),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -925,6 +922,23 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
                   controller: _bokTujuanCtrl,
                   decoration: _inputDeco('Tujuan Akhir (TPS3R / Bank Sampah / Rumah Kompos)'),
                 ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: ['TPS3R', 'Bank Sampah', 'Rumah Kompos', 'Pirolisis'].map((t) {
+                      return ActionChip(
+                        label: Text(t, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _kTeal)),
+                        backgroundColor: _kTeal.withValues(alpha: 0.08),
+                        side: BorderSide(color: _kTeal.withValues(alpha: 0.25)),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() => _bokTujuanCtrl.text = t),
+                      );
+                    }).toList(),
+                  ),
+                ),
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
@@ -948,6 +962,23 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
                 _datePickerBox('Tanggal Operasi', _piroDate, (d) => setState(() => _piroDate = d), context),
                 const SizedBox(height: 10),
                 TextFormField(controller: _piroFeedCtrl, decoration: _inputDeco('Feed Plastik', hint: 'Contoh: PP, LDPE')),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: ['PP', 'LDPE', 'HDPE', 'PS', 'PP, LDPE'].map((f) {
+                      return ActionChip(
+                        label: Text(f, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _kAmber)),
+                        backgroundColor: _kAmber.withValues(alpha: 0.08),
+                        side: BorderSide(color: _kAmber.withValues(alpha: 0.25)),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() => _piroFeedCtrl.text = f),
+                      );
+                    }).toList(),
+                  ),
+                ),
                 const SizedBox(height: 10),
                 TextFormField(controller: _piroJenisCtrl, decoration: _inputDeco('Jenis Plastik', hint: 'Gelas plastik, sedotan, plastik')),
                 const SizedBox(height: 10),
@@ -1038,9 +1069,8 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
                 TextFormField(
                   controller: _pickupCompanyCtrl,
                   readOnly: true,
-                  decoration: _inputDeco('Perusahaan *').copyWith(
-                    fillColor: const Color(0xFFF1F5F9),
-                    suffixIcon: const Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                  decoration: _inputDeco('Perusahaan').copyWith(
+                    prefixIcon: const Icon(Icons.business_rounded, size: 18, color: _kSky),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -1278,7 +1308,7 @@ class _ReportAnalisaTabState extends State<_ReportAnalisaTab> {
                           ? widget.companyFilter
                           : '',
                       isExpanded: true,
-                      decoration: _inputDeco('Perusahaan (Sesuai Data)'),
+                      decoration: _inputDeco('Perusahaan'),
                       items: [
                         const DropdownMenuItem(value: '', child: Text('Semua Perusahaan')),
                         ...widget.masters.activeCompanies.map((c) => DropdownMenuItem(value: c, child: Text(c))),
