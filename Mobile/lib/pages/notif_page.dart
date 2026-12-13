@@ -2177,7 +2177,7 @@ class _NotifPageState extends State<NotifPage> {
           title.contains('realisasi lapangan')) {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const NurseryPage()),
+          MaterialPageRoute(builder: (_) => const NurseryPage(initialFilter: 'Menunggu Persetujuan')),
         ).then((_) => _getData());
         return;
       }

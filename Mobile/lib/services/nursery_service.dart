@@ -279,6 +279,8 @@ class NurserySubmissionRecord {
   final String kategoriTx;
   final String detailTx;
   final String jenisItem;
+  final String aktivitasJson;
+  final String fotoDokumentasiJson;
   final String createdByNik;
   final String createdByNama;
   final String createdAtStr;
@@ -317,6 +319,8 @@ class NurserySubmissionRecord {
     this.kategoriTx = '',
     this.detailTx = '',
     this.jenisItem = '',
+    this.aktivitasJson = '',
+    this.fotoDokumentasiJson = '',
     this.createdByNik = '',
     this.createdByNama = '',
     this.createdAtStr = '',
@@ -370,6 +374,8 @@ class NurserySubmissionRecord {
       kategoriTx: j['kategoriTx']?.toString() ?? '',
       detailTx: j['detailTx']?.toString() ?? '',
       jenisItem: j['jenisItem']?.toString() ?? '',
+      aktivitasJson: j['aktivitasJson']?.toString() ?? '',
+      fotoDokumentasiJson: j['fotoDokumentasiJson']?.toString() ?? '',
       createdByNik: j['createdByNik']?.toString() ?? '',
       createdByNama: j['createdByNama']?.toString() ?? '',
       createdAtStr: j['createdAtStr']?.toString() ?? '',

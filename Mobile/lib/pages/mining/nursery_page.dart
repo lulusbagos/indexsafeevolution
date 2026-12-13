@@ -47,7 +47,9 @@ bool _canApproveStage(NurserySubmissionRecord s, String currentNik) {
 }
 
 class NurseryPage extends StatefulWidget {
-  const NurseryPage({super.key});
+  final String initialFilter;
+
+  const NurseryPage({super.key, this.initialFilter = 'Semua'});
 
   @override
   State<NurseryPage> createState() => _NurseryPageState();
@@ -57,7 +59,7 @@ class _NurseryPageState extends State<NurseryPage> {
   NurseryMasterBundle _masters = NurseryMasterBundle.defaultFallback();
   List<NurseryCompanyOption> _companies = [];
   bool _loading = true;
-  String _historyFilter = 'Semua';
+  late String _historyFilter = widget.initialFilter;
   String _datePreset = '30 Hari';
   DateTime _filterStart = DateTime.now().subtract(const Duration(days: 30));
   DateTime _filterEnd = DateTime.now();
@@ -1211,7 +1213,7 @@ class _NurseryPageState extends State<NurseryPage> {
     final canDelete = s.recordId > 0 && !isFinished && s.status != 'Approved' && (s.createdByNik == currentNik || s.createdByNik.isEmpty);
 
     return InkWell(
-      onTap: isPermintaan ? () => _showTimelineDetailSheet(s, currentNik) : null,
+      onTap: () => _showTimelineDetailSheet(s, currentNik),
       borderRadius: BorderRadius.circular(16),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
@@ -1321,11 +1323,11 @@ class _NurseryPageState extends State<NurseryPage> {
                   Expanded(
                     child: Text(
                       s.status == 'Pending SPV'
-                          ? 'Verifikasi SPV: ${_kSpvMain.nama} (${_kSpvMain.nik})'
+                          ? 'Menunggu Verifikasi SPV'
                           : s.status == 'Pending Supt'
-                              ? 'Approval Supt: ${_kSuptMain.nama} (${_kSuptMain.nik})'
+                              ? 'Menunggu Approval Supt'
                               : s.status == 'Pending Manager'
-                                  ? 'Approval Manager: ${_kMgrMain.nama} (${_kMgrMain.nik})'
+                                  ? 'Menunggu Approval Manager'
                                   : isWaitingField
                                       ? 'Pelaksana: ${s.picLapanganNama.isNotEmpty ? s.picLapanganNama : '-'}'
                                       : isFinished
@@ -1339,25 +1341,41 @@ class _NurseryPageState extends State<NurseryPage> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const Text('Lihat Timeline', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _kSky)),
+                  const Text('Lihat Detail & Timeline', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _kSky)),
                   const Icon(Icons.chevron_right_rounded, size: 15, color: _kSky),
                 ],
               ),
-            ] else if (isPendingSpv || s.spvNama.isNotEmpty || s.approvedBy.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  s.status == 'Pending SPV'
-                      ? 'Menunggu Verifikasi SPV • ${_kSpvMain.nama} (${_kSpvMain.nik})'
-                      : s.status == 'Pending Supt'
-                          ? 'Menunggu Approval Supt • ${_kSuptMain.nama} (${_kSuptMain.nik})'
-                          : s.status == 'Pending Manager'
-                              ? 'Menunggu Approval Manager • ${_kMgrMain.nama} (${_kMgrMain.nik})'
-                              : 'Disetujui oleh: ${s.approvedMgrBy.isNotEmpty ? s.approvedMgrBy : (s.approvedBy.isNotEmpty ? s.approvedBy : s.spvNama)}',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: isPendingSpv ? badgeColor : _kEmerald),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+            ] else ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.status == 'Pending SPV'
+                          ? 'Menunggu Verifikasi SPV'
+                          : s.status == 'Pending Supt'
+                              ? 'Menunggu Approval Supt'
+                              : s.status == 'Pending Manager'
+                                  ? 'Menunggu Approval Manager'
+                                  : s.status == 'Rejected'
+                                      ? 'Ditolak${s.catatanApproval.isNotEmpty ? ': ${s.catatanApproval}' : ''}'
+                                      : (s.approvedMgrBy.isNotEmpty || s.approvedBy.isNotEmpty || s.spvNama.isNotEmpty)
+                                          ? 'Disetujui oleh: ${s.approvedMgrBy.isNotEmpty ? s.approvedMgrBy : (s.approvedBy.isNotEmpty ? s.approvedBy : s.spvNama)}'
+                                          : 'Ketuk untuk lihat detail & timeline',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: isPendingSpv
+                            ? badgeColor
+                            : (s.status == 'Rejected' ? const Color(0xFFDC2626) : _kEmerald),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Text('Lihat Detail', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _kSky)),
+                  const Icon(Icons.chevron_right_rounded, size: 15, color: _kSky),
+                ],
               ),
             ],
 
@@ -1518,17 +1536,72 @@ class _NurseryPageState extends State<NurseryPage> {
       );
 
   Future<void> _showTimelineDetailSheet(NurserySubmissionRecord s, String currentNik) async {
+    final isPermintaan = s.modul == 'Permintaan Bibit';
+    final isRevegetasi = s.modul == 'Revegetasi';
+    final isStl = s.modul == 'STL';
     final isPendingSpv = s.status == 'Pending SPV';
+    final isPendingSupt = s.status == 'Pending Supt';
+    final isPendingMgr = s.status == 'Pending Manager';
     final isWaitingField = s.status == 'Menunggu Penyiapan';
-    final isFinished = s.status.startsWith('Selesai');
+    final isFinished = s.status.startsWith('Selesai') || s.status == 'Approved';
     final isRejected = s.status == 'Rejected';
     final isCancelled = s.status == 'Cancelled';
 
-    final fotoUrl = s.fotoSerahTerima.isNotEmpty
-        ? (s.fotoSerahTerima.startsWith('http')
-            ? s.fotoSerahTerima
-            : '${ApiService.activeBaseUrl}${s.fotoSerahTerima.startsWith('/') ? '' : '/'}${s.fotoSerahTerima}')
-        : '';
+    final canApprove = _canApproveStage(s, currentNik);
+    final canConfirmField = isPermintaan && s.recordId > 0 && isWaitingField && (s.picLapanganNik.isEmpty || s.picLapanganNik == currentNik);
+    final canDelete = s.recordId > 0 && !s.status.startsWith('Selesai') && s.status != 'Approved' && (s.createdByNik == currentNik || s.createdByNik.isEmpty);
+
+    String resolveUrl(String raw) {
+      if (raw.isEmpty) return '';
+      if (raw.startsWith('http')) return raw;
+      return '${ApiService.activeBaseUrl}${raw.startsWith('/') ? '' : '/'}$raw';
+    }
+
+    final fotoUrl = resolveUrl(s.fotoSerahTerima);
+
+    List<Map<String, dynamic>> aktivitasList = [];
+    if (s.aktivitasJson.trim().startsWith('[')) {
+      try {
+        final decoded = jsonDecode(s.aktivitasJson);
+        if (decoded is List) {
+          aktivitasList = decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+      } catch (_) {}
+    }
+
+    List<String> fotoDokList = [];
+    if (s.fotoDokumentasiJson.trim().startsWith('[')) {
+      try {
+        final decoded = jsonDecode(s.fotoDokumentasiJson);
+        if (decoded is List) {
+          fotoDokList = decoded.map((e) => resolveUrl(e.toString())).where((e) => e.isNotEmpty).toList();
+        }
+      } catch (_) {}
+    }
+
+    Widget infoRow(String label, String value) {
+      if (value.trim().isEmpty || value.trim() == '-') return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 112,
+              child: Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+            ),
+            const Text(': ', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+            Expanded(
+              child: Text(value, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _kNavy)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final spvDone = !isPendingSpv && s.status != 'Draft' && !(isRejected && s.approvedBy.isEmpty);
+    final suptDone = isPendingMgr || isWaitingField || isFinished;
+    final mgrDone = isWaitingField || isFinished;
 
     await showModalBottomSheet(
       context: context,
@@ -1559,7 +1632,7 @@ class _NurseryPageState extends State<NurseryPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(s.id, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kSky)),
+                        Text('${s.modul} • ${s.id}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kSky)),
                         const SizedBox(height: 2),
                         Text(s.lokasi, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: _kNavy)),
                       ],
@@ -1588,69 +1661,237 @@ class _NurseryPageState extends State<NurseryPage> {
                 child: ListView(
                   controller: ctrl,
                   children: [
-                    const Text('TIMELINE PROSES PERMINTAAN',
+                    // DETAIL DATA PENGAJUAN (Semua Modul)
+                    const Text('DETAIL DATA PENGAJUAN',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.6)),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          infoRow('Tanggal', s.tanggal),
+                          infoRow('Pelaksana / Mitra', s.pelaksana),
+                          if (s.createdByNama.isNotEmpty)
+                            infoRow('Diinput Oleh', '${s.createdByNama}${s.createdByNik.isNotEmpty ? ' (${s.createdByNik})' : ''}'),
+                          if (isRevegetasi) ...[
+                            infoRow('Team', s.team),
+                            infoRow('Ringkasan', s.ringkasan),
+                            infoRow('Aktivitas Tambahan', s.aktivitasTambahan),
+                          ] else if (isStl) ...[
+                            infoRow('Ringkasan STL', s.ringkasan),
+                          ] else if (!isPermintaan) ...[
+                            infoRow('Kategori Transaksi', s.kategoriTx),
+                            infoRow('Detail Transaksi', s.detailTx),
+                            infoRow('Jenis Tanaman/Material', s.jenisItem),
+                            infoRow('Ringkasan', s.ringkasan),
+                          ] else ...[
+                            infoRow('Keterangan', s.ringkasan),
+                          ],
+                          if (s.catatanApproval.isNotEmpty) infoRow('Catatan Approval', s.catatanApproval),
+                        ],
+                      ),
+                    ),
+
+                    // Detail Aktivitas Revegetasi (jika ada)
+                    if (isRevegetasi && aktivitasList.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      const Text('RINCIAN AKTIVITAS & SPESIES',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.6)),
+                      const SizedBox(height: 8),
+                      ...aktivitasList.asMap().entries.map((entry) {
+                        final idx = entry.key + 1;
+                        final a = entry.value;
+                        final jenis = a['jenisPekerjaan']?.toString() ?? '-';
+                        final detail = a['detailAktivitas']?.toString() ?? '-';
+                        final jam = '${a['jamMulai'] ?? '-'} - ${a['jamSelesai'] ?? '-'}';
+                        final crew = a['jumlahCrew']?.toString() ?? '-';
+                        final hasil = a['hasilKerja']?.toString() ?? '-';
+                        final luas = a['luasHa']?.toString() ?? '-';
+                        final spList = (a['spesies'] is List) ? (a['spesies'] as List) : const [];
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('#$idx • $jenis',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kEmerald)),
+                              const SizedBox(height: 2),
+                              Text(detail, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _kNavy)),
+                              const SizedBox(height: 4),
+                              Text('Jam: $jam • Crew: $crew • Hasil: $hasil • Luas: $luas Ha',
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                              if (spList.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                ...spList.whereType<Map>().map((sp) => Text(
+                                      '• [${sp['kategori'] ?? '-'}] ${sp['nama'] ?? '-'} : ${sp['jumlah'] ?? 0} ${sp['satuan'] ?? ''}',
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                                    )),
+                              ],
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+
+                    // Foto Dokumentasi Revegetasi / STL
+                    if (fotoDokList.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      const Text('FOTO DOKUMENTASI',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.6)),
+                      const SizedBox(height: 8),
+                      ...fotoDokList.map((url) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.network(
+                                url,
+                                height: 180,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Container(
+                                  height: 70,
+                                  alignment: Alignment.center,
+                                  color: const Color(0xFFF1F5F9),
+                                  child: const Text('Lampiran tersimpan di server',
+                                      style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                                ),
+                              ),
+                            ),
+                          )),
+                    ],
+
+                    const SizedBox(height: 16),
+                    const Text('TIMELINE VERIFIKASI & APPROVAL',
                         style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.6)),
                     const SizedBox(height: 12),
 
-                    // Tahap 1: Pemohon
+                    // Tahap 1: Pengajuan / Pemohon
                     _timelineRow(
                       step: '1',
-                      title: 'Diajukan oleh Pemohon',
-                      subtitle: '${s.createdByNama.isNotEmpty ? s.createdByNama : s.ringkasan} (${s.createdByNik})',
+                      title: isPermintaan ? 'Diajukan oleh Pemohon' : 'Input Pengajuan Data',
+                      subtitle: s.createdByNama.isNotEmpty
+                          ? '${s.createdByNama}${s.createdByNik.isNotEmpty ? ' (${s.createdByNik})' : ''}'
+                          : s.pelaksana,
                       time: s.createdAtStr.isNotEmpty ? s.createdAtStr : s.tanggal,
                       state: _TimelineState.done,
                       showLine: true,
                     ),
 
-                    // Tahap 2: Atasan / Penyetuju
+                    if (!isStl)
+                      _timelineRow(
+                        step: '2',
+                        title: isRejected && s.approvedBy.isEmpty
+                            ? 'Ditolak pada Verifikasi SPV'
+                            : isPendingSpv
+                                ? 'Menunggu Verifikasi SPV'
+                                : 'Diverifikasi SPV',
+                        subtitle: isPendingSpv
+                            ? 'SPV Revegetasi & Nursery'
+                            : '${s.approvedBy.isNotEmpty ? s.approvedBy : 'SPV Revegetasi & Nursery'}${s.catatanApproval.isNotEmpty && isRejected && s.approvedSuptBy.isEmpty ? '\nCatatan: ${s.catatanApproval}' : ''}',
+                        time: isPendingSpv ? 'Sedang Menunggu' : (s.approvedAt.isNotEmpty ? s.approvedAt : '-'),
+                        state: isRejected && s.approvedBy.isEmpty
+                            ? _TimelineState.error
+                            : isPendingSpv
+                                ? _TimelineState.active
+                                : isCancelled && !spvDone
+                                    ? _TimelineState.cancelled
+                                    : spvDone
+                                        ? _TimelineState.done
+                                        : _TimelineState.pending,
+                        showLine: true,
+                      ),
+
                     _timelineRow(
-                      step: '2',
-                      title: isRejected
-                          ? 'Ditolak oleh Atasan / Penyetuju'
-                          : isPendingSpv
-                              ? 'Menunggu Persetujuan Atasan / Penyetuju'
-                              : 'Disetujui & Ditugaskan ke Lapangan',
-                      subtitle: '${s.spvNama.isNotEmpty ? s.spvNama : s.approvedBy}${s.catatanApproval.isNotEmpty ? '\nCatatan: ${s.catatanApproval}' : ''}',
-                      time: s.approvedAt.isNotEmpty ? s.approvedAt : (isPendingSpv ? 'Sedang Menunggu' : '-'),
-                      state: isRejected
+                      step: isStl ? '2' : '3',
+                      title: isRejected && (isStl ? s.approvedSuptBy.isEmpty : (s.approvedBy.isNotEmpty && s.approvedSuptBy.isEmpty))
+                          ? 'Ditolak oleh Superintendent'
+                          : isPendingSupt
+                              ? 'Menunggu Approval Supt'
+                              : suptDone
+                                  ? 'Disetujui Superintendent'
+                                  : 'Approval Superintendent',
+                      subtitle: s.approvedSuptBy.isNotEmpty
+                          ? s.approvedSuptBy
+                          : 'Superintendent Environmental',
+                      time: isPendingSupt ? 'Sedang Menunggu' : (suptDone ? 'Selesai' : 'Menunggu Tahap Sebelumnya'),
+                      state: isRejected && (isStl ? s.approvedSuptBy.isEmpty : (s.approvedBy.isNotEmpty && s.approvedSuptBy.isEmpty))
                           ? _TimelineState.error
-                          : isPendingSpv
+                          : isPendingSupt
                               ? _TimelineState.active
-                              : isCancelled && s.approvedAt.isEmpty
+                              : isCancelled && !suptDone
                                   ? _TimelineState.cancelled
-                                  : _TimelineState.done,
+                                  : suptDone
+                                      ? _TimelineState.done
+                                      : _TimelineState.pending,
                       showLine: true,
                     ),
 
-                    // Tahap 3: Pelaksana Lapangan
                     _timelineRow(
-                      step: '3',
-                      title: isFinished
-                          ? 'Dikonfirmasi Pelaksana Lapangan (${s.status})'
-                          : isWaitingField
-                              ? 'Sedang Disiapkan Pelaksana Lapangan'
-                              : isCancelled
-                                  ? 'Dibatalkan'
-                                  : 'Penyiapan & Serah Terima Lapangan',
-                      subtitle: isCancelled
-                          ? 'Oleh ${s.cancelledByNama}${s.catatanCancel.isNotEmpty ? ' • ${s.catatanCancel}' : ''}'
-                          : '${s.picLapanganNama.isNotEmpty ? s.picLapanganNama : 'Menunggu penunjukan'}${s.catatanLapangan.isNotEmpty ? '\nCatatan: ${s.catatanLapangan}' : ''}',
-                      time: isFinished
-                          ? s.confirmedAt
-                          : isCancelled
-                              ? s.cancelledAt
-                              : isWaitingField
-                                  ? 'Sedang Berjalan'
-                                  : 'Menunggu Tahap 2',
-                      state: isFinished
-                          ? _TimelineState.done
-                          : isWaitingField
+                      step: isStl ? '3' : '4',
+                      title: isRejected && s.approvedSuptBy.isNotEmpty
+                          ? 'Ditolak oleh Manager'
+                          : isPendingMgr
+                              ? 'Menunggu Approval Manager'
+                              : mgrDone
+                                  ? 'Disetujui Manager (Sign-off)'
+                                  : 'Approval Manager',
+                      subtitle: s.approvedMgrBy.isNotEmpty
+                          ? s.approvedMgrBy
+                          : 'Manager Environmental',
+                      time: isPendingMgr ? 'Sedang Menunggu' : (mgrDone ? (s.approvedAt.isNotEmpty ? s.approvedAt : 'Selesai') : 'Menunggu Tahap Sebelumnya'),
+                      state: isRejected && s.approvedSuptBy.isNotEmpty
+                          ? _TimelineState.error
+                          : isPendingMgr
                               ? _TimelineState.active
-                              : isCancelled
+                              : isCancelled && !mgrDone
                                   ? _TimelineState.cancelled
-                                  : _TimelineState.pending,
-                      showLine: false,
+                                  : mgrDone
+                                      ? _TimelineState.done
+                                      : _TimelineState.pending,
+                      showLine: isPermintaan,
                     ),
+
+                    if (isPermintaan)
+                      _timelineRow(
+                        step: '5',
+                        title: isFinished
+                            ? 'Dikonfirmasi Pelaksana Lapangan (${s.status})'
+                            : isWaitingField
+                                ? 'Sedang Disiapkan Pelaksana Lapangan'
+                                : isCancelled
+                                    ? 'Dibatalkan'
+                                    : 'Penyiapan & Serah Terima Lapangan',
+                        subtitle: isCancelled
+                            ? 'Oleh ${s.cancelledByNama}${s.catatanCancel.isNotEmpty ? ' • ${s.catatanCancel}' : ''}'
+                            : '${s.picLapanganNama.isNotEmpty ? s.picLapanganNama : 'Menunggu approval selesai'}${s.catatanLapangan.isNotEmpty ? '\nCatatan: ${s.catatanLapangan}' : ''}',
+                        time: isFinished
+                            ? s.confirmedAt
+                            : isCancelled
+                                ? s.cancelledAt
+                                : isWaitingField
+                                    ? 'Sedang Berjalan'
+                                    : 'Menunggu Approval Manager',
+                        state: isFinished
+                            ? _TimelineState.done
+                            : isWaitingField
+                                ? _TimelineState.active
+                                : isCancelled
+                                    ? _TimelineState.cancelled
+                                    : _TimelineState.pending,
+                        showLine: false,
+                      ),
 
                     // Riwayat Pengalihan (jika pernah dialihkan karena roster)
                     if (s.delegationLog.isNotEmpty) ...[
@@ -1753,6 +1994,82 @@ class _NurseryPageState extends State<NurseryPage> {
                   ],
                 ),
               ),
+              if (canApprove || canConfirmField || canDelete) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    if (canDelete)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _handleDeleteSubmission(s);
+                          },
+                          icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                          label: const Text('Hapus', style: TextStyle(fontWeight: FontWeight.w700)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFDC2626),
+                            side: const BorderSide(color: Color(0xFFFECACA)),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                        ),
+                      ),
+                    if (canDelete && (canApprove || canConfirmField)) const SizedBox(width: 8),
+                    if (canApprove) ...[
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _handleApproval(s, 'Reject');
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFDC2626),
+                            side: const BorderSide(color: Color(0xFFFCA5A5)),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          child: const Text('Tolak', style: TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _handleApproval(s, 'Approve');
+                          },
+                          icon: const Icon(Icons.check_circle_outline_rounded, size: 17),
+                          label: Text(
+                            isPermintaan && s.status == 'Pending Manager'
+                                ? 'Setujui & Pilih PIC'
+                                : (isPendingSpv ? 'Verifikasi SPV' : (isPendingSupt ? 'Approve Supt' : 'Approve Manager')),
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _kEmerald,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (canConfirmField)
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _showFieldConfirmSheet(s);
+                          },
+                          icon: const Icon(Icons.fact_check_rounded, size: 17),
+                          label: const Text('Konfirmasi & Foto', style: TextStyle(fontWeight: FontWeight.w800)),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _kSky,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -2080,80 +2397,11 @@ Widget _buildThreeTierApprovalCard({
   bool isStl = false,
   String stepLabel = 'D',
 }) {
-  Widget personRow({
-    required String roleTag,
-    required _ApproverPerson person,
-    required Color accent,
-    required bool isPrimary,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(top: 5),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-      decoration: BoxDecoration(
-        color: isPrimary ? Colors.white : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isPrimary ? accent.withValues(alpha: 0.25) : const Color(0xFFE2E8F0),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: isPrimary ? accent.withValues(alpha: 0.12) : const Color(0xFFE2E8F0),
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: Text(
-              roleTag,
-              style: TextStyle(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
-                color: isPrimary ? accent : const Color(0xFF475569),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              person.nama,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: isPrimary ? FontWeight.w800 : FontWeight.w600,
-                color: _kNavy,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: Text(
-              'NIK ${person.nik}',
-              style: const TextStyle(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF475569),
-                letterSpacing: 0.2,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget timelineNode({
     required String step,
     required String title,
     required String subtitle,
-    required _ApproverPerson mainPerson,
-    required _ApproverPerson backupPerson,
+    required String roleInfo,
     required Color color,
     required bool isLast,
     Widget? trailing,
@@ -2234,9 +2482,28 @@ Widget _buildThreeTierApprovalCard({
                       if (trailing != null) trailing,
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  personRow(roleTag: 'Utama', person: mainPerson, accent: color, isPrimary: true),
-                  personRow(roleTag: 'Backup', person: backupPerson, accent: color, isPrimary: false),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: color.withValues(alpha: 0.2)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.verified_user_outlined, size: 14, color: color),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            roleInfo,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _kNavy),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -2258,8 +2525,7 @@ Widget _buildThreeTierApprovalCard({
             step: '1',
             title: 'Verifikasi SPV',
             subtitle: 'Pemeriksaan awal pengajuan lapangan',
-            mainPerson: _kSpvMain,
-            backupPerson: _kSpvBackup,
+            roleInfo: 'SPV Revegetasi & Nursery • Otomatis ke akun SPV',
             color: _kAmber,
             isLast: false,
             trailing: ChoiceChip(
@@ -2274,8 +2540,7 @@ Widget _buildThreeTierApprovalCard({
           step: isStl ? '1' : '2',
           title: isStl ? 'Verifikasi Supt. Enviro' : 'Approval Supt',
           subtitle: isStl ? 'Verifikasi Serah Terima Lahan' : 'Persetujuan tahap 1 (Superintendent)',
-          mainPerson: _kSuptMain,
-          backupPerson: _kSuptBackup,
+          roleInfo: 'Superintendent Environmental • Otomatis ke akun Supt',
           color: _kSky,
           isLast: false,
         ),
@@ -2283,8 +2548,7 @@ Widget _buildThreeTierApprovalCard({
           step: isStl ? '2' : '3',
           title: isStl ? 'Approval Manager Enviro' : 'Approval Manager',
           subtitle: 'Persetujuan akhir & sign-off sistem',
-          mainPerson: _kMgrMain,
-          backupPerson: _kMgrBackup,
+          roleInfo: 'Manager Environmental • Otomatis ke akun Manager',
           color: _kEmerald,
           isLast: true,
         ),
