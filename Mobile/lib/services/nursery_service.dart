@@ -618,6 +618,26 @@ class NurseryService {
     }
   }
 
+  static Future<Map<String, dynamic>> updateSubmission({
+    required String modul,
+    required int recordId,
+    String? catatan,
+    bool submitDraft = false,
+  }) async {
+    try {
+      final resp = await ApiService().dio.put(
+        '/nursery/submission/${Uri.encodeComponent(modul)}/$recordId',
+        data: {
+          if (catatan != null) 'catatan': catatan,
+          'submitDraft': submitDraft,
+        },
+      );
+      return _asMap(resp.data);
+    } catch (e) {
+      return {'status': false, 'message': 'Gagal memperbarui data: $e'};
+    }
+  }
+
   static Future<bool> deleteSubmission(String modul, int recordId) async {
     try {
       final resp = await ApiService().dio.delete('/nursery/submission/${Uri.encodeComponent(modul)}/$recordId');

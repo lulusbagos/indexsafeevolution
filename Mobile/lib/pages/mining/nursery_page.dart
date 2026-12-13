@@ -150,6 +150,65 @@ class _NurseryPageState extends State<NurseryPage> {
     }
   }
 
+  Future<void> _handleEditSubmission(NurserySubmissionRecord item) async {
+    final isDraft = item.status == 'Draft';
+    final catCtrl = TextEditingController(
+      text: item.modul == 'Revegetasi' ? item.aktivitasTambahan : item.catatanApproval,
+    );
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(
+          isDraft ? 'Edit / Ajukan Draft' : 'Edit Catatan Pengajuan',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${item.modul} (${item.id})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _kSky)),
+            const SizedBox(height: 10),
+            TextField(
+              controller: catCtrl,
+              maxLines: 3,
+              decoration: _sharedInputDeco('Catatan / Keterangan tambahan...'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Batal')),
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop('save'),
+            child: const Text('Simpan'),
+          ),
+          if (isDraft)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: _kEmerald, foregroundColor: Colors.white),
+              onPressed: () => Navigator.of(ctx).pop('submit'),
+              child: const Text('Simpan & Ajukan'),
+            ),
+        ],
+      ),
+    );
+    if (action == null) return;
+    final res = await NurseryService.updateSubmission(
+      modul: item.modul,
+      recordId: item.recordId,
+      catatan: catCtrl.text.trim(),
+      submitDraft: action == 'submit',
+    );
+    if (!mounted) return;
+    final ok = res['status'] == true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res['message']?.toString() ?? (ok ? 'Berhasil diperbarui.' : 'Gagal memperbarui.')),
+        backgroundColor: ok ? _kEmerald : const Color(0xFFDC2626),
+      ),
+    );
+    if (ok) _loadInitial();
+  }
+
   Future<void> _handleDeleteSubmission(NurserySubmissionRecord item) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -1386,7 +1445,19 @@ class _NurseryPageState extends State<NurseryPage> {
                 runSpacing: 6,
                 alignment: WrapAlignment.end,
                 children: [
-                  if (canDelete)
+                  if (canDelete) ...[
+                    OutlinedButton.icon(
+                      onPressed: () => _handleEditSubmission(s),
+                      icon: const Icon(Icons.edit_outlined, size: 14),
+                      label: Text(s.status == 'Draft' ? 'Edit / Ajukan' : 'Edit', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _kSky,
+                        side: const BorderSide(color: Color(0xFFBAE6FD)),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
                     OutlinedButton.icon(
                       onPressed: () => _handleDeleteSubmission(s),
                       icon: const Icon(Icons.delete_outline_rounded, size: 14),
@@ -1399,6 +1470,7 @@ class _NurseryPageState extends State<NurseryPage> {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                     ),
+                  ],
                   if (canCancel)
                     OutlinedButton(
                       onPressed: () => _handleCancel(s),
@@ -1998,7 +2070,23 @@ class _NurseryPageState extends State<NurseryPage> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    if (canDelete)
+                    if (canDelete) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _handleEditSubmission(s);
+                          },
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          label: Text(s.status == 'Draft' ? 'Ajukan' : 'Edit', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _kSky,
+                            side: const BorderSide(color: Color(0xFFBAE6FD)),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () {
@@ -2014,6 +2102,7 @@ class _NurseryPageState extends State<NurseryPage> {
                           ),
                         ),
                       ),
+                    ],
                     if (canDelete && (canApprove || canConfirmField)) const SizedBox(width: 8),
                     if (canApprove) ...[
                       Expanded(
