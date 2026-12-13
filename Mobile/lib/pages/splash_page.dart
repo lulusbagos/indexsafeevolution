@@ -262,7 +262,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                 });
               }
             },
-          );
+          ).timeout(const Duration(seconds: 8), onTimeout: () => false);
         } catch (_) {}
       }
 

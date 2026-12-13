@@ -1378,7 +1378,7 @@ Future<bool> syncUserHistoricalData({
     // 4. Observation Trans
     onProgress?.call('Sinkronisasi Observasi Lapangan...', 50);
     try {
-      final res = await api.getTran('observation?nik=$myNik&limit=150');
+      final res = await api.getTran('observation?nik=$myNik&limit=150').timeout(const Duration(seconds: 6));
       await res.fold((_) async {}, (data) async {
         if (data['data'] is List && (data['data'] as List).isNotEmpty) {
           final existingCols = await DatabaseService.instance.getTableColumns('observation_trans');
@@ -1420,7 +1420,7 @@ Future<bool> syncUserHistoricalData({
     // 5. Inspection Trans
     onProgress?.call('Sinkronisasi Riwayat Inspeksi Tambang...', 62);
     try {
-      final res = await api.getTran('inspection?nik=$myNik&limit=150');
+      final res = await api.getTran('inspection?nik=$myNik&limit=150').timeout(const Duration(seconds: 6));
       await res.fold((_) async {}, (data) async {
         if (data['data'] is List && (data['data'] as List).isNotEmpty) {
           final existingCols = await DatabaseService.instance.getTableColumns('inspection_trans');
