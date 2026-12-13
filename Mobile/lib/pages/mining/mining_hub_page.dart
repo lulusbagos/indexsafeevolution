@@ -6,6 +6,7 @@ import 'imora_early_warning_page.dart';
 import 'jembatan_timbang_page.dart';
 import 'kualitas_air_page.dart';
 import 'nursery_page.dart';
+import 'plasticut_page.dart';
 import 'sea_way_page.dart';
 import 'settling_pond_page.dart';
 import 'slope_stability_page.dart';
@@ -1276,6 +1277,18 @@ class _MiningHubPageState extends State<MiningHubPage> {
               'Monitoring progres penatagunaan lahan bekas tambang, penyebaran tanah pucuk (topsoil), dan persemaian bibit nursery.',
           iotFeatures: ['Drone Multispectral NDVI', 'Topsoil Layer Profiler', 'Seedling Survival Counter'],
         ),
+        MiningMenuItem(
+          code: 'XMINE_PLASTICUT',
+          title: 'Plasticut',
+          categoryLabel: 'PIT TO PORT • 5. ENVIRO',
+          icon: Icons.recycling_rounded,
+          gradientStart: const Color(0xFF0D9488),
+          gradientEnd: const Color(0xFF14B8A6),
+          badge: 'LIVE',
+          description:
+              'Pelaporan aksi pengurangan plastik, logbook timbulan & pengangkutan sampah terpilah (BOK), serta laporan kegiatan mesin pirolisis.',
+          iotFeatures: ['Laporan Aksi Lingkungan', 'Logbook Sampah Terpilah', 'Mesin Pirolisis & PDF'],
+        ),
       ];
       final filtered = _filterItems(items);
       if (filtered.isNotEmpty) {
@@ -1332,7 +1345,10 @@ class _MiningHubPageState extends State<MiningHubPage> {
 
   List<MiningMenuItem> _filterItems(List<MiningMenuItem> items) {
     final accessFiltered = items.where((it) {
-      return _allowedMenus.contains('XMINE_ALL') || _allowedMenus.contains(it.code.toUpperCase());
+      final code = it.code.toUpperCase();
+      return _allowedMenus.contains('XMINE_ALL') ||
+          _allowedMenus.contains(code) ||
+          (code == 'XMINE_PLASTICUT' && _allowedMenus.contains('XMINE_NURSERY'));
     });
     if (_searchQuery.isEmpty) return accessFiltered.toList();
     return accessFiltered.where((it) {
@@ -1493,6 +1509,8 @@ class _MiningHubPageState extends State<MiningHubPage> {
           targetPage = const KualitasAirPage();
         } else if (titleLower.contains('nursery')) {
           targetPage = const NurseryPage();
+        } else if (titleLower.contains('plasticut')) {
+          targetPage = const PlasticutPage();
         } else if (titleLower.contains('jembatan timbang')) {
           targetPage = const JembatanTimbangPage();
         } else if (titleLower.contains('sea way')) {
