@@ -1135,12 +1135,7 @@ namespace Indexsafe.Api.Controllers
 
                         await NotifyApproverGroupAsync(SpvApprovers, $"Permintaan {docNo} Disetujui Manager", $"Permintaan {docNo} telah disetujui Manager ({CurrentName}) dan diteruskan ke Pelaksana: {dto.PicLapanganNama ?? dto.PicLapanganNik}.");
 
-                        if (!string.IsNullOrWhiteSpace(docNo))
-                {
-                    await MarkNurseryNotificationsActionedAsync(docNo);
-                }
-
-                if (!string.IsNullOrWhiteSpace(requesterNik))
+                        if (!string.IsNullOrWhiteSpace(requesterNik))
                         {
                             await SendSapNotificationAsync(
                                 requesterNik,
@@ -1169,6 +1164,9 @@ namespace Indexsafe.Api.Controllers
                     await r.CloseAsync();
 
                     if (CheckStagePermission(currentStatus, spvNikNrs) is { } forbidNrs) return forbidNrs;
+
+                    if (!string.IsNullOrWhiteSpace(docNo))
+                        await MarkNurseryNotificationsActionedAsync(docNo);
 
                     if (isReject)
                     {
@@ -1254,6 +1252,9 @@ namespace Indexsafe.Api.Controllers
 
                     if (CheckStagePermission(currentStatus) is { } forbidStl) return forbidStl;
 
+                    if (!string.IsNullOrWhiteSpace(docNo))
+                        await MarkNurseryNotificationsActionedAsync(docNo);
+
                     if (isReject)
                     {
                         newStatus = "Rejected";
@@ -1314,6 +1315,9 @@ namespace Indexsafe.Api.Controllers
                     await r.CloseAsync();
 
                     if (CheckStagePermission(currentStatus, spvNikRev) is { } forbidRev) return forbidRev;
+
+                    if (!string.IsNullOrWhiteSpace(docNo))
+                        await MarkNurseryNotificationsActionedAsync(docNo);
 
                     if (isReject)
                     {
@@ -1387,11 +1391,6 @@ namespace Indexsafe.Api.Controllers
                             }
                         }
                     }
-                }
-
-                if (!string.IsNullOrWhiteSpace(docNo))
-                {
-                    await MarkNurseryNotificationsActionedAsync(docNo);
                 }
 
                 if (!string.IsNullOrWhiteSpace(requesterNik))
