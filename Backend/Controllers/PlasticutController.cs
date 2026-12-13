@@ -71,6 +71,50 @@ namespace Indexsafe.Api.Controllers
                     created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
                     updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
                 );
+                IF OBJECT_ID('dbo.tbl_m_plasticut_area', 'U') IS NULL
+                CREATE TABLE dbo.tbl_m_plasticut_area (
+                    id INT IDENTITY(1,1) PRIMARY KEY,
+                    nama_area NVARCHAR(255) NOT NULL UNIQUE,
+                    urutan INT NOT NULL DEFAULT 1,
+                    is_active BIT NOT NULL DEFAULT 1,
+                    created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+                );
+                IF OBJECT_ID('dbo.tbl_m_plasticut_lokasi_pickup', 'U') IS NULL
+                CREATE TABLE dbo.tbl_m_plasticut_lokasi_pickup (
+                    id INT IDENTITY(1,1) PRIMARY KEY,
+                    nama_lokasi NVARCHAR(255) NOT NULL UNIQUE,
+                    urutan INT NOT NULL DEFAULT 1,
+                    is_active BIT NOT NULL DEFAULT 1,
+                    created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+                );
+                IF OBJECT_ID('dbo.tbl_r_plasticut_jenis_plastik', 'U') IS NULL
+                CREATE TABLE dbo.tbl_r_plasticut_jenis_plastik (
+                    id INT IDENTITY(1,1) PRIMARY KEY,
+                    kode_plastik NVARCHAR(50) NOT NULL UNIQUE,
+                    nama_plastik NVARCHAR(150) NOT NULL,
+                    contoh_material NVARCHAR(255) NOT NULL DEFAULT '',
+                    is_pirolisis_feed BIT NOT NULL DEFAULT 1,
+                    created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+                );
+                IF OBJECT_ID('dbo.tbl_r_plasticut_log_bok_period_meta', 'U') IS NULL
+                CREATE TABLE dbo.tbl_r_plasticut_log_bok_period_meta (
+                    id BIGINT IDENTITY(1,1) PRIMARY KEY,
+                    perusahaan_nama NVARCHAR(255) NOT NULL,
+                    period_start_year INT NOT NULL,
+                    period_end_year INT NOT NULL,
+                    lokasi_ttd NVARCHAR(255) NOT NULL DEFAULT '',
+                    jabatan_pimpinan NVARCHAR(150) NOT NULL DEFAULT 'Manager Environmental',
+                    nama_pimpinan NVARCHAR(150) NOT NULL DEFAULT 'Aristya Ferdian',
+                    nopeg_pimpinan NVARCHAR(50) NOT NULL DEFAULT '15011810033',
+                    jabatan_pemeriksa NVARCHAR(150) NOT NULL DEFAULT 'SPT Environmental',
+                    nama_pemeriksa NVARCHAR(150) NOT NULL DEFAULT 'Albertus Arief Wibisono',
+                    nopeg_pemeriksa NVARCHAR(50) NOT NULL DEFAULT '18101860174',
+                    jabatan_penyusun NVARCHAR(150) NOT NULL DEFAULT 'SPV Environmental',
+                    nama_penyusun NVARCHAR(150) NOT NULL DEFAULT 'Aminah Iriani',
+                    nopeg_penyusun NVARCHAR(50) NOT NULL DEFAULT '',
+                    created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+                    updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+                );
                 IF OBJECT_ID('dbo.tbl_t_plasticut_laporan', 'U') IS NULL
                 CREATE TABLE dbo.tbl_t_plasticut_laporan (
                     id BIGINT IDENTITY(1,1) PRIMARY KEY,
@@ -200,13 +244,44 @@ namespace Indexsafe.Api.Controllers
                     }
                 }
 
+                var areas = new List<string>();
+                await using (var cmd = new SqlCommand("SELECT nama_area FROM dbo.tbl_m_plasticut_area WHERE is_active = 1 ORDER BY urutan, id", conn))
+                await using (var r = await cmd.ExecuteReaderAsync())
+                {
+                    while (await r.ReadAsync()) areas.Add(r.GetString(0));
+                }
+
+                var pickupLocs = new List<string>();
+                await using (var cmd = new SqlCommand("SELECT nama_lokasi FROM dbo.tbl_m_plasticut_lokasi_pickup WHERE is_active = 1 ORDER BY urutan, id", conn))
+                await using (var r = await cmd.ExecuteReaderAsync())
+                {
+                    while (await r.ReadAsync()) pickupLocs.Add(r.GetString(0));
+                }
+
+                var jenisPlastik = new List<object>();
+                await using (var cmd = new SqlCommand("SELECT kode_plastik, nama_plastik, contoh_material, is_pirolisis_feed FROM dbo.tbl_r_plasticut_jenis_plastik ORDER BY id", conn))
+                await using (var r = await cmd.ExecuteReaderAsync())
+                {
+                    while (await r.ReadAsync())
+                    {
+                        jenisPlastik.Add(new
+                        {
+                            kode = r.GetString(0),
+                            nama = r.GetString(1),
+                            contoh = r.GetString(2),
+                            isPirolisisFeed = r.GetBoolean(3)
+                        });
+                    }
+                }
+
                 return Ok(new
                 {
                     status = true,
                     companies,
                     departmentsByCompany = depts,
-                    bokAreas = BokAreaOptions,
-                    pickupLocations = DefaultPickupLocations,
+                    bokAreas = areas.Count > 0 ? areas.ToArray() : BokAreaOptions,
+                    pickupLocations = pickupLocs.Count > 0 ? pickupLocs.ToArray() : DefaultPickupLocations,
+                    jenisPlastik,
                     reportSigners = new
                     {
                         dibuatOleh = "Aminah Iriani",

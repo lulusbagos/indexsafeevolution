@@ -1,6 +1,14 @@
 -- ============================================================================
 -- Plasticut & Pengelolaan Sampah Terpilah Schema (SQL Server - DB_SAP)
--- Adapted from D:\4. PROJECT\2. Web\Plasticut\schema.sql + Excel Reports
+-- Standard Naming Convention:
+--   tbl_m_* = Master Data
+--   tbl_r_* = Reference / Metadata / Period Rekap
+--   tbl_t_* = Transaction Data
+-- Adapted from D:\4. PROJECT\2. Web\Plasticut\schema.sql + Excel Analisa
+-- ============================================================================
+
+-- ============================================================================
+-- 1. MASTER TABLES (tbl_m_*)
 -- ============================================================================
 
 IF OBJECT_ID('dbo.tbl_m_plasticut_perusahaan', 'U') IS NULL
@@ -26,6 +34,71 @@ BEGIN
         CONSTRAINT uq_tbl_m_plasticut_departemen UNIQUE (nama_perusahaan, departemen)
     );
 END;
+
+IF OBJECT_ID('dbo.tbl_m_plasticut_area', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbl_m_plasticut_area (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        nama_area NVARCHAR(255) NOT NULL UNIQUE,
+        urutan INT NOT NULL DEFAULT 1,
+        is_active BIT NOT NULL DEFAULT 1,
+        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+END;
+
+IF OBJECT_ID('dbo.tbl_m_plasticut_lokasi_pickup', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbl_m_plasticut_lokasi_pickup (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        nama_lokasi NVARCHAR(255) NOT NULL UNIQUE,
+        urutan INT NOT NULL DEFAULT 1,
+        is_active BIT NOT NULL DEFAULT 1,
+        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+END;
+
+-- ============================================================================
+-- 2. REFERENCE / METADATA TABLES (tbl_r_*)
+-- ============================================================================
+
+IF OBJECT_ID('dbo.tbl_r_plasticut_jenis_plastik', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbl_r_plasticut_jenis_plastik (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        kode_plastik NVARCHAR(50) NOT NULL UNIQUE,
+        nama_plastik NVARCHAR(150) NOT NULL,
+        contoh_material NVARCHAR(255) NOT NULL DEFAULT '',
+        is_pirolisis_feed BIT NOT NULL DEFAULT 1,
+        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+END;
+
+IF OBJECT_ID('dbo.tbl_r_plasticut_log_bok_period_meta', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbl_r_plasticut_log_bok_period_meta (
+        id BIGINT IDENTITY(1,1) PRIMARY KEY,
+        perusahaan_nama NVARCHAR(255) NOT NULL,
+        period_start_year INT NOT NULL,
+        period_end_year INT NOT NULL,
+        lokasi_ttd NVARCHAR(255) NOT NULL DEFAULT '',
+        jabatan_pimpinan NVARCHAR(150) NOT NULL DEFAULT 'Manager Environmental',
+        nama_pimpinan NVARCHAR(150) NOT NULL DEFAULT 'Aristya Ferdian',
+        nopeg_pimpinan NVARCHAR(50) NOT NULL DEFAULT '15011810033',
+        jabatan_pemeriksa NVARCHAR(150) NOT NULL DEFAULT 'SPT Environmental',
+        nama_pemeriksa NVARCHAR(150) NOT NULL DEFAULT 'Albertus Arief Wibisono',
+        nopeg_pemeriksa NVARCHAR(50) NOT NULL DEFAULT '18101860174',
+        jabatan_penyusun NVARCHAR(150) NOT NULL DEFAULT 'SPV Environmental',
+        nama_penyusun NVARCHAR(150) NOT NULL DEFAULT 'Aminah Iriani',
+        nopeg_penyusun NVARCHAR(50) NOT NULL DEFAULT '',
+        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        CONSTRAINT uq_tbl_r_plasticut_bok_meta UNIQUE (perusahaan_nama, period_start_year, period_end_year)
+    );
+END;
+
+-- ============================================================================
+-- 3. TRANSACTION TABLES (tbl_t_*)
+-- ============================================================================
 
 IF OBJECT_ID('dbo.tbl_t_plasticut_laporan', 'U') IS NULL
 BEGIN
@@ -122,7 +195,10 @@ BEGIN
     );
 END;
 
--- Seed Companies
+-- ============================================================================
+-- 4. SEED MASTER & REFERENCE DATA
+-- ============================================================================
+
 MERGE dbo.tbl_m_plasticut_perusahaan AS target
 USING (VALUES
     ('PT INDEXIM COALINDO', 'enviro.site@indexim.co.id', 'ktt@indexim.co.id'),
@@ -136,7 +212,6 @@ ON target.nama_perusahaan = src.nama_perusahaan
 WHEN NOT MATCHED THEN
     INSERT (nama_perusahaan, email_hse, email_pjo) VALUES (src.nama_perusahaan, src.email_hse, src.email_pjo);
 
--- Seed Departments
 MERGE dbo.tbl_m_plasticut_departemen AS target
 USING (VALUES
     ('PT INDEXIM COALINDO', 'ADMINISTRATION & COMMERCIAL'),
@@ -180,3 +255,43 @@ USING (VALUES
 ON target.nama_perusahaan = src.nama_perusahaan AND target.departemen = src.departemen
 WHEN NOT MATCHED THEN
     INSERT (nama_perusahaan, departemen) VALUES (src.nama_perusahaan, src.departemen);
+
+MERGE dbo.tbl_m_plasticut_area AS target
+USING (VALUES
+    ('Area Kantor', 1),
+    ('Area Tempat Parkir/Taman/Jalan', 2),
+    ('Area Ruang Tunggu', 3),
+    ('Area Tempat Makan', 4),
+    ('Sampah Kapal (Khusus Pelabuhan)', 5),
+    ('Area Lain (sebutkan jika ada)', 6)
+) AS src(nama_area, urutan)
+ON target.nama_area = src.nama_area
+WHEN NOT MATCHED THEN
+    INSERT (nama_area, urutan) VALUES (src.nama_area, src.urutan);
+
+MERGE dbo.tbl_m_plasticut_lokasi_pickup AS target
+USING (VALUES
+    ('Kantor Utama / Main Office', 1),
+    ('Mess & Camp Karyawan', 2),
+    ('Kantin / Area Makan', 3),
+    ('Workshop & Gudang', 4),
+    ('Port / Pelabuhan', 5),
+    ('TPS3R / Bank Sampah', 6),
+    ('Pos Security & Ruang Tunggu', 7)
+) AS src(nama_lokasi, urutan)
+ON target.nama_lokasi = src.nama_lokasi
+WHEN NOT MATCHED THEN
+    INSERT (nama_lokasi, urutan) VALUES (src.nama_lokasi, src.urutan);
+
+MERGE dbo.tbl_r_plasticut_jenis_plastik AS target
+USING (VALUES
+    ('PP', 'Polypropylene', 'Gelas plastik, sedotan, tutup botol', 1),
+    ('LDPE', 'Low-Density Polyethylene', 'Kantong plastik, plastik kemasan', 1),
+    ('HDPE', 'High-Density Polyethylene', 'Jerigen, botol sampo/oli, pipa', 1),
+    ('PETE', 'Polyethylene Terephthalate', 'Botol air mineral, botol minuman', 0),
+    ('PS', 'Polystyrene', 'Styrofoam, wadah makanan sekali pakai', 1)
+) AS src(kode_plastik, nama_plastik, contoh_material, is_pirolisis_feed)
+ON target.kode_plastik = src.kode_plastik
+WHEN NOT MATCHED THEN
+    INSERT (kode_plastik, nama_plastik, contoh_material, is_pirolisis_feed)
+    VALUES (src.kode_plastik, src.nama_plastik, src.contoh_material, src.is_pirolisis_feed);
