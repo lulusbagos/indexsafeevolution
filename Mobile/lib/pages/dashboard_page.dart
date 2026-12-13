@@ -5832,8 +5832,7 @@ class _DashboardPageState extends State<DashboardPage>
 
                     final visibleModules = allModules.where((m) {
                       if (_allowedMenus.contains(m.code)) return true;
-                      if (m.code == 'X_MINE' &&
-                          _allowedMenus.any((c) => c.startsWith('XMINE_'))) {
+                      if (m.code == 'X_MINE') {
                         return true;
                       }
                       return false;

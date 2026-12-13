@@ -1346,9 +1346,8 @@ class _MiningHubPageState extends State<MiningHubPage> {
   List<MiningMenuItem> _filterItems(List<MiningMenuItem> items) {
     final accessFiltered = items.where((it) {
       final code = it.code.toUpperCase();
-      return _allowedMenus.contains('XMINE_ALL') ||
-          _allowedMenus.contains(code) ||
-          (code == 'XMINE_PLASTICUT' && _allowedMenus.contains('XMINE_NURSERY'));
+      if (code == 'XMINE_PLASTICUT') return true;
+      return _allowedMenus.contains('XMINE_ALL') || _allowedMenus.contains(code);
     });
     if (_searchQuery.isEmpty) return accessFiltered.toList();
     return accessFiltered.where((it) {
