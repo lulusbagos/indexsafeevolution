@@ -272,6 +272,13 @@ class NurserySubmissionRecord {
   final String spvNik;
   final String spvNama;
   final String approvedBy;
+  final String approvedSuptBy;
+  final String approvedMgrBy;
+  final String team;
+  final String aktivitasTambahan;
+  final String kategoriTx;
+  final String detailTx;
+  final String jenisItem;
   final String createdByNik;
   final String createdByNama;
   final String createdAtStr;
@@ -303,6 +310,13 @@ class NurserySubmissionRecord {
     this.spvNik = '',
     this.spvNama = '',
     this.approvedBy = '',
+    this.approvedSuptBy = '',
+    this.approvedMgrBy = '',
+    this.team = '',
+    this.aktivitasTambahan = '',
+    this.kategoriTx = '',
+    this.detailTx = '',
+    this.jenisItem = '',
     this.createdByNik = '',
     this.createdByNama = '',
     this.createdAtStr = '',
@@ -349,6 +363,13 @@ class NurserySubmissionRecord {
       spvNik: j['spvNik']?.toString() ?? '',
       spvNama: j['spvNama']?.toString() ?? '',
       approvedBy: j['approvedBy']?.toString() ?? '',
+      approvedSuptBy: j['approvedSuptBy']?.toString() ?? '',
+      approvedMgrBy: j['approvedMgrBy']?.toString() ?? '',
+      team: j['team']?.toString() ?? '',
+      aktivitasTambahan: j['aktivitasTambahan']?.toString() ?? '',
+      kategoriTx: j['kategoriTx']?.toString() ?? '',
+      detailTx: j['detailTx']?.toString() ?? '',
+      jenisItem: j['jenisItem']?.toString() ?? '',
       createdByNik: j['createdByNik']?.toString() ?? '',
       createdByNama: j['createdByNama']?.toString() ?? '',
       createdAtStr: j['createdAtStr']?.toString() ?? '',
@@ -504,6 +525,20 @@ class NurseryService {
     } on DioException catch (e) {
       final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : e.message;
       throw Exception(msg ?? 'Gagal menyimpan laporan revegetasi');
+    }
+  }
+
+  static Future<String?> uploadPhoto(String filePath, {String folder = 'revegetasi'}) async {
+    try {
+      final form = FormData.fromMap({
+        'folder': folder,
+        'foto': await MultipartFile.fromFile(filePath),
+      });
+      final resp = await ApiService().dio.post('/nursery/upload-photo', data: form);
+      final map = _asMap(resp.data);
+      return map['url']?.toString();
+    } catch (_) {
+      return null;
     }
   }
 

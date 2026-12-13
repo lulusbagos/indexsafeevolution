@@ -35,6 +35,42 @@ namespace Indexsafe.Api.Controllers
             ?? User.FindFirst(ClaimTypes.Name)?.Value
             ?? CurrentNik;
 
+        // Hirarki Approval Nursery & Revegetasi (Utama & Backup)
+        private static readonly (string Nik, string Nama)[] SpvApprovers = new[]
+        {
+            ("26112001205", "Ermie Renita"),
+            ("22111940704", "Moch. Weldy Novian Arif F."),
+        };
+
+        private static readonly (string Nik, string Nama)[] SuptApprovers = new[]
+        {
+            ("18101860174", "Albertus Arief Wibisono"),
+            ("23091810864", "Faisyal Ansyar"),
+        };
+
+        private static readonly (string Nik, string Nama)[] ManagerApprovers = new[]
+        {
+            ("15011810033", "Aristya Ferdian"),
+            ("18101860174", "Albertus Arief Wibisono"),
+        };
+
+        private async Task NotifyApproverGroupAsync((string Nik, string Nama)[] group, string title, string message, string? extraNik = null)
+        {
+            var sent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(extraNik))
+            {
+                sent.Add(extraNik.Trim());
+                await SendSapNotificationAsync(extraNik.Trim(), title, message, "nursery");
+            }
+            foreach (var person in group)
+            {
+                if (sent.Add(person.Nik))
+                {
+                    await SendSapNotificationAsync(person.Nik, title, message, "nursery");
+                }
+            }
+        }
+
         private async Task EnsureExtendedColumnsAsync(SqlConnection conn)
         {
             const string sql = @"
@@ -42,12 +78,20 @@ namespace Indexsafe.Api.Controllers
                     ALTER TABLE dbo.tbl_t_revegetasi_harian ADD perusahaan NVARCHAR(150) NULL, spv_nik NVARCHAR(30) NULL, spv_nama NVARCHAR(120) NULL, approved_at DATETIME2 NULL;
                 IF COL_LENGTH('dbo.tbl_t_revegetasi_harian', 'crew_niks') IS NULL
                     ALTER TABLE dbo.tbl_t_revegetasi_harian ADD crew_niks NVARCHAR(500) NULL;
+                IF COL_LENGTH('dbo.tbl_t_revegetasi_harian', 'team') IS NULL
+                    ALTER TABLE dbo.tbl_t_revegetasi_harian ADD team NVARCHAR(30) NULL, aktivitas_json NVARCHAR(MAX) NULL, aktivitas_tambahan NVARCHAR(1000) NULL, foto_dokumentasi_json NVARCHAR(MAX) NULL, approved_supt_by NVARCHAR(150) NULL, approved_supt_at DATETIME2 NULL, approved_mgr_by NVARCHAR(150) NULL, approved_mgr_at DATETIME2 NULL;
+                IF COL_LENGTH('dbo.tbl_t_revegetasi_detail_spesies', 'material_id') IS NULL
+                    ALTER TABLE dbo.tbl_t_revegetasi_detail_spesies ADD material_id INT NULL, kategori NVARCHAR(40) NULL;
                 IF COL_LENGTH('dbo.tbl_t_nursery_harian', 'perusahaan') IS NULL
                     ALTER TABLE dbo.tbl_t_nursery_harian ADD perusahaan NVARCHAR(150) NULL, pic_nik NVARCHAR(30) NULL, spv_nik NVARCHAR(30) NULL, spv_nama NVARCHAR(120) NULL;
+                IF COL_LENGTH('dbo.tbl_t_nursery_harian', 'kategori_tx') IS NULL
+                    ALTER TABLE dbo.tbl_t_nursery_harian ADD kategori_tx NVARCHAR(60) NULL, detail_tx NVARCHAR(120) NULL, jenis_item NVARCHAR(60) NULL, material_id INT NULL, approved_supt_by NVARCHAR(150) NULL, approved_supt_at DATETIME2 NULL, approved_mgr_by NVARCHAR(150) NULL, approved_mgr_at DATETIME2 NULL;
                 IF COL_LENGTH('dbo.tbl_t_permintaan_bibit', 'pemohon_nik') IS NULL
                     ALTER TABLE dbo.tbl_t_permintaan_bibit ADD pemohon_nik NVARCHAR(30) NULL, spv_nik NVARCHAR(30) NULL, spv_nama NVARCHAR(120) NULL, approved_nama NVARCHAR(120) NULL, approved_at DATETIME2 NULL, catatan_approval NVARCHAR(300) NULL;
                 IF COL_LENGTH('dbo.tbl_t_permintaan_bibit', 'pic_lapangan_nik') IS NULL
                     ALTER TABLE dbo.tbl_t_permintaan_bibit ADD pic_lapangan_nik NVARCHAR(30) NULL, pic_lapangan_nama NVARCHAR(120) NULL, assigned_at DATETIME2 NULL, foto_serah_terima NVARCHAR(500) NULL, catatan_lapangan NVARCHAR(500) NULL, confirmed_by_nik NVARCHAR(30) NULL, confirmed_by_nama NVARCHAR(120) NULL, confirmed_at DATETIME2 NULL, cancelled_by_nik NVARCHAR(30) NULL, cancelled_by_nama NVARCHAR(120) NULL, cancelled_at DATETIME2 NULL, catatan_cancel NVARCHAR(300) NULL, delegation_log NVARCHAR(MAX) NULL;
+                IF COL_LENGTH('dbo.tbl_t_permintaan_bibit', 'approved_supt_by') IS NULL
+                    ALTER TABLE dbo.tbl_t_permintaan_bibit ADD approved_supt_by NVARCHAR(150) NULL, approved_supt_at DATETIME2 NULL, approved_mgr_by NVARCHAR(150) NULL, approved_mgr_at DATETIME2 NULL;
                 IF COL_LENGTH('dbo.tbl_t_permintaan_bibit_detail', 'jumlah_aktual') IS NULL
                     ALTER TABLE dbo.tbl_t_permintaan_bibit_detail ADD jumlah_aktual DECIMAL(18,2) NULL, catatan_revisi NVARCHAR(300) NULL;
             ";
@@ -286,10 +330,12 @@ namespace Indexsafe.Api.Controllers
 
                 const string sqlRev = @"
                     SELECT TOP 50 r.rev_id, ISNULL(r.no_dokumen, CONCAT('REV-', r.rev_id)), r.tanggal,
-                           CONCAT(ISNULL(p.kode_pit,''), ' • ', l.area, ' ', ISNULL(l.sub_area,'')),
-                           CONCAT(j.nama_pekerjaan, ' • ', CAST(r.luas_dikerjakan_ha AS DECIMAL(10,2)), ' Ha'),
+                           CONCAT(ISNULL(p.kode_pit,''), ' • ', l.area, ' ', ISNULL(l.sub_area,''), CASE WHEN ISNULL(l.blok,'') <> '' THEN CONCAT(' • ', l.blok) ELSE '' END),
+                           CONCAT(ISNULL(j.nama_pekerjaan, 'Revegetasi'), ' • ', CAST(r.luas_dikerjakan_ha AS DECIMAL(10,2)), ' Ha'),
                            r.status_approval, ISNULL(r.perusahaan, ISNULL(pel.nama_pelaksana,'-')),
-                           ISNULL(r.spv_nik,''), ISNULL(r.spv_nama,''), ISNULL(r.approved_l1_by,''), ISNULL(r.created_by_nik,'')
+                           ISNULL(r.spv_nik,''), ISNULL(r.spv_nama,''), ISNULL(r.approved_l1_by,''), ISNULL(r.created_by_nik,''),
+                           ISNULL(r.team,''), ISNULL(r.aktivitas_tambahan,''), ISNULL(r.aktivitas_json,''), ISNULL(r.foto_dokumentasi_json,''),
+                           ISNULL(r.approved_supt_by,''), ISNULL(r.approved_mgr_by,'')
                     FROM dbo.tbl_t_revegetasi_harian r
                     LEFT JOIN dbo.tbl_m_lokasi_reklamasi l ON r.lokasi_id = l.lokasi_id
                     LEFT JOIN dbo.tbl_m_pit p ON l.pit_id = p.pit_id
@@ -318,6 +364,12 @@ namespace Indexsafe.Api.Controllers
                             spvNama = r.GetString(8),
                             approvedBy = r.GetString(9),
                             createdByNik = r.GetString(10),
+                            team = r.GetString(11),
+                            aktivitasTambahan = r.GetString(12),
+                            aktivitasJson = r.GetString(13),
+                            fotoDokumentasiJson = r.GetString(14),
+                            approvedSuptBy = r.GetString(15),
+                            approvedMgrBy = r.GetString(16),
                             createdSort = r.GetDateTime(2)
                         });
                     }
@@ -326,12 +378,20 @@ namespace Indexsafe.Api.Controllers
                 const string sqlNrs = @"
                     SELECT TOP 50 n.tx_id, ISNULL(n.no_dokumen, CONCAT('NRS-', n.tx_id)), n.tanggal,
                            ISNULL(l.area, 'Nursery IPM'),
-                           CONCAT(t.nama_tx, ' • ', s.nama_spesies, ' (', n.jumlah, ' ', s.satuan, ')'),
+                           CONCAT(
+                               ISNULL(NULLIF(n.detail_tx,''), ISNULL(t.nama_tx,'Transaksi')),
+                               ' • ',
+                               ISNULL(s.nama_spesies, ISNULL(m.nama_material, ISNULL(n.jenis_item, '-'))),
+                               ' (', n.jumlah, ' ', ISNULL(s.satuan, ISNULL(m.satuan, 'Unit')), ')'
+                           ),
                            n.status_approval, ISNULL(n.perusahaan, ISNULL(pel.nama_pelaksana,'Nursery IPM')),
-                           ISNULL(n.spv_nik,''), ISNULL(n.spv_nama,''), ISNULL(n.approved_l1_by,''), ISNULL(n.created_by_nik,'')
+                           ISNULL(n.spv_nik,''), ISNULL(n.spv_nama,''), ISNULL(n.approved_l1_by,''), ISNULL(n.created_by_nik,''),
+                           ISNULL(n.kategori_tx,''), ISNULL(n.detail_tx,''), ISNULL(n.jenis_item,''),
+                           ISNULL(n.approved_supt_by,''), ISNULL(n.approved_mgr_by,'')
                     FROM dbo.tbl_t_nursery_harian n
                     LEFT JOIN dbo.tbl_m_jenis_transaksi_nursery t ON n.jenis_tx_id = t.jenis_tx_id
                     LEFT JOIN dbo.tbl_m_spesies s ON n.spesies_id = s.spesies_id
+                    LEFT JOIN dbo.tbl_m_material m ON n.material_id = m.material_id
                     LEFT JOIN dbo.tbl_m_lokasi_reklamasi l ON n.lokasi_id = l.lokasi_id
                     LEFT JOIN dbo.tbl_m_pelaksana pel ON n.pelaksana_id = pel.pelaksana_id
                     WHERE CAST(n.tanggal AS DATE) >= @start AND CAST(n.tanggal AS DATE) <= @end
@@ -357,6 +417,11 @@ namespace Indexsafe.Api.Controllers
                             spvNama = r.GetString(8),
                             approvedBy = r.GetString(9),
                             createdByNik = r.GetString(10),
+                            kategoriTx = r.GetString(11),
+                            detailTx = r.GetString(12),
+                            jenisItem = r.GetString(13),
+                            approvedSuptBy = r.GetString(14),
+                            approvedMgrBy = r.GetString(15),
                             createdSort = r.GetDateTime(2)
                         });
                     }
@@ -484,6 +549,29 @@ namespace Indexsafe.Api.Controllers
             }
         }
 
+        [HttpPost("upload-photo")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> UploadNurseryPhoto([FromForm] IFormCollection form)
+        {
+            try
+            {
+                var foto = form.Files["foto"] ?? form.Files["image"] ?? form.Files.FirstOrDefault();
+                if (foto == null || foto.Length == 0)
+                    return BadRequest(new { status = false, message = "File foto wajib dilampirkan." });
+
+                var folder = form["folder"].FirstOrDefault() ?? "revegetasi";
+                var uploadedUrl = await _imageUploadService.UploadAndCompressImageAsync(foto, "nursery", folder);
+                if (string.IsNullOrEmpty(uploadedUrl))
+                    return StatusCode(500, new { status = false, message = "Gagal mengunggah foto." });
+
+                return Ok(new { status = true, url = uploadedUrl });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { status = false, message = ex.Message });
+            }
+        }
+
         [HttpPost("revegetasi")]
         public async Task<IActionResult> SubmitRevegetasi([FromBody] RevegetasiInputDto dto)
         {
@@ -511,7 +599,8 @@ namespace Indexsafe.Api.Controllers
                         UPDATE dbo.tbl_t_revegetasi_harian
                         SET tanggal = @tgl, week_no = @wk, lokasi_id = @loc, perusahaan = @comp, crew = @crew,
                             crew_niks = @crewNiks, jumlah_pekerja = @emp, jam_kerja = @jam, pekerjaan_id = @pkj,
-                            luas_dikerjakan_ha = @luas, status_approval = @st, spv_nik = @spvNik, spv_nama = @spvNama
+                            luas_dikerjakan_ha = @luas, status_approval = @st, spv_nik = @spvNik, spv_nama = @spvNama,
+                            team = @team, aktivitas_json = @aktJson, aktivitas_tambahan = @aktTamb, foto_dokumentasi_json = @fotoJson
                         WHERE rev_id = @id;";
                     await using var ucmd = new SqlCommand(sqlUpd, conn);
                     ucmd.Parameters.AddWithValue("@tgl", DateTime.Parse(dto.Tanggal));
@@ -527,6 +616,10 @@ namespace Indexsafe.Api.Controllers
                     ucmd.Parameters.AddWithValue("@st", targetStatus);
                     ucmd.Parameters.AddWithValue("@spvNik", (object?)dto.SpvNik ?? DBNull.Value);
                     ucmd.Parameters.AddWithValue("@spvNama", (object?)dto.SpvNama ?? DBNull.Value);
+                    ucmd.Parameters.AddWithValue("@team", (object?)dto.Team ?? DBNull.Value);
+                    ucmd.Parameters.AddWithValue("@aktJson", (object?)dto.AktivitasJson ?? DBNull.Value);
+                    ucmd.Parameters.AddWithValue("@aktTamb", (object?)dto.AktivitasTambahan ?? DBNull.Value);
+                    ucmd.Parameters.AddWithValue("@fotoJson", (object?)dto.FotoDokumentasiJson ?? DBNull.Value);
                     ucmd.Parameters.AddWithValue("@id", dto.DraftId.Value);
                     await ucmd.ExecuteNonQueryAsync();
                     revId = dto.DraftId.Value;
@@ -539,10 +632,10 @@ namespace Indexsafe.Api.Controllers
                 {
                     const string sql = @"
                         INSERT INTO dbo.tbl_t_revegetasi_harian
-                            (no_dokumen, tanggal, week_no, lokasi_id, perusahaan, crew, crew_niks, jumlah_pekerja, jam_kerja, pekerjaan_id, luas_dikerjakan_ha, status_approval, created_by_nik, spv_nik, spv_nama)
+                            (no_dokumen, tanggal, week_no, lokasi_id, perusahaan, crew, crew_niks, jumlah_pekerja, jam_kerja, pekerjaan_id, luas_dikerjakan_ha, status_approval, created_by_nik, spv_nik, spv_nama, team, aktivitas_json, aktivitas_tambahan, foto_dokumentasi_json)
                         OUTPUT INSERTED.rev_id
                         VALUES
-                            (@doc, @tgl, @wk, @loc, @comp, @crew, @crewNiks, @emp, @jam, @pkj, @luas, @st, @nik, @spvNik, @spvNama);";
+                            (@doc, @tgl, @wk, @loc, @comp, @crew, @crewNiks, @emp, @jam, @pkj, @luas, @st, @nik, @spvNik, @spvNama, @team, @aktJson, @aktTamb, @fotoJson);";
 
                     await using var cmd = new SqlCommand(sql, conn);
                     cmd.Parameters.AddWithValue("@doc", docNo);
@@ -560,6 +653,10 @@ namespace Indexsafe.Api.Controllers
                     cmd.Parameters.AddWithValue("@nik", CurrentNik);
                     cmd.Parameters.AddWithValue("@spvNik", (object?)dto.SpvNik ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("@spvNama", (object?)dto.SpvNama ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@team", (object?)dto.Team ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@aktJson", (object?)dto.AktivitasJson ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@aktTamb", (object?)dto.AktivitasTambahan ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@fotoJson", (object?)dto.FotoDokumentasiJson ?? DBNull.Value);
 
                     revId = Convert.ToInt64(await cmd.ExecuteScalarAsync());
                 }
@@ -569,10 +666,12 @@ namespace Indexsafe.Api.Controllers
                     foreach (var d in dto.Details)
                     {
                         await using var dcmd = new SqlCommand(
-                            "INSERT INTO dbo.tbl_t_revegetasi_detail_spesies (rev_id, spesies_id, jumlah, satuan) VALUES (@revId, @spId, @jml, @sat);",
+                            "INSERT INTO dbo.tbl_t_revegetasi_detail_spesies (rev_id, spesies_id, material_id, kategori, jumlah, satuan) VALUES (@revId, @spId, @matId, @kat, @jml, @sat);",
                             conn);
                         dcmd.Parameters.AddWithValue("@revId", revId);
                         dcmd.Parameters.AddWithValue("@spId", (object?)d.SpesiesId ?? DBNull.Value);
+                        dcmd.Parameters.AddWithValue("@matId", (object?)d.MaterialId ?? DBNull.Value);
+                        dcmd.Parameters.AddWithValue("@kat", (object?)d.Kategori ?? DBNull.Value);
                         dcmd.Parameters.AddWithValue("@jml", d.Jumlah);
                         dcmd.Parameters.AddWithValue("@sat", d.Satuan ?? "Batang");
                         await dcmd.ExecuteNonQueryAsync();
@@ -581,14 +680,11 @@ namespace Indexsafe.Api.Controllers
 
                 if (targetStatus == "Pending SPV")
                 {
-                    if (!string.IsNullOrWhiteSpace(dto.SpvNik))
-                    {
-                        await SendSapNotificationAsync(
-                            dto.SpvNik!,
-                            "Approval Laporan Revegetasi",
-                            $"{CurrentName} mengajukan laporan Revegetasi ({docNo}, {dto.LuasDikerjakanHa:0.##} Ha) untuk diverifikasi/disetujui.",
-                            "nursery");
-                    }
+                    await NotifyApproverGroupAsync(
+                        SpvApprovers,
+                        "Verifikasi SPV: Laporan Revegetasi",
+                        $"{CurrentName} mengajukan laporan Revegetasi ({docNo}, {dto.LuasDikerjakanHa:0.##} Ha) untuk diverifikasi.",
+                        dto.SpvNik);
                     if (dto.CrewNiks != null)
                     {
                         foreach (var picNik in dto.CrewNiks.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct())
@@ -624,10 +720,10 @@ namespace Indexsafe.Api.Controllers
                 var tgl = DateTime.Parse(dto.Tanggal);
                 const string sql = @"
                     INSERT INTO dbo.tbl_t_nursery_harian
-                        (no_dokumen, tanggal, week_no, bulan, tahun, jenis_tx_id, spesies_id, jumlah, lokasi_id, keterangan, status_approval, created_by_nik, perusahaan, pic_nik, spv_nik, spv_nama)
+                        (no_dokumen, tanggal, week_no, bulan, tahun, jenis_tx_id, spesies_id, material_id, kategori_tx, detail_tx, jenis_item, jumlah, lokasi_id, keterangan, status_approval, created_by_nik, perusahaan, pic_nik, spv_nik, spv_nama)
                     OUTPUT INSERTED.tx_id
                     VALUES
-                        (@doc, @tgl, @wk, @bln, @thn, @jtx, @sp, @jml, @loc, @ket, 'Pending SPV', @nik, @comp, @pic, @spvNik, @spvNama);";
+                        (@doc, @tgl, @wk, @bln, @thn, @jtx, @sp, @matId, @katTx, @detTx, @jnsItem, @jml, @loc, @ket, 'Pending SPV', @nik, @comp, @pic, @spvNik, @spvNama);";
 
                 await using var cmd = new SqlCommand(sql, conn);
                 cmd.Parameters.AddWithValue("@doc", docNo);
@@ -636,7 +732,11 @@ namespace Indexsafe.Api.Controllers
                 cmd.Parameters.AddWithValue("@bln", tgl.Month);
                 cmd.Parameters.AddWithValue("@thn", tgl.Year);
                 cmd.Parameters.AddWithValue("@jtx", dto.JenisTxId);
-                cmd.Parameters.AddWithValue("@sp", dto.SpesiesId);
+                cmd.Parameters.AddWithValue("@sp", dto.SpesiesId.HasValue && dto.SpesiesId.Value > 0 ? dto.SpesiesId.Value : (object)DBNull.Value);
+                cmd.Parameters.AddWithValue("@matId", dto.MaterialId.HasValue && dto.MaterialId.Value > 0 ? dto.MaterialId.Value : (object)DBNull.Value);
+                cmd.Parameters.AddWithValue("@katTx", (object?)dto.KategoriTx ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@detTx", (object?)dto.DetailTx ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@jnsItem", (object?)dto.JenisItem ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@jml", dto.Jumlah);
                 cmd.Parameters.AddWithValue("@loc", (object?)dto.LokasiId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@ket", (object?)dto.Keterangan ?? DBNull.Value);
@@ -648,14 +748,11 @@ namespace Indexsafe.Api.Controllers
 
                 var txId = Convert.ToInt64(await cmd.ExecuteScalarAsync());
 
-                if (!string.IsNullOrWhiteSpace(dto.SpvNik))
-                {
-                    await SendSapNotificationAsync(
-                        dto.SpvNik!,
-                        "Approval Transaksi Nursery",
-                        $"{CurrentName} mengajukan transaksi Nursery ({docNo}, {dto.Jumlah} bibit) untuk dilakukan approval.",
-                        "nursery");
-                }
+                await NotifyApproverGroupAsync(
+                    SpvApprovers,
+                    "Verifikasi SPV: Transaksi Nursery",
+                    $"{CurrentName} mengajukan transaksi Nursery ({docNo}, {dto.Jumlah} unit) untuk diverifikasi.",
+                    dto.SpvNik);
                 if (!string.IsNullOrWhiteSpace(dto.PicNik) && dto.PicNik != dto.SpvNik)
                 {
                     await SendSapNotificationAsync(
@@ -749,14 +846,16 @@ namespace Indexsafe.Api.Controllers
                 await conn.OpenAsync();
                 await EnsureExtendedColumnsAsync(conn);
 
-                var newStatus = dto.Action?.Equals("Reject", StringComparison.OrdinalIgnoreCase) == true ? "Rejected" : "Approved";
+                bool isReject = dto.Action?.Equals("Reject", StringComparison.OrdinalIgnoreCase) == true;
                 var approverDisplay = $"{CurrentName} ({CurrentNik})";
                 string requesterNik = "";
                 string docNo = dto.DocumentNo ?? "";
+                string currentStatus = "Pending SPV";
+                string newStatus = isReject ? "Rejected" : "Approved";
 
                 if (dto.Modul == "Permintaan Bibit")
                 {
-                    await using var sel = new SqlCommand("SELECT ISNULL(pemohon_nik,''), request_no, ISNULL(rencana_lokasi,'') FROM dbo.tbl_t_permintaan_bibit WHERE req_id = @id", conn);
+                    await using var sel = new SqlCommand("SELECT ISNULL(pemohon_nik,''), request_no, ISNULL(rencana_lokasi,''), ISNULL(status_approval,'Pending SPV') FROM dbo.tbl_t_permintaan_bibit WHERE req_id = @id", conn);
                     sel.Parameters.AddWithValue("@id", dto.RecordId);
                     string lokasiReq = "";
                     await using var r = await sel.ExecuteReaderAsync();
@@ -765,57 +864,13 @@ namespace Indexsafe.Api.Controllers
                         requesterNik = r.GetString(0);
                         docNo = r.GetString(1);
                         lokasiReq = r.GetString(2);
+                        currentStatus = r.GetString(3);
                     }
                     await r.CloseAsync();
 
-                    bool isApprove = !string.Equals(dto.Action, "Reject", StringComparison.OrdinalIgnoreCase);
-                    if (isApprove)
+                    if (isReject)
                     {
-                        if (string.IsNullOrWhiteSpace(dto.PicLapanganNik))
-                            return BadRequest(new { status = false, message = "Pelaksana Lapangan wajib dipilih saat menyetujui pengajuan." });
-
-                        newStatus = "Menunggu Penyiapan";
-                        await using var upd = new SqlCommand(@"
-                            UPDATE dbo.tbl_t_permintaan_bibit
-                            SET status_approval = @st,
-                                approved_by_nik = @nik,
-                                approved_nama = @nama,
-                                approved_at = SYSDATETIME(),
-                                catatan_approval = @cat,
-                                pic_lapangan_nik = @picNik,
-                                pic_lapangan_nama = @picNama,
-                                assigned_at = SYSDATETIME()
-                            WHERE req_id = @id", conn);
-                        upd.Parameters.AddWithValue("@st", newStatus);
-                        upd.Parameters.AddWithValue("@nik", CurrentNik);
-                        upd.Parameters.AddWithValue("@nama", CurrentName);
-                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
-                        upd.Parameters.AddWithValue("@picNik", dto.PicLapanganNik.Trim());
-                        upd.Parameters.AddWithValue("@picNama", (object?)dto.PicLapanganNama?.Trim() ?? dto.PicLapanganNik.Trim());
-                        upd.Parameters.AddWithValue("@id", dto.RecordId);
-                        await upd.ExecuteNonQueryAsync();
-
-                        // Notifikasi ke Pelaksana Lapangan yang ditunjuk
-                        await SendSapNotificationAsync(
-                            dto.PicLapanganNik.Trim(),
-                            "Tugas Penyiapan Bibit / Material Baru",
-                            $"Anda ditunjuk oleh {CurrentName} untuk menyiapkan permintaan {docNo} (Lokasi: {lokasiReq}).",
-                            "nursery");
-
-                        // Notifikasi ke Pemohon
-                        if (!string.IsNullOrWhiteSpace(requesterNik))
-                        {
-                            await SendSapNotificationAsync(
-                                requesterNik,
-                                $"Permintaan {docNo} Disetujui",
-                                $"Pengajuan {docNo} telah disetujui oleh {CurrentName} dan ditugaskan ke Pelaksana Lapangan: {dto.PicLapanganNama ?? dto.PicLapanganNik}.",
-                                "nursery");
-                        }
-
-                        return Ok(new { status = true, newStatus, approvedBy = approverDisplay });
-                    }
-                    else
-                    {
+                        newStatus = "Rejected";
                         await using var upd = new SqlCommand(
                             "UPDATE dbo.tbl_t_permintaan_bibit SET status_approval = @st, approved_by_nik = @nik, approved_nama = @nama, approved_at = SYSDATETIME(), catatan_approval = @cat WHERE req_id = @id",
                             conn);
@@ -825,12 +880,97 @@ namespace Indexsafe.Api.Controllers
                         upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
                         upd.Parameters.AddWithValue("@id", dto.RecordId);
                         await upd.ExecuteNonQueryAsync();
+
+                        if (currentStatus == "Pending Supt")
+                            await NotifyApproverGroupAsync(SpvApprovers, $"Permintaan {docNo} Ditolak Supt", $"Permintaan {docNo} ditolak oleh Supt ({approverDisplay}). Catatan: {dto.Catatan ?? "-"}");
+                        else if (currentStatus == "Pending Manager")
+                        {
+                            await NotifyApproverGroupAsync(SpvApprovers, $"Permintaan {docNo} Ditolak Manager", $"Permintaan {docNo} ditolak oleh Manager ({approverDisplay}). Catatan: {dto.Catatan ?? "-"}");
+                            await NotifyApproverGroupAsync(SuptApprovers, $"Permintaan {docNo} Ditolak Manager", $"Permintaan {docNo} ditolak oleh Manager ({approverDisplay}). Catatan: {dto.Catatan ?? "-"}");
+                        }
+                    }
+                    else if (currentStatus == "Pending SPV")
+                    {
+                        newStatus = "Pending Supt";
+                        await using var upd = new SqlCommand(
+                            "UPDATE dbo.tbl_t_permintaan_bibit SET status_approval = @st, approved_by_nik = @nik, approved_nama = @nama, approved_at = SYSDATETIME(), catatan_approval = @cat WHERE req_id = @id",
+                            conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@nik", CurrentNik);
+                        upd.Parameters.AddWithValue("@nama", CurrentName);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        await NotifyApproverGroupAsync(SuptApprovers, $"Approval Supt: Permintaan {docNo}", $"Permintaan bibit/material {docNo} ({lokasiReq}) telah diverifikasi SPV ({CurrentName}) dan menunggu approval Supt.");
+                    }
+                    else if (currentStatus == "Pending Supt")
+                    {
+                        newStatus = "Pending Manager";
+                        await using var upd = new SqlCommand(
+                            "UPDATE dbo.tbl_t_permintaan_bibit SET status_approval = @st, approved_supt_by = @app, approved_supt_at = SYSDATETIME(), catatan_approval = @cat WHERE req_id = @id",
+                            conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@app", approverDisplay);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        await NotifyApproverGroupAsync(ManagerApprovers, $"Approval Manager: Permintaan {docNo}", $"Permintaan bibit/material {docNo} ({lokasiReq}) telah disetujui Supt ({CurrentName}) dan menunggu approval Manager.");
+                    }
+                    else
+                    {
+                        if (string.IsNullOrWhiteSpace(dto.PicLapanganNik))
+                            return BadRequest(new { status = false, message = "Pelaksana Lapangan wajib dipilih saat menyetujui pengajuan." });
+
+                        newStatus = "Menunggu Penyiapan";
+                        await using var upd = new SqlCommand(@"
+                            UPDATE dbo.tbl_t_permintaan_bibit
+                            SET status_approval = @st,
+                                approved_mgr_by = @app,
+                                approved_mgr_at = SYSDATETIME(),
+                                approved_by_nik = @nik,
+                                approved_nama = @nama,
+                                approved_at = SYSDATETIME(),
+                                catatan_approval = @cat,
+                                pic_lapangan_nik = @picNik,
+                                pic_lapangan_nama = @picNama,
+                                assigned_at = SYSDATETIME()
+                            WHERE req_id = @id", conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@app", approverDisplay);
+                        upd.Parameters.AddWithValue("@nik", CurrentNik);
+                        upd.Parameters.AddWithValue("@nama", CurrentName);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@picNik", dto.PicLapanganNik.Trim());
+                        upd.Parameters.AddWithValue("@picNama", (object?)dto.PicLapanganNama?.Trim() ?? dto.PicLapanganNik.Trim());
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        await SendSapNotificationAsync(
+                            dto.PicLapanganNik.Trim(),
+                            "Tugas Penyiapan Bibit / Material Baru",
+                            $"Permintaan {docNo} (Lokasi: {lokasiReq}) telah disetujui Manager ({CurrentName}). Mohon segera disiapkan.",
+                            "nursery");
+
+                        await NotifyApproverGroupAsync(SpvApprovers, $"Permintaan {docNo} Disetujui Manager", $"Permintaan {docNo} telah disetujui Manager ({CurrentName}) dan diteruskan ke Pelaksana: {dto.PicLapanganNama ?? dto.PicLapanganNik}.");
+
+                        if (!string.IsNullOrWhiteSpace(requesterNik))
+                        {
+                            await SendSapNotificationAsync(
+                                requesterNik,
+                                $"Permintaan {docNo} Disetujui",
+                                $"Pengajuan {docNo} telah disetujui Manager ({CurrentName}) dan ditugaskan ke Pelaksana Lapangan: {dto.PicLapanganNama ?? dto.PicLapanganNik}.",
+                                "nursery");
+                        }
+
+                        return Ok(new { status = true, newStatus, approvedBy = approverDisplay });
                     }
                 }
                 else if (dto.Modul == "Nursery")
                 {
                     string picNikNrs = "";
-                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,''), ISNULL(pic_nik,'') FROM dbo.tbl_t_nursery_harian WHERE tx_id = @id", conn);
+                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,''), ISNULL(pic_nik,''), ISNULL(status_approval,'Pending SPV') FROM dbo.tbl_t_nursery_harian WHERE tx_id = @id", conn);
                     sel.Parameters.AddWithValue("@id", dto.RecordId);
                     await using var r = await sel.ExecuteReaderAsync();
                     if (await r.ReadAsync())
@@ -838,32 +978,83 @@ namespace Indexsafe.Api.Controllers
                         requesterNik = r.GetString(0);
                         docNo = r.GetString(1);
                         picNikNrs = r.GetString(2);
+                        currentStatus = r.GetString(3);
                     }
                     await r.CloseAsync();
 
-                    await using var upd = new SqlCommand(
-                        "UPDATE dbo.tbl_t_nursery_harian SET status_approval = @st, approved_l1_by = @app, approved_l1_at = SYSDATETIME(), catatan_revisi = @cat WHERE tx_id = @id",
-                        conn);
-                    upd.Parameters.AddWithValue("@st", newStatus);
-                    upd.Parameters.AddWithValue("@app", approverDisplay);
-                    upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
-                    upd.Parameters.AddWithValue("@id", dto.RecordId);
-                    await upd.ExecuteNonQueryAsync();
-
-                    if (!string.IsNullOrWhiteSpace(picNikNrs) && picNikNrs != requesterNik)
+                    if (isReject)
                     {
-                        var stLbl = newStatus == "Approved" ? "DISETUJUI (MASUK DATA)" : "DITOLAK";
-                        await SendSapNotificationAsync(
-                            picNikNrs,
-                            $"Transaksi Nursery {docNo}: {newStatus}",
-                            $"Transaksi Nursery ({docNo}) yang Anda tangani telah {stLbl} oleh {approverDisplay}.",
-                            "nursery");
+                        newStatus = "Rejected";
+                        await using var upd = new SqlCommand(
+                            "UPDATE dbo.tbl_t_nursery_harian SET status_approval = @st, catatan_revisi = @cat WHERE tx_id = @id",
+                            conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        if (currentStatus == "Pending Supt")
+                            await NotifyApproverGroupAsync(SpvApprovers, $"Transaksi Nursery {docNo} Ditolak Supt", $"Transaksi Nursery {docNo} ditolak oleh Supt ({approverDisplay}). Catatan: {dto.Catatan ?? "-"}");
+                        else if (currentStatus == "Pending Manager")
+                        {
+                            await NotifyApproverGroupAsync(SpvApprovers, $"Transaksi Nursery {docNo} Ditolak Manager", $"Transaksi Nursery {docNo} ditolak oleh Manager ({approverDisplay}). Catatan: {dto.Catatan ?? "-"}");
+                            await NotifyApproverGroupAsync(SuptApprovers, $"Transaksi Nursery {docNo} Ditolak Manager", $"Transaksi Nursery {docNo} ditolak oleh Manager ({approverDisplay}). Catatan: {dto.Catatan ?? "-"}");
+                        }
+                    }
+                    else if (currentStatus == "Pending SPV")
+                    {
+                        newStatus = "Pending Supt";
+                        await using var upd = new SqlCommand(
+                            "UPDATE dbo.tbl_t_nursery_harian SET status_approval = @st, approved_l1_by = @app, approved_l1_at = SYSDATETIME(), catatan_revisi = @cat WHERE tx_id = @id",
+                            conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@app", approverDisplay);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        await NotifyApproverGroupAsync(SuptApprovers, $"Approval Supt: Transaksi Nursery {docNo}", $"Transaksi Nursery ({docNo}) telah diverifikasi SPV ({CurrentName}) dan menunggu approval Supt.");
+                    }
+                    else if (currentStatus == "Pending Supt")
+                    {
+                        newStatus = "Pending Manager";
+                        await using var upd = new SqlCommand(
+                            "UPDATE dbo.tbl_t_nursery_harian SET status_approval = @st, approved_supt_by = @app, approved_supt_at = SYSDATETIME(), catatan_revisi = @cat WHERE tx_id = @id",
+                            conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@app", approverDisplay);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        await NotifyApproverGroupAsync(ManagerApprovers, $"Approval Manager: Transaksi Nursery {docNo}", $"Transaksi Nursery ({docNo}) telah disetujui Supt ({CurrentName}) dan menunggu approval Manager.");
+                    }
+                    else
+                    {
+                        newStatus = "Approved";
+                        await using var upd = new SqlCommand(
+                            "UPDATE dbo.tbl_t_nursery_harian SET status_approval = @st, approved_mgr_by = @app, approved_mgr_at = SYSDATETIME(), catatan_revisi = @cat WHERE tx_id = @id",
+                            conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@app", approverDisplay);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        if (!string.IsNullOrWhiteSpace(picNikNrs) && picNikNrs != requesterNik)
+                        {
+                            await SendSapNotificationAsync(
+                                picNikNrs,
+                                $"Transaksi Nursery {docNo}: Approved",
+                                $"Transaksi Nursery ({docNo}) yang Anda tangani telah DISETUJUI (MASUK DATA) oleh Manager ({approverDisplay}).",
+                                "nursery");
+                        }
                     }
                 }
                 else
                 {
                     string crewNiksRev = "";
-                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,''), ISNULL(crew_niks,'') FROM dbo.tbl_t_revegetasi_harian WHERE rev_id = @id", conn);
+                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,''), ISNULL(crew_niks,''), ISNULL(status_approval,'Pending SPV') FROM dbo.tbl_t_revegetasi_harian WHERE rev_id = @id", conn);
                     sel.Parameters.AddWithValue("@id", dto.RecordId);
                     await using var r = await sel.ExecuteReaderAsync();
                     if (await r.ReadAsync())
@@ -871,40 +1062,98 @@ namespace Indexsafe.Api.Controllers
                         requesterNik = r.GetString(0);
                         docNo = r.GetString(1);
                         crewNiksRev = r.GetString(2);
+                        currentStatus = r.GetString(3);
                     }
                     await r.CloseAsync();
 
-                    await using var upd = new SqlCommand(
-                        "UPDATE dbo.tbl_t_revegetasi_harian SET status_approval = @st, approved_l1_by = @app, approved_at = SYSDATETIME(), catatan_revisi = @cat WHERE rev_id = @id",
-                        conn);
-                    upd.Parameters.AddWithValue("@st", newStatus);
-                    upd.Parameters.AddWithValue("@app", approverDisplay);
-                    upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
-                    upd.Parameters.AddWithValue("@id", dto.RecordId);
-                    await upd.ExecuteNonQueryAsync();
-
-                    if (!string.IsNullOrWhiteSpace(crewNiksRev))
+                    if (isReject)
                     {
-                        var stLbl = newStatus == "Approved" ? "DISETUJUI (MASUK DATA)" : "DITOLAK";
-                        foreach (var picNik in crewNiksRev.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Distinct())
+                        newStatus = "Rejected";
+                        await using var upd = new SqlCommand(
+                            "UPDATE dbo.tbl_t_revegetasi_harian SET status_approval = @st, catatan_revisi = @cat WHERE rev_id = @id",
+                            conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        if (currentStatus == "Pending Supt")
+                            await NotifyApproverGroupAsync(SpvApprovers, $"Laporan Revegetasi {docNo} Ditolak Supt", $"Laporan Revegetasi ({docNo}) ditolak oleh Supt ({approverDisplay}). Catatan: {dto.Catatan ?? "-"}");
+                        else if (currentStatus == "Pending Manager")
                         {
-                            if (picNik == requesterNik) continue;
-                            await SendSapNotificationAsync(
-                                picNik,
-                                $"Laporan Revegetasi {docNo}: {newStatus}",
-                                $"Laporan Revegetasi ({docNo}) yang Anda tangani telah {stLbl} oleh {approverDisplay}.",
-                                "nursery");
+                            await NotifyApproverGroupAsync(SpvApprovers, $"Laporan Revegetasi {docNo} Ditolak Manager", $"Laporan Revegetasi ({docNo}) ditolak oleh Manager ({approverDisplay}). Catatan: {dto.Catatan ?? "-"}");
+                            await NotifyApproverGroupAsync(SuptApprovers, $"Laporan Revegetasi {docNo} Ditolak Manager", $"Laporan Revegetasi ({docNo}) ditolak oleh Manager ({approverDisplay}). Catatan: {dto.Catatan ?? "-"}");
+                        }
+                    }
+                    else if (currentStatus == "Pending SPV")
+                    {
+                        newStatus = "Pending Supt";
+                        await using var upd = new SqlCommand(
+                            "UPDATE dbo.tbl_t_revegetasi_harian SET status_approval = @st, approved_l1_by = @app, approved_at = SYSDATETIME(), catatan_revisi = @cat WHERE rev_id = @id",
+                            conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@app", approverDisplay);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        await NotifyApproverGroupAsync(SuptApprovers, $"Approval Supt: Laporan Revegetasi {docNo}", $"Laporan Revegetasi ({docNo}) telah diverifikasi SPV ({CurrentName}) dan menunggu approval Supt.");
+                    }
+                    else if (currentStatus == "Pending Supt")
+                    {
+                        newStatus = "Pending Manager";
+                        await using var upd = new SqlCommand(
+                            "UPDATE dbo.tbl_t_revegetasi_harian SET status_approval = @st, approved_supt_by = @app, approved_supt_at = SYSDATETIME(), catatan_revisi = @cat WHERE rev_id = @id",
+                            conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@app", approverDisplay);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        await NotifyApproverGroupAsync(ManagerApprovers, $"Approval Manager: Laporan Revegetasi {docNo}", $"Laporan Revegetasi ({docNo}) telah disetujui Supt ({CurrentName}) dan menunggu approval Manager.");
+                    }
+                    else
+                    {
+                        newStatus = "Approved";
+                        await using var upd = new SqlCommand(
+                            "UPDATE dbo.tbl_t_revegetasi_harian SET status_approval = @st, approved_mgr_by = @app, approved_mgr_at = SYSDATETIME(), catatan_revisi = @cat WHERE rev_id = @id",
+                            conn);
+                        upd.Parameters.AddWithValue("@st", newStatus);
+                        upd.Parameters.AddWithValue("@app", approverDisplay);
+                        upd.Parameters.AddWithValue("@cat", (object?)dto.Catatan ?? DBNull.Value);
+                        upd.Parameters.AddWithValue("@id", dto.RecordId);
+                        await upd.ExecuteNonQueryAsync();
+
+                        if (!string.IsNullOrWhiteSpace(crewNiksRev))
+                        {
+                            foreach (var picNik in crewNiksRev.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Distinct())
+                            {
+                                if (picNik == requesterNik) continue;
+                                await SendSapNotificationAsync(
+                                    picNik,
+                                    $"Laporan Revegetasi {docNo}: Approved",
+                                    $"Laporan Revegetasi ({docNo}) yang Anda tangani telah DISETUJUI (MASUK DATA) oleh Manager ({approverDisplay}).",
+                                    "nursery");
+                            }
                         }
                     }
                 }
 
                 if (!string.IsNullOrWhiteSpace(requesterNik))
                 {
-                    var statusLabel = newStatus == "Approved" ? "DISETUJUI (APPROVED)" : "DITOLAK (REJECTED)";
+                    var statusLabel = newStatus switch
+                    {
+                        "Pending Supt" => "DIVERIFIKASI SPV (MENUNGGU SUPT)",
+                        "Pending Manager" => "DISETUJUI SUPT (MENUNGGU MANAGER)",
+                        "Approved" => "DISETUJUI MANAGER (FINAL)",
+                        "Rejected" => "DITOLAK (REJECTED)",
+                        _ => newStatus.ToUpperInvariant()
+                    };
                     await SendSapNotificationAsync(
                         requesterNik,
                         $"Status Pengajuan {dto.Modul}: {newStatus}",
-                        $"Pengajuan {dto.Modul} ({docNo}) Anda telah {statusLabel} oleh {approverDisplay}.",
+                        $"Pengajuan {dto.Modul} ({docNo}) Anda: {statusLabel} oleh {approverDisplay}.",
                         "nursery");
                 }
 
@@ -1232,6 +1481,7 @@ namespace Indexsafe.Api.Controllers
         public int WeekNo { get; set; }
         public int LokasiId { get; set; }
         public string? Perusahaan { get; set; }
+        public string? Team { get; set; }
         public string? Crew { get; set; }
         public List<string>? CrewNiks { get; set; }
         public int JumlahPekerja { get; set; }
@@ -1241,12 +1491,17 @@ namespace Indexsafe.Api.Controllers
         public string? StatusApproval { get; set; }
         public string? SpvNik { get; set; }
         public string? SpvNama { get; set; }
+        public string? AktivitasJson { get; set; }
+        public string? AktivitasTambahan { get; set; }
+        public string? FotoDokumentasiJson { get; set; }
         public List<RevegetasiDetailDto>? Details { get; set; }
     }
 
     public class RevegetasiDetailDto
     {
         public int? SpesiesId { get; set; }
+        public int? MaterialId { get; set; }
+        public string? Kategori { get; set; }
         public double Jumlah { get; set; }
         public string? Satuan { get; set; }
     }
@@ -1255,7 +1510,11 @@ namespace Indexsafe.Api.Controllers
     {
         public string Tanggal { get; set; } = "";
         public int JenisTxId { get; set; }
-        public int SpesiesId { get; set; }
+        public int? SpesiesId { get; set; }
+        public int? MaterialId { get; set; }
+        public string? KategoriTx { get; set; }
+        public string? DetailTx { get; set; }
+        public string? JenisItem { get; set; }
         public int Jumlah { get; set; }
         public int? LokasiId { get; set; }
         public string? Keterangan { get; set; }
