@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -883,6 +884,15 @@ class _NurseryPageState extends State<NurseryPage> {
                     subtitle: 'Pengajuan Non-Reklamasi, CSR, Penghijauan Camp & Kantor',
                     badge: 'REQUEST',
                     onTap: () => _openForm(_PermintaanBibitFormPage(masters: _masters, companies: _companies)),
+                  ),
+                  const SizedBox(height: 10),
+                  _actionCard(
+                    icon: Icons.map_rounded,
+                    color: const Color(0xFF7C3AED),
+                    title: 'Input STL',
+                    subtitle: 'Luas Rencana & Aktual, Bulan BA, Foto Form & Shapefile Final',
+                    badge: 'REKLAMASI',
+                    onTap: () => _openForm(_StlFormPage(masters: _masters)),
                   ),
 
                   const SizedBox(height: 20),
@@ -2155,9 +2165,9 @@ class _RevegetasiActivityEntry {
   _RevegetasiActivityEntry({
     required this.jenisPekerjaan,
     required this.detailAktivitas,
-    this.startTime = const TimeOfDay(hour: 7, minute: 0),
-    this.finishTime = const TimeOfDay(hour: 15, minute: 0),
-  })  : crewCtrl = TextEditingController(),
+  })  : startTime = const TimeOfDay(hour: 7, minute: 0),
+        finishTime = const TimeOfDay(hour: 15, minute: 0),
+        crewCtrl = TextEditingController(),
         hasilCtrl = TextEditingController(),
         luasCtrl = TextEditingController();
 
@@ -2689,7 +2699,8 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
                       children: [
                         Row(
                           children: [
-                            Text('Aktivitas #${idx + 1}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kEmerald)),
+                            Text('Aktivitas #${idx + 1} (${act.jamKerja} jam)',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kEmerald)),
                             const Spacer(),
                             if (_activities.length > 1)
                               InkWell(
@@ -3272,7 +3283,20 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
                       .map((d) => DropdownMenuItem(value: d, child: Text(d, overflow: TextOverflow.ellipsis)))
                       .toList(),
                   onChanged: (v) {
-                    if (v != null) setState(() => _detailTx = v);
+                    if (v != null) {
+                      setState(() {
+                        _detailTx = v;
+                        if (_txCategory == 'Transaksi Material') {
+                          for (final cat in ['Polybag', 'Ajir', 'Pupuk', 'Benih', 'Covercrop']) {
+                            if (v.toLowerCase().contains(cat.toLowerCase())) {
+                              _itemCategory = cat;
+                              _syncSelectedAsset();
+                              break;
+                            }
+                          }
+                        }
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 10),
@@ -3400,7 +3424,329 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
 }
 
 // ============================================================================
-// FORM 3: PERMINTAAN BIBIT & MATERIAL
+// FORM 2B: INPUT STL (REKLAMASI)
+// ============================================================================
+
+class _StlFormPage extends StatefulWidget {
+  final NurseryMasterBundle masters;
+  const _StlFormPage({required this.masters});
+
+  @override
+  State<_StlFormPage> createState() => _StlFormPageState();
+}
+
+class _StlFormPageState extends State<_StlFormPage> {
+  NurseryIdName? _pit;
+  String? _selectedArea;
+  DateTime _waktu = DateTime.now();
+  DateTime _bulanBa = DateTime.now();
+  final _rencanaCtrl = TextEditingController();
+  final _aktualCtrl = TextEditingController();
+  String _mitraKerja = 'KPP';
+  final _ketCtrl = TextEditingController();
+  File? _fotoStl;
+  String? _shapefilePath;
+  String? _shapefileName;
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pit = widget.masters.pits.isNotEmpty ? widget.masters.pits.first : null;
+    final areas = _areaOptions;
+    _selectedArea = areas.isNotEmpty ? areas.first : null;
+  }
+
+  @override
+  void dispose() {
+    _rencanaCtrl.dispose();
+    _aktualCtrl.dispose();
+    _ketCtrl.dispose();
+    super.dispose();
+  }
+
+  List<String> get _areaOptions {
+    final locs = _pit == null
+        ? widget.masters.locations
+        : widget.masters.locations.where((l) => l.pitId == _pit!.id || l.kodePit == _pit!.kode).toList();
+    final source = locs.isNotEmpty ? locs : widget.masters.locations;
+    final seen = <String>{};
+    final out = <String>[];
+    for (final l in source) {
+      if (l.area.isNotEmpty && seen.add(l.area)) out.add(l.area);
+    }
+    return out;
+  }
+
+  Future<void> _pickShapefile() async {
+    final res = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['zip', 'shp', 'rar', 'geojson', 'kml'],
+    );
+    if (res != null && res.files.single.path != null && mounted) {
+      setState(() {
+        _shapefilePath = res.files.single.path!;
+        _shapefileName = res.files.single.name;
+      });
+    }
+  }
+
+  Future<void> _submit() async {
+    final rencana = double.tryParse(_rencanaCtrl.text.replaceAll(',', '.')) ?? 0;
+    final aktual = double.tryParse(_aktualCtrl.text.replaceAll(',', '.')) ?? 0;
+    if ((_selectedArea ?? '').isEmpty || (rencana <= 0 && aktual <= 0)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih Area dan isi Luas Rencana / Luas Aktual (Ha)'), backgroundColor: Color(0xFFDC2626)),
+      );
+      return;
+    }
+    setState(() => _submitting = true);
+    String? fotoUrl;
+    String? shpUrl;
+    if (_fotoStl != null) {
+      fotoUrl = await NurseryService.uploadPhoto(_fotoStl!.path, folder: 'stl');
+    }
+    if (_shapefilePath != null) {
+      shpUrl = await NurseryService.uploadFile(_shapefilePath!, folder: 'stl_shapefile');
+    }
+
+    int recId = 0;
+    String docId = 'STL-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    final bulanBaStr = DateFormat('MMMM yyyy').format(_bulanBa);
+    try {
+      final res = await NurseryService.submitStl({
+        'pit': _pit?.nama ?? '',
+        'area': _selectedArea ?? '',
+        'waktu': DateFormat('yyyy-MM-dd HH:mm:ss').format(_waktu),
+        'bulanBa': bulanBaStr,
+        'luasRencanaHa': rencana,
+        'luasAktualHa': aktual,
+        'mitraKerja': _mitraKerja,
+        'keterangan': _ketCtrl.text.trim(),
+        'fotoUrl': fotoUrl,
+        'shapefileUrl': shpUrl,
+      });
+      recId = (res['recordId'] as num?)?.toInt() ?? 0;
+      docId = res['id']?.toString() ?? docId;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: const Color(0xFFDC2626)),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    Navigator.of(context).pop(
+      NurserySubmissionRecord(
+        recordId: recId,
+        id: docId,
+        modul: 'STL',
+        tanggal: DateFormat('dd MMM yyyy').format(_waktu),
+        lokasi: '${_pit?.nama ?? ''} • ${_selectedArea ?? ''}',
+        ringkasan: 'Bulan BA: $bulanBaStr • Rencana ${rencana.toStringAsFixed(2)} Ha / Aktual ${aktual.toStringAsFixed(2)} Ha',
+        status: 'Pending Supt',
+        pelaksana: _mitraKerja,
+        spvNik: _kSuptMain.nik,
+        spvNama: _kSuptMain.nama,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final areas = _areaOptions;
+    const purple = Color(0xFF7C3AED);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF1F5F9),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        foregroundColor: _kNavy,
+        title: const Text('Input STL', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          _premiumFormCard(
+            step: 'A',
+            title: 'Data Serah Terima Lahan (STL)',
+            accent: purple,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DropdownButtonFormField<NurseryIdName>(
+                  initialValue: _pit,
+                  decoration: _sharedInputDeco('Pit'),
+                  items: widget.masters.pits.map((p) => DropdownMenuItem(value: p, child: Text(p.nama))).toList(),
+                  onChanged: (v) => setState(() {
+                    _pit = v;
+                    final next = _areaOptions;
+                    _selectedArea = next.isNotEmpty ? next.first : null;
+                  }),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: areas.contains(_selectedArea) ? _selectedArea : (areas.isNotEmpty ? areas.first : null),
+                  isExpanded: true,
+                  decoration: _sharedInputDeco('Area'),
+                  items: areas.map((a) => DropdownMenuItem(value: a, child: Text(a, overflow: TextOverflow.ellipsis))).toList(),
+                  onChanged: (v) => setState(() => _selectedArea = v),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: _dateSelector('Waktu', _waktu, (d) => setState(() => _waktu = d), context)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: _bulanBa,
+                            firstDate: DateTime(2023),
+                            lastDate: DateTime(2032),
+                          );
+                          if (picked != null) setState(() => _bulanBa = picked);
+                        },
+                        child: InputDecorator(
+                          decoration: _sharedInputDeco('Bulan BA'),
+                          child: Text(DateFormat('MMM yyyy').format(_bulanBa), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _rencanaCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: _sharedInputDeco('Luas Rencana (Ha)', hint: '0.00'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _aktualCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: _sharedInputDeco('Luas Aktual (Ha)', hint: '0.00'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: _mitraKerja,
+                  decoration: _sharedInputDeco('Kontraktor Pelaksana (Mitra Kerja)'),
+                  items: const [
+                    DropdownMenuItem(value: 'KPP', child: Text('KPP')),
+                    DropdownMenuItem(value: 'Unggul Dinamika Utama', child: Text('Unggul Dinamika Utama')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => _mitraKerja = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextFormField(controller: _ketCtrl, maxLines: 2, decoration: _sharedInputDeco('Keterangan / Catatan')),
+                const SizedBox(height: 12),
+                const Text('Foto / Dokumentasi (Input Form STL)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kNavy)),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 78);
+                          if (picked != null && mounted) setState(() => _fotoStl = File(picked.path));
+                        },
+                        icon: const Icon(Icons.camera_alt_outlined, size: 17),
+                        label: const Text('Kamera', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 78);
+                          if (picked != null && mounted) setState(() => _fotoStl = File(picked.path));
+                        },
+                        icon: const Icon(Icons.photo_library_outlined, size: 17),
+                        label: const Text('Galeri', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_fotoStl != null) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.file(_fotoStl!, height: 110, width: double.infinity, fit: BoxFit.cover),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                const Text('Shapefile (Input Shapefile STL Final)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kNavy)),
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  onPressed: _pickShapefile,
+                  icon: const Icon(Icons.upload_file_rounded, size: 18, color: purple),
+                  label: Text(
+                    _shapefileName ?? 'Pilih File Shapefile (.zip / .shp / .kml)',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _kNavy),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _premiumFormCard(
+            step: 'B',
+            title: 'Alur Verifikasi & Approval STL',
+            accent: _kAmber,
+            child: Column(
+              children: [
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const CircleAvatar(radius: 12, backgroundColor: _kSky, child: Text('1', style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w900))),
+                  title: const Text('Verifikasi Supt. Enviro', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                  subtitle: Text('Utama: ${_kSuptMain.nama} • Backup: ${_kSuptBackup.nama}', style: const TextStyle(fontSize: 11)),
+                ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const CircleAvatar(radius: 12, backgroundColor: _kEmerald, child: Text('2', style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w900))),
+                  title: const Text('Approval Manager Enviro', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                  subtitle: Text('Utama: ${_kMgrMain.nama} • Backup: ${_kMgrBackup.nama}', style: const TextStyle(fontSize: 11)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: _submitting ? null : _submit,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: purple,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            icon: _submitting
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.send_rounded, size: 18),
+            label: Text(_submitting ? 'Mengirim...' : 'Ajukan STL ke Supt', style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+}
 // ============================================================================
 
 class _PermintaanBibitFormPage extends StatefulWidget {

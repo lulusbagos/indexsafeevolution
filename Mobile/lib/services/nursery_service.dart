@@ -542,6 +542,30 @@ class NurseryService {
     }
   }
 
+  static Future<String?> uploadFile(String filePath, {String folder = 'stl'}) async {
+    try {
+      final form = FormData.fromMap({
+        'folder': folder,
+        'file': await MultipartFile.fromFile(filePath),
+      });
+      final resp = await ApiService().dio.post('/nursery/upload-file', data: form);
+      final map = _asMap(resp.data);
+      return map['url']?.toString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> submitStl(Map<String, dynamic> payload) async {
+    try {
+      final resp = await ApiService().dio.post('/nursery/stl', data: payload);
+      return _asMap(resp.data);
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : e.message;
+      throw Exception(msg ?? 'Gagal menyimpan data STL');
+    }
+  }
+
   static Future<Map<String, dynamic>> submitNurseryTx(Map<String, dynamic> payload) async {
     try {
       final resp = await ApiService().dio.post('/nursery/daily-tx', data: payload);
