@@ -1128,7 +1128,12 @@ namespace Indexsafe.Api.Controllers
 
                         await NotifyApproverGroupAsync(SpvApprovers, $"Permintaan {docNo} Disetujui Manager", $"Permintaan {docNo} telah disetujui Manager ({CurrentName}) dan diteruskan ke Pelaksana: {dto.PicLapanganNama ?? dto.PicLapanganNik}.");
 
-                        if (!string.IsNullOrWhiteSpace(requesterNik))
+                        if (!string.IsNullOrWhiteSpace(docNo))
+                {
+                    await MarkNurseryNotificationsActionedAsync(docNo);
+                }
+
+                if (!string.IsNullOrWhiteSpace(requesterNik))
                         {
                             await SendSapNotificationAsync(
                                 requesterNik,
@@ -1375,6 +1380,11 @@ namespace Indexsafe.Api.Controllers
                             }
                         }
                     }
+                }
+
+                if (!string.IsNullOrWhiteSpace(docNo))
+                {
+                    await MarkNurseryNotificationsActionedAsync(docNo);
                 }
 
                 if (!string.IsNullOrWhiteSpace(requesterNik))
@@ -1673,6 +1683,75 @@ namespace Indexsafe.Api.Controllers
             {
                 return StatusCode(500, new { status = false, message = ex.Message });
             }
+        }
+
+        [HttpDelete("submission/{modul}/{id:long}")]
+        public async Task<IActionResult> DeleteSubmission(string modul, long id)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_nursariConn);
+                await conn.OpenAsync();
+                await EnsureExtendedColumnsAsync(conn);
+
+                var m = (modul ?? "").Trim().ToLowerInvariant();
+                string sql;
+                if (m == "revegetasi")
+                {
+                    await using var delDet = new SqlCommand("DELETE FROM dbo.tbl_t_revegetasi_detail_spesies WHERE rev_id = @id", conn);
+                    delDet.Parameters.AddWithValue("@id", id);
+                    await delDet.ExecuteNonQueryAsync();
+                    sql = "DELETE FROM dbo.tbl_t_revegetasi_harian WHERE rev_id = @id";
+                }
+                else if (m == "nursery")
+                {
+                    sql = "DELETE FROM dbo.tbl_t_nursery_harian WHERE tx_id = @id";
+                }
+                else if (m == "stl")
+                {
+                    sql = "DELETE FROM dbo.tbl_t_stl WHERE stl_id = @id";
+                }
+                else if (m == "permintaan bibit" || m == "permintaan")
+                {
+                    await using var delDet = new SqlCommand("DELETE FROM dbo.tbl_t_permintaan_bibit_detail WHERE req_id = @id", conn);
+                    delDet.Parameters.AddWithValue("@id", id);
+                    await delDet.ExecuteNonQueryAsync();
+                    sql = "DELETE FROM dbo.tbl_t_permintaan_bibit WHERE req_id = @id";
+                }
+                else
+                {
+                    return BadRequest(new { status = false, message = "Modul tidak dikenali." });
+                }
+
+                await using var cmd = new SqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@id", id);
+                var affected = await cmd.ExecuteNonQueryAsync();
+                return Ok(new { status = affected > 0, message = affected > 0 ? "Data berhasil dihapus." : "Data tidak ditemukan." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { status = false, message = ex.Message });
+            }
+        }
+
+        private async Task MarkNurseryNotificationsActionedAsync(string docNo)
+        {
+            try
+            {
+                var pending = await _sapContext.Notifications
+                    .Where(n => n.NotifType == "nursery_approval" && !n.IsActioned && n.Message.Contains(docNo))
+                    .ToListAsync();
+                if (pending.Count > 0)
+                {
+                    foreach (var n in pending)
+                    {
+                        n.IsRead = true;
+                        n.IsActioned = true;
+                    }
+                    await _sapContext.SaveChangesAsync();
+                }
+            }
+            catch { }
         }
 
         private async Task SendSapNotificationAsync(string recipientNik, string title, string message, string category)

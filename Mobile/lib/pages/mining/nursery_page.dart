@@ -148,6 +148,41 @@ class _NurseryPageState extends State<NurseryPage> {
     }
   }
 
+  Future<void> _handleDeleteSubmission(NurserySubmissionRecord item) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Hapus Pengajuan?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Text(
+          '${item.modul} (${item.id})\n${item.lokasi}\nData yang dihapus tidak dapat dikembalikan.',
+          style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Batal')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    final ok = await NurseryService.deleteSubmission(item.modul, item.recordId);
+    if (!mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pengajuan berhasil dihapus.'), backgroundColor: _kEmerald),
+      );
+      _loadInitial();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal menghapus pengajuan.'), backgroundColor: Color(0xFFDC2626)),
+      );
+    }
+  }
+
   Future<void> _handleApproval(NurserySubmissionRecord item, String action) async {
     if (action == 'Approve' && item.modul == 'Permintaan Bibit' && item.status == 'Pending Manager') {
       await _showApproveAndAssignSheet(item);
@@ -1173,6 +1208,7 @@ class _NurseryPageState extends State<NurseryPage> {
     final canConfirmField = isPermintaan && s.recordId > 0 && isWaitingField && (s.picLapanganNik.isEmpty || s.picLapanganNik == currentNik);
     final canDelegateField = isPermintaan && s.recordId > 0 && isWaitingField && (s.picLapanganNik == currentNik || s.spvNik == currentNik);
     final canCancel = isPermintaan && s.recordId > 0 && !isClosed && (s.createdByNik == currentNik || s.spvNik == currentNik);
+    final canDelete = s.recordId > 0 && !isFinished && s.status != 'Approved' && (s.createdByNik == currentNik || s.createdByNik.isEmpty);
 
     return InkWell(
       onTap: isPermintaan ? () => _showTimelineDetailSheet(s, currentNik) : null,
@@ -1325,13 +1361,26 @@ class _NurseryPageState extends State<NurseryPage> {
               ),
             ],
 
-            if (canApprove || canConfirmField || canDelegateSpv || canDelegateField || canCancel) ...[
+            if (canApprove || canConfirmField || canDelegateSpv || canDelegateField || canCancel || canDelete) ...[
               const SizedBox(height: 10),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 alignment: WrapAlignment.end,
                 children: [
+                  if (canDelete)
+                    OutlinedButton.icon(
+                      onPressed: () => _handleDeleteSubmission(s),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 14),
+                      label: const Text('Hapus', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFDC2626),
+                        side: const BorderSide(color: Color(0xFFFECACA)),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
                   if (canCancel)
                     OutlinedButton(
                       onPressed: () => _handleCancel(s),

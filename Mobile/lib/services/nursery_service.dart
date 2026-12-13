@@ -612,6 +612,16 @@ class NurseryService {
     }
   }
 
+  static Future<bool> deleteSubmission(String modul, int recordId) async {
+    try {
+      final resp = await ApiService().dio.delete('/nursery/submission/${Uri.encodeComponent(modul)}/$recordId');
+      final map = _asMap(resp.data);
+      return map['status'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<Map<String, dynamic>> delegatePermintaan({
     required int recordId,
     required String role, // 'SPV' or 'FIELD'
