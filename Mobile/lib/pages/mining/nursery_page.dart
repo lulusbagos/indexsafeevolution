@@ -2484,6 +2484,7 @@ Widget _buildThreeTierApprovalCard({
   required bool useBackupSpv,
   required ValueChanged<bool> onToggleBackupSpv,
   bool isStl = false,
+  bool hasFieldExecution = false,
   String stepLabel = 'D',
 }) {
   Widget timelineNode({
@@ -2636,11 +2637,22 @@ Widget _buildThreeTierApprovalCard({
         timelineNode(
           step: isStl ? '2' : '3',
           title: isStl ? 'Approval Manager Enviro' : 'Approval Manager',
-          subtitle: 'Persetujuan akhir & sign-off sistem',
+          subtitle: hasFieldExecution
+              ? 'Persetujuan akhir & penunjukan petugas lapangan'
+              : 'Persetujuan akhir & sign-off sistem',
           roleInfo: 'Manager Environmental',
           color: _kEmerald,
-          isLast: true,
+          isLast: !hasFieldExecution,
         ),
+        if (hasFieldExecution)
+          timelineNode(
+            step: '4',
+            title: 'Petugas Lapangan',
+            subtitle: 'Penyiapan bibit/material & serah terima',
+            roleInfo: 'Diarahkan oleh Manager / Perwakilan Manager',
+            color: const Color(0xFF7C3AED),
+            isLast: true,
+          ),
       ],
     ),
   );
@@ -4306,7 +4318,7 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
   final _luasCtrl = TextEditingController();
   final _coordCtrl = TextEditingController();
   String _pemohonNik = '';
-  NurseryEmployeeOption? _spvEnv;
+  bool _useBackupSpv = false;
   String _program = 'Penghijauan Area Kantor / Camp';
   DateTime _pickupDate = DateTime.now().add(const Duration(days: 3));
   final List<_DynamicAssetRow> _rows = [];
@@ -4398,12 +4410,7 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
       );
       return;
     }
-    if (_spvEnv == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih SPV Environmental (PT Indexim Coalindo) untuk approval'), backgroundColor: Color(0xFFDC2626)),
-      );
-      return;
-    }
+    final selectedSpv = _useBackupSpv ? _kSpvBackup : _kSpvMain;
     final details = _rows
         .where((r) => (double.tryParse(r.qtyCtrl.text) ?? 0) > 0)
         .map((r) => {
@@ -4435,8 +4442,8 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
         'estimasiLuasHa': double.tryParse(_luasCtrl.text.replaceAll(',', '.')) ?? 0,
         'titikKoordinat': _coordCtrl.text.trim(),
         'tanggalRencanaAmbil': DateFormat('yyyy-MM-dd').format(_pickupDate),
-        'spvNik': _spvEnv!.nik,
-        'spvNama': _spvEnv!.nama,
+        'spvNik': selectedSpv.nik,
+        'spvNama': selectedSpv.nama,
         'details': details,
       });
       await _saveLocationToHistory(_locCtrl.text.trim(), _luasCtrl.text.trim(), _coordCtrl.text.trim());
@@ -4462,8 +4469,8 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
         ringkasan: '${_nameCtrl.text.trim()} • ${details.length} item ($_program)',
         status: 'Pending SPV',
         pelaksana: _companyCtrl.text.trim().isNotEmpty ? _companyCtrl.text.trim() : 'Internal',
-        spvNik: _spvEnv!.nik,
-        spvNama: _spvEnv!.nama,
+        spvNik: selectedSpv.nik,
+        spvNama: selectedSpv.nama,
         createdByNik: _pemohonNik,
       ),
     );
@@ -4791,25 +4798,10 @@ class _PermintaanBibitFormPageState extends State<_PermintaanBibitFormPage> {
             ),
           ),
           const SizedBox(height: 12),
-          _premiumFormCard(
-            step: 'D',
-            title: 'Atasan / Penyetuju (Approval)',
-            accent: _kAmber,
-            child: _pickerField(
-              label: 'Pilih Atasan / Penyetuju untuk Notifikasi & Approval *',
-              value: _spvEnv != null ? '${_spvEnv!.nama} (${_spvEnv!.nik})' : 'Ketuk untuk pilih Atasan / Penyetuju...',
-              isPlaceholder: _spvEnv == null,
-              icon: Icons.verified_user_rounded,
-              onTap: () async {
-                final res = await _showEmployeeSearchSheet(
-                  context,
-                  title: 'Pilih Atasan / Penyetuju',
-                  subtitleFilterInfo: 'Atasan / SPV Nursery yang akan menyetujui permintaan',
-                  envOnly: false,
-                );
-                if (res != null) setState(() => _spvEnv = res);
-              },
-            ),
+          _buildThreeTierApprovalCard(
+            useBackupSpv: _useBackupSpv,
+            onToggleBackupSpv: (v) => setState(() => _useBackupSpv = v),
+            hasFieldExecution: true,
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
