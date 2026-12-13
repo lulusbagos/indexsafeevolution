@@ -54,6 +54,13 @@ namespace Indexsafe.Api.Controllers
             ("18101860174", "Albertus Arief Wibisono"),
         };
 
+        private static bool IsInApproverGroup(string nik, (string Nik, string Nama)[] group)
+        {
+            if (string.IsNullOrWhiteSpace(nik)) return false;
+            var clean = nik.Trim();
+            return group.Any(g => string.Equals(g.Nik, clean, StringComparison.OrdinalIgnoreCase));
+        }
+
         private async Task NotifyApproverGroupAsync((string Nik, string Nama)[] group, string title, string message, string? extraNik = null)
         {
             var sent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -86,6 +93,11 @@ namespace Indexsafe.Api.Controllers
                     ALTER TABLE dbo.tbl_t_nursery_harian ADD perusahaan NVARCHAR(150) NULL, pic_nik NVARCHAR(30) NULL, spv_nik NVARCHAR(30) NULL, spv_nama NVARCHAR(120) NULL;
                 IF COL_LENGTH('dbo.tbl_t_nursery_harian', 'kategori_tx') IS NULL
                     ALTER TABLE dbo.tbl_t_nursery_harian ADD kategori_tx NVARCHAR(60) NULL, detail_tx NVARCHAR(120) NULL, jenis_item NVARCHAR(60) NULL, material_id INT NULL, approved_supt_by NVARCHAR(150) NULL, approved_supt_at DATETIME2 NULL, approved_mgr_by NVARCHAR(150) NULL, approved_mgr_at DATETIME2 NULL;
+                IF EXISTS (
+                    SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_NAME = 'tbl_t_nursery_harian' AND COLUMN_NAME = 'spesies_id' AND IS_NULLABLE = 'NO'
+                )
+                    ALTER TABLE dbo.tbl_t_nursery_harian ALTER COLUMN spesies_id INT NULL;
                 IF COL_LENGTH('dbo.tbl_t_permintaan_bibit', 'pemohon_nik') IS NULL
                     ALTER TABLE dbo.tbl_t_permintaan_bibit ADD pemohon_nik NVARCHAR(30) NULL, spv_nik NVARCHAR(30) NULL, spv_nama NVARCHAR(120) NULL, approved_nama NVARCHAR(120) NULL, approved_at DATETIME2 NULL, catatan_approval NVARCHAR(300) NULL;
                 IF COL_LENGTH('dbo.tbl_t_permintaan_bibit', 'pic_lapangan_nik') IS NULL
@@ -990,11 +1002,32 @@ namespace Indexsafe.Api.Controllers
                 string currentStatus = "Pending SPV";
                 string newStatus = isReject ? "Rejected" : "Approved";
 
+                IActionResult? CheckStagePermission(string stageStatus, string assignedSpvNik = "")
+                {
+                    if (stageStatus == "Pending SPV")
+                    {
+                        bool ok = IsInApproverGroup(CurrentNik, SpvApprovers) ||
+                                  (!string.IsNullOrWhiteSpace(assignedSpvNik) && string.Equals(CurrentNik.Trim(), assignedSpvNik.Trim(), StringComparison.OrdinalIgnoreCase));
+                        if (!ok) return StatusCode(403, new { status = false, message = "Hanya SPV (Ermie Renita / Moch. Weldy Novian) yang berhak memverifikasi tahap ini." });
+                    }
+                    else if (stageStatus == "Pending Supt")
+                    {
+                        if (!IsInApproverGroup(CurrentNik, SuptApprovers))
+                            return StatusCode(403, new { status = false, message = "Hanya Supt (Albertus A. Wibisono / Faisyal Ansyar) yang berhak menyetujui tahap ini." });
+                    }
+                    else if (stageStatus == "Pending Manager")
+                    {
+                        if (!IsInApproverGroup(CurrentNik, ManagerApprovers))
+                            return StatusCode(403, new { status = false, message = "Hanya Manager (Aristya Ferdian / Albertus A. Wibisono) yang berhak menyetujui tahap ini." });
+                    }
+                    return null;
+                }
+
                 if (dto.Modul == "Permintaan Bibit")
                 {
-                    await using var sel = new SqlCommand("SELECT ISNULL(pemohon_nik,''), request_no, ISNULL(rencana_lokasi,''), ISNULL(status_approval,'Pending SPV') FROM dbo.tbl_t_permintaan_bibit WHERE req_id = @id", conn);
+                    await using var sel = new SqlCommand("SELECT ISNULL(pemohon_nik,''), request_no, ISNULL(rencana_lokasi,''), ISNULL(status_approval,'Pending SPV'), ISNULL(spv_nik,'') FROM dbo.tbl_t_permintaan_bibit WHERE req_id = @id", conn);
                     sel.Parameters.AddWithValue("@id", dto.RecordId);
-                    string lokasiReq = "";
+                    string lokasiReq = "", spvNikReq = "";
                     await using var r = await sel.ExecuteReaderAsync();
                     if (await r.ReadAsync())
                     {
@@ -1002,8 +1035,11 @@ namespace Indexsafe.Api.Controllers
                         docNo = r.GetString(1);
                         lokasiReq = r.GetString(2);
                         currentStatus = r.GetString(3);
+                        spvNikReq = r.GetString(4);
                     }
                     await r.CloseAsync();
+
+                    if (CheckStagePermission(currentStatus, spvNikReq) is { } forbidReq) return forbidReq;
 
                     if (isReject)
                     {
@@ -1106,8 +1142,8 @@ namespace Indexsafe.Api.Controllers
                 }
                 else if (dto.Modul == "Nursery")
                 {
-                    string picNikNrs = "";
-                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,''), ISNULL(pic_nik,''), ISNULL(status_approval,'Pending SPV') FROM dbo.tbl_t_nursery_harian WHERE tx_id = @id", conn);
+                    string picNikNrs = "", spvNikNrs = "";
+                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,''), ISNULL(pic_nik,''), ISNULL(status_approval,'Pending SPV'), ISNULL(spv_nik,'') FROM dbo.tbl_t_nursery_harian WHERE tx_id = @id", conn);
                     sel.Parameters.AddWithValue("@id", dto.RecordId);
                     await using var r = await sel.ExecuteReaderAsync();
                     if (await r.ReadAsync())
@@ -1116,8 +1152,11 @@ namespace Indexsafe.Api.Controllers
                         docNo = r.GetString(1);
                         picNikNrs = r.GetString(2);
                         currentStatus = r.GetString(3);
+                        spvNikNrs = r.GetString(4);
                     }
                     await r.CloseAsync();
+
+                    if (CheckStagePermission(currentStatus, spvNikNrs) is { } forbidNrs) return forbidNrs;
 
                     if (isReject)
                     {
@@ -1201,6 +1240,8 @@ namespace Indexsafe.Api.Controllers
                     }
                     await r.CloseAsync();
 
+                    if (CheckStagePermission(currentStatus) is { } forbidStl) return forbidStl;
+
                     if (isReject)
                     {
                         newStatus = "Rejected";
@@ -1246,8 +1287,8 @@ namespace Indexsafe.Api.Controllers
                 }
                 else
                 {
-                    string crewNiksRev = "";
-                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,''), ISNULL(crew_niks,''), ISNULL(status_approval,'Pending SPV') FROM dbo.tbl_t_revegetasi_harian WHERE rev_id = @id", conn);
+                    string crewNiksRev = "", spvNikRev = "";
+                    await using var sel = new SqlCommand("SELECT ISNULL(created_by_nik,''), ISNULL(no_dokumen,''), ISNULL(crew_niks,''), ISNULL(status_approval,'Pending SPV'), ISNULL(spv_nik,'') FROM dbo.tbl_t_revegetasi_harian WHERE rev_id = @id", conn);
                     sel.Parameters.AddWithValue("@id", dto.RecordId);
                     await using var r = await sel.ExecuteReaderAsync();
                     if (await r.ReadAsync())
@@ -1256,8 +1297,11 @@ namespace Indexsafe.Api.Controllers
                         docNo = r.GetString(1);
                         crewNiksRev = r.GetString(2);
                         currentStatus = r.GetString(3);
+                        spvNikRev = r.GetString(4);
                     }
                     await r.CloseAsync();
+
+                    if (CheckStagePermission(currentStatus, spvNikRev) is { } forbidRev) return forbidRev;
 
                     if (isReject)
                     {
