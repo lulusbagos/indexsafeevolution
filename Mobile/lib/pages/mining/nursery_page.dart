@@ -24,11 +24,11 @@ class _ApproverPerson {
 }
 
 const _kSpvMain = _ApproverPerson('26112001205', 'Ermie Renita', 'SPV Utama');
-const _kSpvBackup = _ApproverPerson('22111940704', 'Moch. Weldy Novian', 'Backup SPV');
-const _kSuptMain = _ApproverPerson('18101860174', 'Albertus A. Wibisono', 'Supt Utama');
+const _kSpvBackup = _ApproverPerson('22111940704', 'Moch. Weldy Novian Arif F.', 'Backup SPV');
+const _kSuptMain = _ApproverPerson('18101860174', 'Albertus Arief Wibisono', 'Supt Utama');
 const _kSuptBackup = _ApproverPerson('23091810864', 'Faisyal Ansyar', 'Backup Supt');
 const _kMgrMain = _ApproverPerson('15011810033', 'Aristya Ferdian', 'Manager Utama');
-const _kMgrBackup = _ApproverPerson('18101860174', 'Albertus A. Wibisono', 'Backup Manager');
+const _kMgrBackup = _ApproverPerson('18101860174', 'Albertus Arief Wibisono', 'Backup Manager');
 
 bool _canApproveStage(NurserySubmissionRecord s, String currentNik) {
   if (s.recordId <= 0 || currentNik.isEmpty) return false;
@@ -1174,11 +1174,6 @@ class _NurseryPageState extends State<NurseryPage> {
     final canDelegateField = isPermintaan && s.recordId > 0 && isWaitingField && (s.picLapanganNik == currentNik || s.spvNik == currentNik);
     final canCancel = isPermintaan && s.recordId > 0 && !isClosed && (s.createdByNik == currentNik || s.spvNik == currentNik);
 
-    int activeStep = 1;
-    if (isPendingSpv) activeStep = 2;
-    if (isWaitingField) activeStep = 3;
-    if (isFinished || s.status == 'Approved') activeStep = 4;
-
     return InkWell(
       onTap: isPermintaan ? () => _showTimelineDetailSheet(s, currentNik) : null,
       borderRadius: BorderRadius.circular(16),
@@ -1252,37 +1247,49 @@ class _NurseryPageState extends State<NurseryPage> {
             const SizedBox(height: 4),
             Text('${s.pelaksana} • ${s.id}', style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8))),
 
-            if (isPermintaan) ...[
-              const SizedBox(height: 10),
-              // Mini 3-Stage Stepper Bar
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  children: [
-                    _miniStep(1, 'Pemohon', activeStep > 1, activeStep == 1, s.status == 'Cancelled' || s.status == 'Rejected'),
-                    _miniConnector(activeStep > 1),
-                    _miniStep(2, 'Penyetuju', activeStep > 2, activeStep == 2, s.status == 'Rejected'),
-                    _miniConnector(activeStep > 2),
-                    _miniStep(3, 'Lapangan', activeStep > 3, activeStep == 3, false),
-                  ],
-                ),
+            const SizedBox(height: 10),
+            // Mini Multi-Stage Timeline Stepper Bar (untuk semua modul)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
-              const SizedBox(height: 6),
+              child: isStl
+                  ? Row(
+                      children: [
+                        _miniStep(1, 'Supt', s.status == 'Pending Manager' || s.status == 'Approved', s.status == 'Pending Supt', s.status == 'Rejected' && s.approvedSuptBy.isEmpty),
+                        _miniConnector(s.status == 'Pending Manager' || s.status == 'Approved'),
+                        _miniStep(2, 'Manager', s.status == 'Approved', s.status == 'Pending Manager', s.status == 'Rejected' && s.approvedSuptBy.isNotEmpty),
+                        _miniConnector(s.status == 'Approved'),
+                        _miniStep(3, 'Selesai', s.status == 'Approved', false, false),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        _miniStep(1, 'SPV', s.status != 'Pending SPV' && s.status != 'Draft' && !(s.status == 'Rejected' && s.approvedBy.isEmpty), s.status == 'Pending SPV', s.status == 'Rejected' && s.approvedBy.isEmpty),
+                        _miniConnector(s.status == 'Pending Supt' || s.status == 'Pending Manager' || isWaitingField || isFinished || s.status == 'Approved'),
+                        _miniStep(2, 'Supt', s.status == 'Pending Manager' || isWaitingField || isFinished || s.status == 'Approved', s.status == 'Pending Supt', s.status == 'Rejected' && s.approvedBy.isNotEmpty && s.approvedSuptBy.isEmpty),
+                        _miniConnector(s.status == 'Pending Manager' || isWaitingField || isFinished || s.status == 'Approved'),
+                        _miniStep(3, 'Manager', isWaitingField || isFinished || s.status == 'Approved', s.status == 'Pending Manager', s.status == 'Rejected' && s.approvedSuptBy.isNotEmpty),
+                        _miniConnector(isWaitingField || isFinished || s.status == 'Approved'),
+                        _miniStep(4, isPermintaan ? 'Nursery' : 'Selesai', isFinished || s.status == 'Approved', isWaitingField, false),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 6),
+            if (isPermintaan) ...[
               Row(
                 children: [
                   Expanded(
                     child: Text(
                       s.status == 'Pending SPV'
-                          ? 'Menunggu Verifikasi SPV: ${_kSpvMain.nama}'
+                          ? 'Verifikasi SPV: ${_kSpvMain.nama} (${_kSpvMain.nik})'
                           : s.status == 'Pending Supt'
-                              ? 'Menunggu Approval Supt: ${_kSuptMain.nama}'
+                              ? 'Approval Supt: ${_kSuptMain.nama} (${_kSuptMain.nik})'
                               : s.status == 'Pending Manager'
-                                  ? 'Menunggu Approval Manager: ${_kMgrMain.nama}'
+                                  ? 'Approval Manager: ${_kMgrMain.nama} (${_kMgrMain.nik})'
                                   : isWaitingField
                                       ? 'Pelaksana: ${s.picLapanganNama.isNotEmpty ? s.picLapanganNama : '-'}'
                                       : isFinished
@@ -1300,18 +1307,20 @@ class _NurseryPageState extends State<NurseryPage> {
                   const Icon(Icons.chevron_right_rounded, size: 15, color: _kSky),
                 ],
               ),
-            ] else if (isPendingSpv || s.spvNama.isNotEmpty) ...[
+            ] else if (isPendingSpv || s.spvNama.isNotEmpty || s.approvedBy.isNotEmpty) ...[
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.only(top: 2),
                 child: Text(
                   s.status == 'Pending SPV'
-                      ? 'Tahap 1 • Verifikasi SPV: ${_kSpvMain.nama} / ${_kSpvBackup.nama}'
+                      ? 'Menunggu Verifikasi SPV • ${_kSpvMain.nama} (${_kSpvMain.nik})'
                       : s.status == 'Pending Supt'
-                          ? 'Tahap 2 • Approval Supt: ${_kSuptMain.nama} / ${_kSuptBackup.nama}'
+                          ? 'Menunggu Approval Supt • ${_kSuptMain.nama} (${_kSuptMain.nik})'
                           : s.status == 'Pending Manager'
-                              ? 'Tahap 3 • Approval Manager: ${_kMgrMain.nama} / ${_kMgrBackup.nama}'
-                              : 'Penyetuju: ${s.approvedBy.isNotEmpty ? s.approvedBy : s.spvNama}',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: isPendingSpv ? badgeColor : _kSky),
+                              ? 'Menunggu Approval Manager • ${_kMgrMain.nama} (${_kMgrMain.nik})'
+                              : 'Disetujui oleh: ${s.approvedMgrBy.isNotEmpty ? s.approvedMgrBy : (s.approvedBy.isNotEmpty ? s.approvedBy : s.spvNama)}',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: isPendingSpv ? badgeColor : _kEmerald),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -2013,89 +2022,222 @@ class _EmployeeSearchSheetContentState extends State<_EmployeeSearchSheetContent
 }
 
 // ============================================================================
-// SHARED 3-TIER APPROVAL CARD (SPV -> SUPT -> MANAGER)
+// SHARED TIMELINE APPROVAL CARD (SPV -> SUPT -> MANAGER)
 // ============================================================================
 
 Widget _buildThreeTierApprovalCard({
   required bool useBackupSpv,
   required ValueChanged<bool> onToggleBackupSpv,
+  bool isStl = false,
+  String stepLabel = 'D',
 }) {
-  Widget tierRow({
+  Widget personRow({
+    required String roleTag,
+    required _ApproverPerson person,
+    required Color accent,
+    required bool isPrimary,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(top: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: isPrimary ? Colors.white : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isPrimary ? accent.withValues(alpha: 0.25) : const Color(0xFFE2E8F0),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: isPrimary ? accent.withValues(alpha: 0.12) : const Color(0xFFE2E8F0),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Text(
+              roleTag,
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w800,
+                color: isPrimary ? accent : const Color(0xFF475569),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              person.nama,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: isPrimary ? FontWeight.w800 : FontWeight.w600,
+                color: _kNavy,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Text(
+              'NIK ${person.nik}',
+              style: const TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF475569),
+                letterSpacing: 0.2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget timelineNode({
     required String step,
     required String title,
+    required String subtitle,
     required _ApproverPerson mainPerson,
     required _ApproverPerson backupPerson,
     required Color color,
+    required bool isLast,
     Widget? trailing,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: color.withValues(alpha: 0.22)),
-      ),
+    return IntrinsicHeight(
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CircleAvatar(
-            radius: 11,
-            backgroundColor: color,
-            child: Text(step, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
+          // Left Vertical Timeline Rail
+          SizedBox(
+            width: 28,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color)),
-                const SizedBox(height: 2),
-                Text('Utama: ${mainPerson.nama}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _kNavy)),
-                Text('Backup: ${backupPerson.nama}', style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B))),
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: color, width: 1.8),
+                  ),
+                  child: Center(
+                    child: Text(
+                      step,
+                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: color),
+                    ),
+                  ),
+                ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      margin: const EdgeInsets.symmetric(vertical: 3),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [color.withValues(alpha: 0.6), const Color(0xFFCBD5E1)],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        ),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-          if (trailing != null) trailing,
+          const SizedBox(width: 10),
+          // Right Timeline Stage Card
+          Expanded(
+            child: Container(
+              margin: EdgeInsets.only(bottom: isLast ? 0 : 12),
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: color.withValues(alpha: 0.22)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: color),
+                            ),
+                            Text(
+                              subtitle,
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (trailing != null) trailing,
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  personRow(roleTag: 'Utama', person: mainPerson, accent: color, isPrimary: true),
+                  personRow(roleTag: 'Backup', person: backupPerson, accent: color, isPrimary: false),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
   return _premiumFormCard(
-    step: 'D',
-    title: 'Alur Verifikasi & Approval (3 Tahap)',
+    step: stepLabel,
+    title: isStl ? 'Alur Verifikasi & Approval STL' : 'Alur Verifikasi & Approval',
     accent: _kAmber,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        tierRow(
-          step: '1',
-          title: 'Verifikasi SPV',
-          mainPerson: _kSpvMain,
-          backupPerson: _kSpvBackup,
-          color: _kAmber,
-          trailing: ChoiceChip(
-            label: Text(useBackupSpv ? 'Backup' : 'Utama', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
-            selected: useBackupSpv,
-            selectedColor: _kAmber.withValues(alpha: 0.2),
-            onSelected: onToggleBackupSpv,
-            visualDensity: VisualDensity.compact,
+        if (!isStl)
+          timelineNode(
+            step: '1',
+            title: 'Verifikasi SPV',
+            subtitle: 'Pemeriksaan awal pengajuan lapangan',
+            mainPerson: _kSpvMain,
+            backupPerson: _kSpvBackup,
+            color: _kAmber,
+            isLast: false,
+            trailing: ChoiceChip(
+              label: Text(useBackupSpv ? 'Backup' : 'Utama', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+              selected: useBackupSpv,
+              selectedColor: _kAmber.withValues(alpha: 0.2),
+              onSelected: onToggleBackupSpv,
+              visualDensity: VisualDensity.compact,
+            ),
           ),
-        ),
-        tierRow(
-          step: '2',
-          title: 'Approval Supt',
+        timelineNode(
+          step: isStl ? '1' : '2',
+          title: isStl ? 'Verifikasi Supt. Enviro' : 'Approval Supt',
+          subtitle: isStl ? 'Verifikasi Serah Terima Lahan' : 'Persetujuan tahap 1 (Superintendent)',
           mainPerson: _kSuptMain,
           backupPerson: _kSuptBackup,
           color: _kSky,
+          isLast: false,
         ),
-        tierRow(
-          step: '3',
-          title: 'Approval Manager',
+        timelineNode(
+          step: isStl ? '2' : '3',
+          title: isStl ? 'Approval Manager Enviro' : 'Approval Manager',
+          subtitle: 'Persetujuan akhir & sign-off sistem',
           mainPerson: _kMgrMain,
           backupPerson: _kMgrBackup,
           color: _kEmerald,
+          isLast: true,
         ),
       ],
     ),
@@ -3413,6 +3555,7 @@ class _NurseryTxFormPageState extends State<_NurseryTxFormPage> {
           _buildThreeTierApprovalCard(
             useBackupSpv: _useBackupSpv,
             onToggleBackupSpv: (v) => setState(() => _useBackupSpv = v),
+            stepLabel: 'B',
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
@@ -3716,28 +3859,11 @@ class _StlFormPageState extends State<_StlFormPage> {
             ),
           ),
           const SizedBox(height: 12),
-          _premiumFormCard(
-            step: 'B',
-            title: 'Alur Verifikasi & Approval STL',
-            accent: _kAmber,
-            child: Column(
-              children: [
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const CircleAvatar(radius: 12, backgroundColor: _kSky, child: Text('1', style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w900))),
-                  title: const Text('Verifikasi Supt. Enviro', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                  subtitle: Text('Utama: ${_kSuptMain.nama} • Backup: ${_kSuptBackup.nama}', style: const TextStyle(fontSize: 11)),
-                ),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const CircleAvatar(radius: 12, backgroundColor: _kEmerald, child: Text('2', style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w900))),
-                  title: const Text('Approval Manager Enviro', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                  subtitle: Text('Utama: ${_kMgrMain.nama} • Backup: ${_kMgrBackup.nama}', style: const TextStyle(fontSize: 11)),
-                ),
-              ],
-            ),
+          _buildThreeTierApprovalCard(
+            useBackupSpv: false,
+            onToggleBackupSpv: (_) {},
+            isStl: true,
+            stepLabel: 'B',
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
