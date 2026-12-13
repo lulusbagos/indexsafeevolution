@@ -503,7 +503,52 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
               const SizedBox(height: 10),
               TextFormField(controller: _sumberSampahCtrl, maxLines: 2, decoration: _inputDeco('2. Sumber Sampah Plastik')),
               const SizedBox(height: 10),
-              TextFormField(controller: _jenisPlastikCtrl, maxLines: 2, decoration: _inputDeco('3. Jenis Sampah Plastik (PETE, PP, LDPE)')),
+              DropdownButtonFormField<String>(
+                initialValue: widget.masters.jenisPlastik.any((p) => p.kode == _jenisPlastikCtrl.text)
+                    ? _jenisPlastikCtrl.text
+                    : null,
+                isExpanded: true,
+                decoration: _inputDeco('3. Pilih Cepat Jenis Plastik'),
+                items: widget.masters.jenisPlastik
+                    .map((p) => DropdownMenuItem(
+                          value: p.kode,
+                          child: Text('${p.kode} • ${p.nama}', overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (val) async {
+                  if (val == null) return;
+                  final found = widget.masters.jenisPlastik.firstWhere((p) => p.kode == val);
+                  setState(() {
+                    _jenisPlastikCtrl.text = '${found.kode} (${found.nama}) — ${found.contoh}';
+                  });
+                },
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _jenisPlastikCtrl,
+                maxLines: 2,
+                decoration: _inputDeco('Detail Jenis Sampah Plastik').copyWith(
+                  suffixIcon: IconButton(
+                    tooltip: 'Pilih Multi Jenis Plastik',
+                    icon: const Icon(Icons.checklist_rounded, color: _kTeal, size: 20),
+                    onPressed: () async {
+                      final picked = await _showPlasticMultiPicker(
+                        context,
+                        widget.masters.jenisPlastik,
+                        initialSelectedCodes: widget.masters.jenisPlastik
+                            .where((p) => _jenisPlastikCtrl.text.contains(p.kode))
+                            .map((p) => p.kode)
+                            .toList(),
+                      );
+                      if (picked != null && picked.isNotEmpty) {
+                        setState(() {
+                          _jenisPlastikCtrl.text = picked.map((p) => '${p.kode} (${p.nama})').join(', ');
+                        });
+                      }
+                    },
+                  ),
+                ),
+              ),
               const SizedBox(height: 10),
               TextFormField(controller: _caraPengolahanCtrl, maxLines: 2, decoration: _inputDeco('4. Cara Pengolahan')),
             ],
@@ -961,26 +1006,55 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
               children: [
                 _datePickerBox('Tanggal Operasi', _piroDate, (d) => setState(() => _piroDate = d), context),
                 const SizedBox(height: 10),
-                TextFormField(controller: _piroFeedCtrl, decoration: _inputDeco('Feed Plastik', hint: 'Contoh: PP, LDPE')),
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: ['PP', 'LDPE', 'HDPE', 'PS', 'PP, LDPE'].map((f) {
-                      return ActionChip(
-                        label: Text(f, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _kAmber)),
-                        backgroundColor: _kAmber.withValues(alpha: 0.08),
-                        side: BorderSide(color: _kAmber.withValues(alpha: 0.25)),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => setState(() => _piroFeedCtrl.text = f),
-                      );
-                    }).toList(),
+                DropdownButtonFormField<String>(
+                  initialValue: widget.masters.jenisPlastik.any((p) => p.kode == _piroFeedCtrl.text.trim())
+                      ? _piroFeedCtrl.text.trim()
+                      : null,
+                  isExpanded: true,
+                  decoration: _inputDeco('Pilih Feed Plastik (Cerdas)'),
+                  items: widget.masters.jenisPlastik
+                      .map((p) => DropdownMenuItem(
+                            value: p.kode,
+                            child: Text('${p.kode} — ${p.nama}', overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: (val) {
+                    if (val == null) return;
+                    final found = widget.masters.jenisPlastik.firstWhere((p) => p.kode == val);
+                    setState(() {
+                      _piroFeedCtrl.text = found.kode;
+                      _piroJenisCtrl.text = found.contoh;
+                    });
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _piroFeedCtrl,
+                  decoration: _inputDeco('Feed Plastik', hint: 'Contoh: PP, LDPE').copyWith(
+                    suffixIcon: IconButton(
+                      tooltip: 'Pilih Multi Feed Plastik',
+                      icon: const Icon(Icons.checklist_rounded, color: _kAmber, size: 20),
+                      onPressed: () async {
+                        final picked = await _showPlasticMultiPicker(
+                          context,
+                          widget.masters.jenisPlastik,
+                          initialSelectedCodes: widget.masters.jenisPlastik
+                              .where((p) => _piroFeedCtrl.text.contains(p.kode))
+                              .map((p) => p.kode)
+                              .toList(),
+                        );
+                        if (picked != null && picked.isNotEmpty) {
+                          setState(() {
+                            _piroFeedCtrl.text = picked.map((p) => p.kode).join(', ');
+                            _piroJenisCtrl.text = picked.map((p) => p.contoh).where((e) => e.isNotEmpty).join(', ');
+                          });
+                        }
+                      },
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
-                TextFormField(controller: _piroJenisCtrl, decoration: _inputDeco('Jenis Plastik', hint: 'Gelas plastik, sedotan, plastik')),
+                TextFormField(controller: _piroJenisCtrl, maxLines: 2, decoration: _inputDeco('Jenis Plastik', hint: 'Gelas plastik, sedotan, plastik')),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -1654,3 +1728,68 @@ Widget _datePickerBox(String label, DateTime value, ValueChanged<DateTime> onPic
         ),
       ),
     );
+
+Future<List<PlasticutPlasticType>?> _showPlasticMultiPicker(
+  BuildContext context,
+  List<PlasticutPlasticType> options, {
+  List<String> initialSelectedCodes = const [],
+}) async {
+  final selected = <String>{...initialSelectedCodes};
+  return showModalBottomSheet<List<PlasticutPlasticType>>(
+    context: context,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (ctx) => StatefulBuilder(
+      builder: (_, setModalState) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text('Pilih Jenis Sampah Plastik', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _kNavy)),
+            const SizedBox(height: 4),
+            const Text('Bisa memilih lebih dari satu jenis plastik', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+            const SizedBox(height: 10),
+            ...options.map((p) {
+              final checked = selected.contains(p.kode);
+              return CheckboxListTile(
+                value: checked,
+                activeColor: _kTeal,
+                contentPadding: EdgeInsets.zero,
+                title: Text('${p.kode} • ${p.nama}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _kNavy)),
+                subtitle: Text(p.contoh, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                onChanged: (v) => setModalState(() {
+                  if (v == true) {
+                    selected.add(p.kode);
+                  } else {
+                    selected.remove(p.kode);
+                  }
+                }),
+              );
+            }),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: _kTeal, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
+                onPressed: () {
+                  final res = options.where((p) => selected.contains(p.kode)).toList();
+                  Navigator.of(ctx).pop(res);
+                },
+                child: const Text('Terapkan Pilihan', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

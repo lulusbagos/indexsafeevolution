@@ -23,12 +23,34 @@ class PlasticutCompany {
       );
 }
 
+class PlasticutPlasticType {
+  final String kode;
+  final String nama;
+  final String contoh;
+  final bool isPirolisisFeed;
+
+  const PlasticutPlasticType({
+    required this.kode,
+    required this.nama,
+    required this.contoh,
+    this.isPirolisisFeed = true,
+  });
+
+  factory PlasticutPlasticType.fromJson(Map<String, dynamic> j) => PlasticutPlasticType(
+        kode: j['kode']?.toString() ?? '',
+        nama: j['nama']?.toString() ?? '',
+        contoh: j['contoh']?.toString() ?? '',
+        isPirolisisFeed: j['isPirolisisFeed'] != false,
+      );
+}
+
 class PlasticutMasterBundle {
   final List<PlasticutCompany> companies;
   final List<String> activeCompanies;
   final Map<String, List<String>> departmentsByCompany;
   final List<String> bokAreas;
   final List<String> pickupLocations;
+  final List<PlasticutPlasticType> jenisPlastik;
 
   PlasticutMasterBundle({
     required this.companies,
@@ -36,6 +58,7 @@ class PlasticutMasterBundle {
     required this.departmentsByCompany,
     required this.bokAreas,
     required this.pickupLocations,
+    this.jenisPlastik = const [],
   });
 
   factory PlasticutMasterBundle.fallback() => PlasticutMasterBundle(
@@ -57,6 +80,13 @@ class PlasticutMasterBundle {
           'Workshop & Gudang',
           'Port / Pelabuhan',
           'TPS3R / Bank Sampah',
+        ],
+        jenisPlastik: const [
+          PlasticutPlasticType(kode: 'PP', nama: 'Polypropylene', contoh: 'Gelas plastik, sedotan, tutup botol', isPirolisisFeed: true),
+          PlasticutPlasticType(kode: 'LDPE', nama: 'Low-Density Polyethylene', contoh: 'Kantong plastik, plastik kemasan', isPirolisisFeed: true),
+          PlasticutPlasticType(kode: 'HDPE', nama: 'High-Density Polyethylene', contoh: 'Jerigen, botol sampo/oli, pipa', isPirolisisFeed: true),
+          PlasticutPlasticType(kode: 'PETE', nama: 'Polyethylene Terephthalate', contoh: 'Botol air mineral, botol minuman', isPirolisisFeed: false),
+          PlasticutPlasticType(kode: 'PS', nama: 'Polystyrene', contoh: 'Styrofoam, wadah makanan sekali pakai', isPirolisisFeed: true),
         ],
       );
 }
@@ -279,6 +309,10 @@ class PlasticutService {
       final areas = _asList(map['bokAreas']).map((e) => e.toString()).toList();
       final locs = _asList(map['pickupLocations']).map((e) => e.toString()).toList();
       final active = _asList(map['activeCompanies']).map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+      final plastics = _asList(map['jenisPlastik'])
+          .map((e) => PlasticutPlasticType.fromJson(_asMap(e)))
+          .where((p) => p.kode.isNotEmpty)
+          .toList();
 
       return PlasticutMasterBundle(
         companies: companies,
@@ -286,6 +320,7 @@ class PlasticutService {
         departmentsByCompany: depts,
         bokAreas: areas.isNotEmpty ? areas : PlasticutMasterBundle.fallback().bokAreas,
         pickupLocations: locs.isNotEmpty ? locs : PlasticutMasterBundle.fallback().pickupLocations,
+        jenisPlastik: plastics.isNotEmpty ? plastics : PlasticutMasterBundle.fallback().jenisPlastik,
       );
     } catch (_) {
       return PlasticutMasterBundle.fallback();
