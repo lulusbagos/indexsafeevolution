@@ -1153,15 +1153,16 @@ class _NurseryPageState extends State<NurseryPage> {
 
     final isPermintaan = s.modul == 'Permintaan Bibit';
     final isRevegetasi = s.modul == 'Revegetasi';
+    final isStl = s.modul == 'STL';
     final Color moduleColor = isPermintaan
         ? _kAmber
-        : (isRevegetasi ? _kEmerald : _kSky);
+        : (isRevegetasi ? _kEmerald : (isStl ? const Color(0xFF7C3AED) : _kSky));
     final IconData moduleIcon = isPermintaan
         ? Icons.inventory_2_rounded
-        : (isRevegetasi ? Icons.forest_rounded : Icons.spa_rounded);
+        : (isRevegetasi ? Icons.forest_rounded : (isStl ? Icons.map_rounded : Icons.spa_rounded));
     final String moduleLabel = isPermintaan
         ? 'Permintaan Material'
-        : (isRevegetasi ? 'Revegetasi (P0/P1/P2)' : 'Nursery Harian');
+        : (isRevegetasi ? 'Revegetasi (P0/P1/P2)' : (isStl ? 'Input STL (Reklamasi)' : 'Nursery Harian'));
     final isPendingSpv = s.status == 'Pending SPV' || s.status == 'Pending Supt' || s.status == 'Pending Manager';
     final isWaitingField = s.status == 'Menunggu Penyiapan';
     final isFinished = s.status.startsWith('Selesai');
@@ -1276,15 +1277,19 @@ class _NurseryPageState extends State<NurseryPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      isPendingSpv
-                          ? 'Menunggu: ${s.spvNama.isNotEmpty ? s.spvNama : 'Atasan / Penyetuju'}'
-                          : isWaitingField
-                              ? 'Pelaksana: ${s.picLapanganNama.isNotEmpty ? s.picLapanganNama : '-'}'
-                              : isFinished
-                                  ? 'Dikonfirmasi: ${s.confirmedByNama.isNotEmpty ? s.confirmedByNama : s.picLapanganNama}'
-                                  : s.status == 'Cancelled'
-                                      ? 'Dibatalkan oleh: ${s.cancelledByNama}'
-                                      : 'Penyetuju: ${s.approvedBy}',
+                      s.status == 'Pending SPV'
+                          ? 'Menunggu Verifikasi SPV: ${_kSpvMain.nama}'
+                          : s.status == 'Pending Supt'
+                              ? 'Menunggu Approval Supt: ${_kSuptMain.nama}'
+                              : s.status == 'Pending Manager'
+                                  ? 'Menunggu Approval Manager: ${_kMgrMain.nama}'
+                                  : isWaitingField
+                                      ? 'Pelaksana: ${s.picLapanganNama.isNotEmpty ? s.picLapanganNama : '-'}'
+                                      : isFinished
+                                          ? 'Dikonfirmasi: ${s.confirmedByNama.isNotEmpty ? s.confirmedByNama : s.picLapanganNama}'
+                                          : s.status == 'Cancelled'
+                                              ? 'Dibatalkan oleh: ${s.cancelledByNama}'
+                                              : 'Penyetuju: ${s.approvedBy}',
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: badgeColor),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1295,12 +1300,18 @@ class _NurseryPageState extends State<NurseryPage> {
                   const Icon(Icons.chevron_right_rounded, size: 15, color: _kSky),
                 ],
               ),
-            ] else if (s.spvNama.isNotEmpty) ...[
+            ] else if (isPendingSpv || s.spvNama.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  'Penyetuju: ${s.spvNama} (${s.spvNik})',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _kSky),
+                  s.status == 'Pending SPV'
+                      ? 'Tahap 1 • Verifikasi SPV: ${_kSpvMain.nama} / ${_kSpvBackup.nama}'
+                      : s.status == 'Pending Supt'
+                          ? 'Tahap 2 • Approval Supt: ${_kSuptMain.nama} / ${_kSuptBackup.nama}'
+                          : s.status == 'Pending Manager'
+                              ? 'Tahap 3 • Approval Manager: ${_kMgrMain.nama} / ${_kMgrBackup.nama}'
+                              : 'Penyetuju: ${s.approvedBy.isNotEmpty ? s.approvedBy : s.spvNama}',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: isPendingSpv ? badgeColor : _kSky),
                 ),
               ),
             ],
@@ -2834,6 +2845,7 @@ class _RevegetasiFormPageState extends State<_RevegetasiFormPage> {
                       onSelected: (_) => setState(() {
                         _speciesCat = cat;
                         for (final r in _rows) {
+                          if (r.qtyCtrl.text.trim().isNotEmpty) continue;
                           if (cat == 'Material') {
                             r.isMaterial = true;
                             r.material ??= matList.isNotEmpty ? matList.first : null;
