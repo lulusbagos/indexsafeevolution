@@ -74,7 +74,7 @@ namespace Indexsafe.Api.Controllers
                     var fullDir = Path.GetFullPath(dir);
 
                     // Ensure file stays strictly within the intended directory
-                    if (fullDirect.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(fullDirect))
+                    if (ImageUploadService.IsPathContained(dir, direct) && System.IO.File.Exists(fullDirect))
                     {
                         return ServeFile(fullDirect);
                     }

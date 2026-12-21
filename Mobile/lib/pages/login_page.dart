@@ -35,7 +35,7 @@ class _LoginPageState extends State<LoginPage>
   final _userCtrl = TextEditingController();
   final _pswdCtrl = TextEditingController();
   late AnimationController _animCtrl;
-  String _version = '1.0.5';
+  String _version = '1.0.9';
   bool _remember = true;
   bool _obscureText = true;
   bool _isLoading = false;
@@ -62,7 +62,7 @@ class _LoginPageState extends State<LoginPage>
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       PackageInfo packageInfo = await PackageInfo.fromPlatform();
-      final ver = packageInfo.version.isNotEmpty ? packageInfo.version : '1.0.5';
+      final ver = packageInfo.version.isNotEmpty ? packageInfo.version : '1.0.9';
       globals.version = ver;
       if (mounted) {
         setState(() => _version = ver);
@@ -1057,15 +1057,27 @@ class _LoginPageState extends State<LoginPage>
                               ),
                             ),
                             SizedBox(height: logoBottomSpacing),
-                            // Greeting text
-                            Text(
-                              'Halo Semangat Pagi!',
-                              style: TextStyle(
-                                fontSize: titleFontSize,
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF0D9488),
-                                letterSpacing: -0.3,
-                              ),
+                            // Greeting text (Time-aware)
+                            Builder(
+                              builder: (_) {
+                                final h = DateTime.now().hour;
+                                final greeting = h < 11
+                                    ? 'Halo, Semangat Pagi!'
+                                    : (h < 15
+                                        ? 'Halo, Selamat Siang!'
+                                        : (h < 18
+                                            ? 'Halo, Selamat Sore!'
+                                            : 'Halo, Selamat Malam!'));
+                                return Text(
+                                  greeting,
+                                  style: TextStyle(
+                                    fontSize: titleFontSize,
+                                    fontWeight: FontWeight.w800,
+                                    color: const Color(0xFF0D9488),
+                                    letterSpacing: -0.4,
+                                  ),
+                                );
+                              },
                             ),
                             const SizedBox(height: 3),
                             Text(
@@ -1512,33 +1524,40 @@ class _LoginPageState extends State<LoginPage>
                             // Version & Copyright Footer
                             Column(
                               children: [
-                                Text(
-                                  'Versi $_version',
-                                  style: TextStyle(
-                                    fontSize: isCompact ? 11 : 12,
-                                    color: Colors.grey.shade500,
-                                    fontWeight: FontWeight.w600,
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF0D9488).withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    'Versi $_version',
+                                    style: TextStyle(
+                                      fontSize: isCompact ? 10.5 : 11.5,
+                                      color: const Color(0xFF0F766E),
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 6),
                                 Text(
-                                  'Developed and Maintained by',
+                                  'PT INDEXIM COALINDO',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    fontSize: isCompact ? 10 : 11,
-                                    color: Colors.grey.shade500,
-                                    fontWeight: FontWeight.w500,
+                                    fontSize: isCompact ? 10.5 : 11.5,
+                                    color: const Color(0xFF334155),
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'System Integration Department PT Indexim Coalindo with ❤️',
+                                  'System Integration Department',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    fontSize: isCompact ? 10 : 11,
-                                    color: Colors.grey.shade700,
+                                    fontSize: isCompact ? 10 : 10.5,
+                                    color: Colors.grey.shade500,
                                     fontWeight: FontWeight.w600,
-                                    height: 1.25,
                                   ),
                                 ),
                               ],

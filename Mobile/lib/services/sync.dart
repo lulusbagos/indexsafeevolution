@@ -41,6 +41,7 @@ Future<Response?> _postWithFallback({
   required String path,
   required Map<String, dynamic> fields,
   Map<String, String> files = const {},
+  String method = 'POST',
 }) async {
   if (api.getToken.isEmpty || api.getToken.startsWith('offline_token_')) {
     final auth = PreferenceService.getAuth();
@@ -82,20 +83,20 @@ Future<Response?> _postWithFallback({
         }
       }
 
-      final response = await api.dio.post(
-        targetUrl,
-        data: FormData.fromMap(map),
-        options: Options(
-          headers: {
-            if (api.getToken.isNotEmpty && !api.getToken.startsWith('offline_token_'))
-              'Authorization': 'Bearer ${api.getToken}',
-            if ((PreferenceService.getProfile()?.noNik ?? PreferenceService.getOfflineNik())?.trim().isNotEmpty ?? false)
-              'X-User-Nik': (PreferenceService.getProfile()?.noNik ?? PreferenceService.getOfflineNik())!.trim(),
-          },
-          sendTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(seconds: 30),
-        ),
+      final reqOptions = Options(
+        method: method,
+        headers: {
+          if (api.getToken.isNotEmpty && !api.getToken.startsWith('offline_token_'))
+            'Authorization': 'Bearer ${api.getToken}',
+          if ((PreferenceService.getProfile()?.noNik ?? PreferenceService.getOfflineNik())?.trim().isNotEmpty ?? false)
+            'X-User-Nik': (PreferenceService.getProfile()?.noNik ?? PreferenceService.getOfflineNik())!.trim(),
+        },
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 30),
       );
+      final response = method == 'PUT'
+          ? await api.dio.put(targetUrl, data: FormData.fromMap(map), options: reqOptions)
+          : await api.dio.post(targetUrl, data: FormData.fromMap(map), options: reqOptions);
 
       if (response.statusCode != null &&
           response.statusCode! >= 200 &&
@@ -328,12 +329,15 @@ Future<bool> syncTran(
         }
       }
 
-      final endpoint = (name == 'simama') ? '/tran/simama' : '/tran/inspection';
+      final baseEndpoint = (name == 'simama') ? '/tran/simama' : '/tran/inspection';
+      final existingSyncId = row['sync_id'];
+      final isUpdate = existingSyncId != null && int.tryParse(existingSyncId.toString()) != null;
       res = await _postWithFallback(
         api: api,
-        path: endpoint,
+        path: isUpdate ? '$baseEndpoint/$existingSyncId' : baseEndpoint,
         fields: cleanMap,
         files: files,
+        method: isUpdate ? 'PUT' : 'POST',
       );
     } else if (name == 'p2h') {
       final cleanMap = <String, dynamic>{};
@@ -584,11 +588,14 @@ Future<bool> syncTran(
         files['repair_image'] = evtImg.toString();
       }
 
+      final existingSafetySyncId = row['sync_id'];
+      final isSafetyUpdate = existingSafetySyncId != null && int.tryParse(existingSafetySyncId.toString()) != null;
       res = await _postWithFallback(
         api: api,
-        path: '/tran/safety',
+        path: isSafetyUpdate ? '/tran/safety/$existingSafetySyncId' : '/tran/safety',
         fields: cleanMap,
         files: files,
+        method: isSafetyUpdate ? 'PUT' : 'POST',
       );
     } else if (name == 'coaching') {
       final cleanMap = <String, dynamic>{};
@@ -638,10 +645,13 @@ Future<bool> syncTran(
         }
       }
 
+      final existingCoachSyncId = row['sync_id'];
+      final isCoachUpdate = existingCoachSyncId != null && int.tryParse(existingCoachSyncId.toString()) != null;
       res = await _postWithFallback(
         api: api,
-        path: '/tran/coaching',
+        path: isCoachUpdate ? '/tran/coaching/$existingCoachSyncId' : '/tran/coaching',
         fields: cleanMap,
+        method: isCoachUpdate ? 'PUT' : 'POST',
       );
     } else {
       res = await _postWithFallback(
@@ -1276,6 +1286,7 @@ Future<bool> syncUserHistoricalData({
             if (existingCols.isNotEmpty) {
               row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
             }
+            batch.delete('hazard_trans', where: 'sync_id = ? AND id != ?', whereArgs: [id, id]);
             batch.insert('hazard_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await batch.commit(noResult: true);
@@ -1317,6 +1328,7 @@ Future<bool> syncUserHistoricalData({
             if (existingCols.isNotEmpty) {
               row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
             }
+            batch.delete('p5m_trans', where: 'sync_id = ? AND id != ?', whereArgs: [id, id]);
             batch.insert('p5m_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await batch.commit(noResult: true);
@@ -1366,6 +1378,7 @@ Future<bool> syncUserHistoricalData({
             if (existingCols.isNotEmpty) {
               row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
             }
+            batch.delete('p2h_trans', where: 'sync_id = ? AND id != ?', whereArgs: [id, id]);
             batch.insert('p2h_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await batch.commit(noResult: true);
@@ -1408,6 +1421,7 @@ Future<bool> syncUserHistoricalData({
             if (existingCols.isNotEmpty) {
               row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
             }
+            batch.delete('observation_trans', where: 'sync_id = ? AND id != ?', whereArgs: [id, id]);
             batch.insert('observation_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await batch.commit(noResult: true);
@@ -1456,6 +1470,7 @@ Future<bool> syncUserHistoricalData({
             if (existingCols.isNotEmpty) {
               row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
             }
+            batch.delete('inspection_trans', where: 'sync_id = ? AND id != ?', whereArgs: [sId, sId]);
             batch.insert('inspection_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await batch.commit(noResult: true);
@@ -1496,6 +1511,7 @@ Future<bool> syncUserHistoricalData({
             if (existingCols.isNotEmpty) {
               row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
             }
+            batch.delete('coaching_trans', where: 'sync_id = ? AND id != ?', whereArgs: [sId, sId]);
             batch.insert('coaching_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await batch.commit(noResult: true);
@@ -1536,6 +1552,7 @@ Future<bool> syncUserHistoricalData({
             if (existingCols.isNotEmpty) {
               row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
             }
+            batch.delete('safety_trans', where: 'sync_id = ? AND id != ?', whereArgs: [sId, sId]);
             batch.insert('safety_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await batch.commit(noResult: true);

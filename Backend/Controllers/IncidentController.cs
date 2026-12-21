@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Indexsafe.Api.Data;
 using Indexsafe.Api.Models;
+using Indexsafe.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -355,6 +356,13 @@ namespace Indexsafe.Api.Controllers
 
         private async Task<string> SaveIncidentImageAsync(IFormFile file)
         {
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            var allowedExts = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+            if (!allowedExts.Contains(ext))
+                throw new InvalidOperationException("Format gambar tidak diizinkan (hanya JPG, PNG, WEBP).");
+            if (file.Length > 5 * 1024 * 1024)
+                throw new InvalidOperationException("Ukuran gambar maksimal 5 MB.");
+
             var monthFolder = DateTime.Now.ToString("yyyy-MM");
             var primaryBasePath = @"C:\MinePermitFiles\MBS";
             string targetFolder;
@@ -374,10 +382,10 @@ namespace Indexsafe.Api.Controllers
                 Directory.CreateDirectory(targetFolder);
             }
 
-            var ext = Path.GetExtension(file.FileName);
-            if (string.IsNullOrEmpty(ext)) ext = ".jpg";
-            var fileName = $"inc_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N[..8]}{ext}";
+            var fileName = $"inc_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}{ext}";
             var fullPath = Path.Combine(targetFolder, fileName);
+            if (!ImageUploadService.IsPathContained(targetFolder, fullPath))
+                throw new InvalidOperationException("Path file tidak valid.");
 
             await using (var stream = new FileStream(fullPath, FileMode.Create))
             {

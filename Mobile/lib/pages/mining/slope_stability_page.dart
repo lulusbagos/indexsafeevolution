@@ -37,7 +37,7 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
     )..repeat(reverse: true);
     _mapCtrl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFF0F172A))
+      ..setBackgroundColor(const Color(0xFFF8FAFC))
       ..addJavaScriptChannel(
         'SlopeBridge',
         onMessageReceived: (msg) {
@@ -138,21 +138,23 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0F172A),
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF0F172A),
+        surfaceTintColor: Colors.white,
         elevation: 0,
+        bottomOpacity: 1,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Slope Stability Radar',
-              style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+              style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
             ),
             Text(
               'Extensometer Lereng • WEB MBS Display 5',
-              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+              style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
             ),
           ],
         ),
@@ -165,14 +167,14 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                 height: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Color(0xFF38BDF8),
+                  color: Color(0xFF0D9488),
                 ),
               ),
             )
           else
             IconButton(
               tooltip: 'Scan & Refresh Data',
-              icon: const Icon(Icons.radar_rounded, color: Color(0xFF38BDF8)),
+              icon: const Icon(Icons.radar_rounded, color: Color(0xFF0D9488)),
               onPressed: () => _loadData(forceRefresh: true),
             ),
         ],
@@ -180,11 +182,12 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
           controller: _tabController,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
-          indicatorColor: const Color(0xFFF97316),
+          indicatorColor: const Color(0xFF0D9488),
           indicatorWeight: 3,
-          labelColor: Colors.white,
-          unselectedLabelColor: const Color(0xFF94A3B8),
-          labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          dividerColor: const Color(0xFFE2E8F0),
+          labelColor: const Color(0xFF0D9488),
+          unselectedLabelColor: const Color(0xFF64748B),
+          labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
           tabs: const [
             Tab(text: 'Unit & Sensor'),
             Tab(text: 'Peta Lereng'),
@@ -267,21 +270,24 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
 
     return Container(
       width: double.infinity,
-      color: const Color(0xFF0F172A),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       child: Column(
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: alarmActive
-                  ? const Color(0xFFDC2626).withValues(alpha: 0.18)
-                  : const Color(0xFF059669).withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(12),
+                  ? const Color(0xFFFEF2F2)
+                  : const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: alarmActive
-                    ? const Color(0xFFEF4444).withValues(alpha: 0.6)
-                    : const Color(0xFF10B981).withValues(alpha: 0.5),
+                    ? const Color(0xFFFECACA)
+                    : const Color(0xFFA7F3D0),
               ),
             ),
             child: Row(
@@ -289,15 +295,15 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                 AnimatedBuilder(
                   animation: _pulseCtrl,
                   builder: (_, __) => Container(
-                    padding: const EdgeInsets.all(6),
+                    padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: (alarmActive ? const Color(0xFFEF4444) : const Color(0xFF10B981))
-                          .withValues(alpha: alarmActive ? (0.18 + 0.32 * _pulseCtrl.value) : 0.2),
+                          .withValues(alpha: alarmActive ? (0.12 + 0.18 * _pulseCtrl.value) : 0.15),
                     ),
                     child: Icon(
                       alarmActive ? Icons.warning_amber_rounded : Icons.verified_user_rounded,
-                      color: alarmActive ? const Color(0xFFFCA5A5) : const Color(0xFF6EE7B7),
+                      color: alarmActive ? const Color(0xFFDC2626) : const Color(0xFF059669),
                       size: 18,
                     ),
                   ),
@@ -311,8 +317,8 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                         alarmActive
                             ? 'ROTARY ALARM AKTIF • STATUS ${sum.overallStatus}'
                             : 'KONDISI LERENG ${sum.overallStatus}',
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: alarmActive ? const Color(0xFF991B1B) : const Color(0xFF065F46),
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                         ),
@@ -320,16 +326,20 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                       const SizedBox(height: 2),
                       Text(
                         'Sync: ${sum.latestSync} (${sum.minutesSinceSync} mnt lalu) • Threshold: ${data.displacementThresholdMm.toStringAsFixed(0)} mm',
-                        style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 10.5),
+                        style: TextStyle(
+                          color: alarmActive ? const Color(0xFFB91C1C) : const Color(0xFF047857),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(
                     color: statusColor,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     sum.overallStatus,
@@ -346,13 +356,13 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
           const SizedBox(height: 10),
           Row(
             children: [
-              _kpiBox('Unit', '${sum.totalDevices}', '${sum.totalSensors} Sensor', const Color(0xFF38BDF8)),
+              _kpiBox('Unit', '${sum.totalDevices}', '${sum.totalSensors} Sensor', const Color(0xFF0284C7), const Color(0xFFF0F9FF)),
               const SizedBox(width: 8),
-              _kpiBox('Normal', '${sum.normalCount}', 'Aman', const Color(0xFF34D399)),
+              _kpiBox('Normal', '${sum.normalCount}', 'Aman', const Color(0xFF059669), const Color(0xFFECFDF5)),
               const SizedBox(width: 8),
-              _kpiBox('Warning', '${sum.warningCount}', 'Waspada', const Color(0xFFFBBF24)),
+              _kpiBox('Warning', '${sum.warningCount}', 'Waspada', const Color(0xFFD97706), const Color(0xFFFFFBEB)),
               const SizedBox(width: 8),
-              _kpiBox('Critical', '${sum.criticalCount}', '> ${data.displacementThresholdMm.toInt()}mm', const Color(0xFFF87171)),
+              _kpiBox('Critical', '${sum.criticalCount}', '> ${data.displacementThresholdMm.toInt()}mm', const Color(0xFFDC2626), const Color(0xFFFEF2F2)),
             ],
           ),
         ],
@@ -360,32 +370,32 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
     );
   }
 
-  Widget _kpiBox(String label, String value, String sub, Color accent) {
+  Widget _kpiBox(String label, String value, String sub, Color accent, Color bgTint) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
         decoration: BoxDecoration(
-          color: const Color(0xFF1E293B),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: accent.withValues(alpha: 0.3)),
+          color: bgTint,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: accent.withValues(alpha: 0.25)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               label,
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600),
+              style: const TextStyle(color: Color(0xFF475569), fontSize: 10, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 2),
             Text(
               value,
-              style: TextStyle(color: accent, fontSize: 17, fontWeight: FontWeight.w900),
+              style: TextStyle(color: accent, fontSize: 18, fontWeight: FontWeight.w900),
             ),
             Text(
               sub,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 9.5),
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 9.5, fontWeight: FontWeight.w600),
             ),
           ],
         ),
@@ -426,7 +436,9 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                     label: Text(st == 'ALL' ? 'Semua (${data.devices.length})' : st),
                     selected: selected,
                     onSelected: (_) => setState(() => _statusFilter = st),
-                    selectedColor: const Color(0xFF0F172A),
+                    selectedColor: const Color(0xFF0D9488),
+                    backgroundColor: Colors.white,
+                    side: BorderSide(color: selected ? const Color(0xFF0D9488) : const Color(0xFFE2E8F0)),
                     labelStyle: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -940,10 +952,10 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                 children: [
                   CircleAvatar(
                     radius: 13,
-                    backgroundColor: const Color(0xFF0F172A),
+                    backgroundColor: const Color(0xFFCCFBF1),
                     child: Text(
                       '${c.no}',
-                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                      style: const TextStyle(color: Color(0xFF0F766E), fontSize: 10, fontWeight: FontWeight.w800),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1185,9 +1197,16 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFF0F172A).withValues(alpha: 0.85),
+              color: Colors.white.withValues(alpha: 0.94),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: const Wrap(
               spacing: 8,
@@ -1213,16 +1232,23 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.85),
+                color: Colors.white.withValues(alpha: 0.94),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.center_focus_strong_rounded, color: Colors.white, size: 15),
+                  Icon(Icons.center_focus_strong_rounded, color: Color(0xFF0D9488), size: 15),
                   SizedBox(width: 4),
-                  Text('Semua Titik', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  Text('Semua Titik', style: TextStyle(color: Color(0xFF0F172A), fontSize: 10.5, fontWeight: FontWeight.w700)),
                 ],
               ),
             ),
@@ -1573,7 +1599,7 @@ class _SlopeLegendDot extends StatelessWidget {
       children: [
         Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 4),
-        Text(label, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+        Text(label, style: const TextStyle(color: Color(0xFF1E293B), fontSize: 10, fontWeight: FontWeight.w700)),
       ],
     );
   }

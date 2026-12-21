@@ -207,6 +207,7 @@ class PlasticutPickupRecord {
   final String lokasiPengambilan;
   final bool statusDiambil;
   final String keterangan;
+  final String fotoBuktiPath;
 
   PlasticutPickupRecord({
     required this.id,
@@ -216,6 +217,7 @@ class PlasticutPickupRecord {
     required this.lokasiPengambilan,
     required this.statusDiambil,
     required this.keterangan,
+    this.fotoBuktiPath = '',
   });
 
   factory PlasticutPickupRecord.fromJson(Map<String, dynamic> j) => PlasticutPickupRecord(
@@ -226,6 +228,7 @@ class PlasticutPickupRecord {
         lokasiPengambilan: j['lokasiPengambilan']?.toString() ?? '-',
         statusDiambil: j['statusDiambil'] == true,
         keterangan: j['keterangan']?.toString() ?? '',
+        fotoBuktiPath: j['fotoBuktiPath']?.toString() ?? '',
       );
 }
 
@@ -235,13 +238,36 @@ class PlasticutPirolisisRecord {
   final String tanggalDisplay;
   final String feedPlastik;
   final String jenisPlastik;
+  final double hdpeKg;
+  final double ldpeKg;
+  final double ppKg;
+  final double psKg;
+  final double otherKg;
+  final double totalPlastikKg;
   final double hasilSolarLiter;
   final double hasilMinyakLiter;
   final double hasilBensinLiter;
+  final double hasilAirLiter;
+  final double hasilKarbonKg;
   final double hasilTotalLiter;
   final double stockAwalLiter;
   final double digunakanLiter;
   final double stockAkhirLiter;
+  final double stockAwalSolar;
+  final double digunakanSolar;
+  final double stockAkhirSolar;
+  final double stockAwalBensin;
+  final double digunakanBensin;
+  final double stockAkhirBensin;
+  final double stockAwalMinyak;
+  final double digunakanMinyak;
+  final double stockAkhirMinyak;
+  final double stockAwalAir;
+  final double digunakanAir;
+  final double stockAkhirAir;
+  final double stockAwalKarbon;
+  final double digunakanKarbon;
+  final double stockAkhirKarbon;
   final String keteranganPenggunaan;
 
   PlasticutPirolisisRecord({
@@ -250,13 +276,36 @@ class PlasticutPirolisisRecord {
     required this.tanggalDisplay,
     required this.feedPlastik,
     required this.jenisPlastik,
+    this.hdpeKg = 0,
+    this.ldpeKg = 0,
+    this.ppKg = 0,
+    this.psKg = 0,
+    this.otherKg = 0,
+    this.totalPlastikKg = 0,
     required this.hasilSolarLiter,
     required this.hasilMinyakLiter,
     required this.hasilBensinLiter,
+    this.hasilAirLiter = 0,
+    this.hasilKarbonKg = 0,
     required this.hasilTotalLiter,
     required this.stockAwalLiter,
     required this.digunakanLiter,
     required this.stockAkhirLiter,
+    this.stockAwalSolar = 0,
+    this.digunakanSolar = 0,
+    this.stockAkhirSolar = 0,
+    this.stockAwalBensin = 0,
+    this.digunakanBensin = 0,
+    this.stockAkhirBensin = 0,
+    this.stockAwalMinyak = 0,
+    this.digunakanMinyak = 0,
+    this.stockAkhirMinyak = 0,
+    this.stockAwalAir = 0,
+    this.digunakanAir = 0,
+    this.stockAkhirAir = 0,
+    this.stockAwalKarbon = 0,
+    this.digunakanKarbon = 0,
+    this.stockAkhirKarbon = 0,
     required this.keteranganPenggunaan,
   });
 
@@ -266,14 +315,164 @@ class PlasticutPirolisisRecord {
         tanggalDisplay: j['tanggalDisplay']?.toString() ?? '',
         feedPlastik: j['feedPlastik']?.toString() ?? '-',
         jenisPlastik: j['jenisPlastik']?.toString() ?? '-',
+        hdpeKg: (j['hdpeKg'] as num?)?.toDouble() ?? 0,
+        ldpeKg: (j['ldpeKg'] as num?)?.toDouble() ?? 0,
+        ppKg: (j['ppKg'] as num?)?.toDouble() ?? 0,
+        psKg: (j['psKg'] as num?)?.toDouble() ?? 0,
+        otherKg: (j['otherKg'] as num?)?.toDouble() ?? 0,
+        totalPlastikKg: (j['totalPlastikKg'] as num?)?.toDouble() ?? 0,
         hasilSolarLiter: (j['hasilSolarLiter'] as num?)?.toDouble() ?? 0,
         hasilMinyakLiter: (j['hasilMinyakLiter'] as num?)?.toDouble() ?? 0,
         hasilBensinLiter: (j['hasilBensinLiter'] as num?)?.toDouble() ?? 0,
+        hasilAirLiter: (j['hasilAirLiter'] as num?)?.toDouble() ?? 0,
+        hasilKarbonKg: (j['hasilKarbonKg'] as num?)?.toDouble() ?? 0,
         hasilTotalLiter: (j['hasilTotalLiter'] as num?)?.toDouble() ?? 0,
         stockAwalLiter: (j['stockAwalLiter'] as num?)?.toDouble() ?? 0,
         digunakanLiter: (j['digunakanLiter'] as num?)?.toDouble() ?? 0,
         stockAkhirLiter: (j['stockAkhirLiter'] as num?)?.toDouble() ?? 0,
+        stockAwalSolar: (j['stockAwalSolar'] as num?)?.toDouble() ?? 0,
+        digunakanSolar: (j['digunakanSolar'] as num?)?.toDouble() ?? 0,
+        stockAkhirSolar: (j['stockAkhirSolar'] as num?)?.toDouble() ?? 0,
+        stockAwalBensin: (j['stockAwalBensin'] as num?)?.toDouble() ?? 0,
+        digunakanBensin: (j['digunakanBensin'] as num?)?.toDouble() ?? 0,
+        stockAkhirBensin: (j['stockAkhirBensin'] as num?)?.toDouble() ?? 0,
+        stockAwalMinyak: (j['stockAwalMinyak'] as num?)?.toDouble() ?? 0,
+        digunakanMinyak: (j['digunakanMinyak'] as num?)?.toDouble() ?? 0,
+        stockAkhirMinyak: (j['stockAkhirMinyak'] as num?)?.toDouble() ?? 0,
+        stockAwalAir: (j['stockAwalAir'] as num?)?.toDouble() ?? 0,
+        digunakanAir: (j['digunakanAir'] as num?)?.toDouble() ?? 0,
+        stockAkhirAir: (j['stockAkhirAir'] as num?)?.toDouble() ?? 0,
+        stockAwalKarbon: (j['stockAwalKarbon'] as num?)?.toDouble() ?? 0,
+        digunakanKarbon: (j['digunakanKarbon'] as num?)?.toDouble() ?? 0,
+        stockAkhirKarbon: (j['stockAkhirKarbon'] as num?)?.toDouble() ?? 0,
         keteranganPenggunaan: j['keteranganPenggunaan']?.toString() ?? '',
+      );
+}
+
+class Plasticut3RRecord {
+  final int id;
+  final String tanggal;
+  final String tanggalDisplay;
+  final String namaKegiatan;
+  final String lokasiKegiatan;
+  final String perusahaan;
+  final String penanggungJawab;
+  final String periodePelaksanaan;
+  final bool isReduce;
+  final bool isReuse;
+  final bool isRecycle;
+  final List<Map<String, dynamic>> jenisSampah;
+  final String metodePemanfaatan;
+  final List<Map<String, dynamic>> hasilPemanfaatan;
+  final String manfaatLingkungan;
+  final String manfaatEkonomi;
+  final String manfaatSosial;
+
+  Plasticut3RRecord({
+    required this.id,
+    required this.tanggal,
+    required this.tanggalDisplay,
+    required this.namaKegiatan,
+    required this.lokasiKegiatan,
+    required this.perusahaan,
+    required this.penanggungJawab,
+    required this.periodePelaksanaan,
+    required this.isReduce,
+    required this.isReuse,
+    required this.isRecycle,
+    required this.jenisSampah,
+    required this.metodePemanfaatan,
+    required this.hasilPemanfaatan,
+    required this.manfaatLingkungan,
+    required this.manfaatEkonomi,
+    required this.manfaatSosial,
+  });
+
+  static List<Map<String, dynamic>> _parseListJson(dynamic raw) {
+    try {
+      final decoded = raw is String ? jsonDecode(raw) : raw;
+      if (decoded is List) {
+        return decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  factory Plasticut3RRecord.fromJson(Map<String, dynamic> j) => Plasticut3RRecord(
+        id: (j['id'] as num?)?.toInt() ?? 0,
+        tanggal: j['tanggal']?.toString() ?? '',
+        tanggalDisplay: j['tanggalDisplay']?.toString() ?? '',
+        namaKegiatan: j['namaKegiatan']?.toString() ?? '-',
+        lokasiKegiatan: j['lokasiKegiatan']?.toString() ?? '-',
+        perusahaan: j['perusahaan']?.toString() ?? '-',
+        penanggungJawab: j['penanggungJawab']?.toString() ?? '-',
+        periodePelaksanaan: j['periodePelaksanaan']?.toString() ?? '-',
+        isReduce: j['isReduce'] == true,
+        isReuse: j['isReuse'] == true,
+        isRecycle: j['isRecycle'] == true,
+        jenisSampah: _parseListJson(j['jenisSampahJson']),
+        metodePemanfaatan: j['metodePemanfaatan']?.toString() ?? '',
+        hasilPemanfaatan: _parseListJson(j['hasilPemanfaatanJson']),
+        manfaatLingkungan: j['manfaatLingkungan']?.toString() ?? '',
+        manfaatEkonomi: j['manfaatEkonomi']?.toString() ?? '',
+        manfaatSosial: j['manfaatSosial']?.toString() ?? '',
+      );
+}
+
+class PlasticutP2hGpm16Record {
+  final int id;
+  final String tanggalPemeriksaan;
+  final String tanggalDisplay;
+  final String namaOperator;
+  final String lokasiArea;
+  final String jamMulai;
+  final String jamSelesai;
+  final String foreman;
+  final String shift;
+  final List<Map<String, dynamic>> checklist;
+  final List<Map<String, dynamic>> monitoring;
+  final int totalBaik;
+  final int totalTidak;
+  final String statusKelayakan;
+  final String catatanRekap;
+  final String fotoBuktiPath;
+
+  PlasticutP2hGpm16Record({
+    required this.id,
+    required this.tanggalPemeriksaan,
+    required this.tanggalDisplay,
+    required this.namaOperator,
+    required this.lokasiArea,
+    required this.jamMulai,
+    required this.jamSelesai,
+    required this.foreman,
+    required this.shift,
+    required this.checklist,
+    required this.monitoring,
+    required this.totalBaik,
+    required this.totalTidak,
+    required this.statusKelayakan,
+    required this.catatanRekap,
+    this.fotoBuktiPath = '',
+  });
+
+  factory PlasticutP2hGpm16Record.fromJson(Map<String, dynamic> j) => PlasticutP2hGpm16Record(
+        id: (j['id'] as num?)?.toInt() ?? 0,
+        tanggalPemeriksaan: j['tanggalPemeriksaan']?.toString() ?? '',
+        tanggalDisplay: j['tanggalDisplay']?.toString() ?? '',
+        namaOperator: j['namaOperator']?.toString() ?? '-',
+        lokasiArea: j['lokasiArea']?.toString() ?? '-',
+        jamMulai: j['jamMulai']?.toString() ?? '',
+        jamSelesai: j['jamSelesai']?.toString() ?? '',
+        foreman: j['foreman']?.toString() ?? '',
+        shift: j['shift']?.toString() ?? '',
+        checklist: Plasticut3RRecord._parseListJson(j['checklistJson']),
+        monitoring: Plasticut3RRecord._parseListJson(j['monitoringJson']),
+        totalBaik: (j['totalBaik'] as num?)?.toInt() ?? 0,
+        totalTidak: (j['totalTidak'] as num?)?.toInt() ?? 0,
+        statusKelayakan: j['statusKelayakan']?.toString() ?? 'LAYAK',
+        catatanRekap: j['catatanRekap']?.toString() ?? '',
+        fotoBuktiPath: j['fotoBuktiPath']?.toString() ?? '',
       );
 }
 
@@ -363,6 +562,15 @@ class PlasticutService {
     }
   }
 
+  static Future<Map<String, dynamic>> updateLaporan(int id, Map<String, dynamic> payload) async {
+    try {
+      final resp = await ApiService().dio.put('/plasticut/laporan/$id', data: payload);
+      return _asMap(resp.data);
+    } catch (e) {
+      return {'status': false, 'message': 'Gagal memperbarui laporan: $e'};
+    }
+  }
+
   static Future<bool> deleteLaporan(int id) async {
     try {
       final resp = await ApiService().dio.delete('/plasticut/laporan/$id');
@@ -392,6 +600,15 @@ class PlasticutService {
       return _asMap(resp.data);
     } catch (e) {
       return {'status': false, 'message': 'Gagal menyimpan Logbook: $e'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> updateLogBok(int id, Map<String, dynamic> payload) async {
+    try {
+      final resp = await ApiService().dio.put('/plasticut/log-bok/$id', data: payload);
+      return _asMap(resp.data);
+    } catch (e) {
+      return {'status': false, 'message': 'Gagal memperbarui Logbook: $e'};
     }
   }
 
@@ -426,6 +643,15 @@ class PlasticutService {
     }
   }
 
+  static Future<Map<String, dynamic>> updatePickup(int id, Map<String, dynamic> payload) async {
+    try {
+      final resp = await ApiService().dio.put('/plasticut/pickup/$id', data: payload);
+      return _asMap(resp.data);
+    } catch (e) {
+      return {'status': false, 'message': 'Gagal memperbarui data pickup: $e'};
+    }
+  }
+
   static Future<bool> deletePickup(int id) async {
     try {
       final resp = await ApiService().dio.delete('/plasticut/pickup/$id');
@@ -457,9 +683,98 @@ class PlasticutService {
     }
   }
 
+  static Future<Map<String, dynamic>> updatePirolisis(int id, Map<String, dynamic> payload) async {
+    try {
+      final resp = await ApiService().dio.put('/plasticut/pirolisis/$id', data: payload);
+      return _asMap(resp.data);
+    } catch (e) {
+      return {'status': false, 'message': 'Gagal memperbarui data Pirolisis: $e'};
+    }
+  }
+
   static Future<bool> deletePirolisis(int id) async {
     try {
       final resp = await ApiService().dio.delete('/plasticut/pirolisis/$id');
+      return _asMap(resp.data)['status'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<List<Plasticut3RRecord>> fetch3R({int? month, int? year}) async {
+    try {
+      final resp = await ApiService().dio.get('/plasticut/3r', queryParameters: {
+        if (month != null) 'month': month,
+        if (year != null) 'year': year,
+      });
+      final map = _asMap(resp.data);
+      return _asList(map['data']).map((e) => Plasticut3RRecord.fromJson(_asMap(e))).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<Map<String, dynamic>> submit3R(Map<String, dynamic> payload) async {
+    try {
+      final resp = await ApiService().dio.post('/plasticut/3r', data: payload);
+      return _asMap(resp.data);
+    } catch (e) {
+      return {'status': false, 'message': 'Gagal menyimpan Form 3R: $e'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> update3R(int id, Map<String, dynamic> payload) async {
+    try {
+      final resp = await ApiService().dio.put('/plasticut/3r/$id', data: payload);
+      return _asMap(resp.data);
+    } catch (e) {
+      return {'status': false, 'message': 'Gagal memperbarui Form 3R: $e'};
+    }
+  }
+
+  static Future<bool> delete3R(int id) async {
+    try {
+      final resp = await ApiService().dio.delete('/plasticut/3r/$id');
+      return _asMap(resp.data)['status'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<List<PlasticutP2hGpm16Record>> fetchP2hGpm16({int? month, int? year}) async {
+    try {
+      final resp = await ApiService().dio.get('/plasticut/p2h-gpm16', queryParameters: {
+        if (month != null) 'month': month,
+        if (year != null) 'year': year,
+      });
+      final map = _asMap(resp.data);
+      return _asList(map['data']).map((e) => PlasticutP2hGpm16Record.fromJson(_asMap(e))).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<Map<String, dynamic>> submitP2hGpm16(Map<String, dynamic> payload) async {
+    try {
+      final resp = await ApiService().dio.post('/plasticut/p2h-gpm16', data: payload);
+      return _asMap(resp.data);
+    } catch (e) {
+      return {'status': false, 'message': 'Gagal menyimpan P2H GPM 16: $e'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> updateP2hGpm16(int id, Map<String, dynamic> payload) async {
+    try {
+      final resp = await ApiService().dio.put('/plasticut/p2h-gpm16/$id', data: payload);
+      return _asMap(resp.data);
+    } catch (e) {
+      return {'status': false, 'message': 'Gagal memperbarui P2H GPM 16: $e'};
+    }
+  }
+
+  static Future<bool> deleteP2hGpm16(int id) async {
+    try {
+      final resp = await ApiService().dio.delete('/plasticut/p2h-gpm16/$id');
       return _asMap(resp.data)['status'] == true;
     } catch (_) {
       return false;

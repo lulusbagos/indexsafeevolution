@@ -85,6 +85,18 @@ class FCMService {
           NotificationService.navigateToUrl(payload);
         }
       }
+
+      // Sinkronkan langganan topik Firebase Slope Stability Radar sesuai hak akses user
+      final nik = (PreferenceService.getProfile()?.noNik ??
+              PreferenceService.getOfflineNik() ??
+              '')
+          .trim();
+      if (nik.isNotEmpty) {
+        final cachedMenus = PreferenceService.getCachedMenuAccess(nik);
+        if (cachedMenus != null) {
+          await syncSlopeStabilitySubscription(cachedMenus);
+        }
+      }
     } catch (e, stack) {
       debugPrint('[FCM] Initialization error: $e\n$stack');
     }
@@ -124,5 +136,44 @@ class FCMService {
             settings.authorizationStatus == AuthorizationStatus.provisional;
     if (granted) await updateToken();
     return granted;
+  }
+
+  /// Subscribe/unsubscribe topic Firebase 'slope_stability_radar' berdasarkan hak akses menu
+  /// dan picu pengingat 24 jam sekali untuk user pemilik menu Slope Stability Radar.
+  static Future<void> syncSlopeStabilitySubscription(
+      Iterable<String> allowedMenus) async {
+    try {
+      final upper = allowedMenus.map((e) => e.trim().toUpperCase()).toSet();
+      final hasAccess =
+          upper.contains('XMINE_SLOPE_RADAR') || upper.contains('XMINE_ALL');
+      if (hasAccess) {
+        await _messaging.subscribeToTopic('slope_stability_radar');
+
+        final nik = (PreferenceService.getProfile()?.noNik ??
+                PreferenceService.getOfflineNik() ??
+                '')
+            .trim();
+        final prefs = PreferenceService.prefs;
+        if (nik.isNotEmpty && prefs != null) {
+          final key = 'slope_radar_last_24h_notif_$nik';
+          final lastMs = prefs.getInt(key) ?? 0;
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          if (nowMs - lastMs >= const Duration(hours: 24).inMilliseconds) {
+            await prefs.setInt(key, nowMs);
+            await NotificationService.display(
+              title: 'Pengingat 24 Jam Slope Stability Radar',
+              body:
+                  'Pantau kondisi lereng & extensometer Display 5 secara berkala.',
+              payload: '/slope-stability',
+              notifType: 'slope_stability_24h',
+            );
+          }
+        }
+      } else {
+        await _messaging.unsubscribeFromTopic('slope_stability_radar');
+      }
+    } catch (e) {
+      debugPrint('[FCM] syncSlopeStabilitySubscription error: $e');
+    }
   }
 }

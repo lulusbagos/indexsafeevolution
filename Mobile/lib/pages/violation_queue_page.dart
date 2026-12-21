@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../services/api.dart';
 import '../services/database.dart';
 import '../services/offline_sync_service.dart';
+import '../services/preference.dart';
 import '../services/violation_receipt_pdf_service.dart';
 
 class ViolationQueuePage extends StatefulWidget {
@@ -1520,7 +1521,8 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
   }
 
   Widget _buildApprovalCard(Map<String, dynamic> item) {
-    final violationId = item['violation_id'] as int;
+    final violationId =
+        int.tryParse('${item['violation_id'] ?? item['id'] ?? 0}') ?? 0;
     final violatorName = item['violator_name']?.toString() ?? 'Karyawan';
     final violatorNik = item['violator_nik']?.toString() ?? '-';
     final company = item['violator_company']?.toString() ?? '-';
@@ -1889,6 +1891,17 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
     final approvers = (v['approvers'] as List?) ?? [];
     final rejectionReason = v['rejection_reason']?.toString();
     final photoUrl = v['photo_url']?.toString() ?? '';
+    final violationId = int.tryParse('${v['id'] ?? v['violation_id'] ?? 0}') ?? 0;
+    final currentUserNik = (PreferenceService.getProfile()?.noNik ??
+            PreferenceService.getOfflineNik() ??
+            '')
+        .trim();
+    final canCurrentUserApprove = status == 'PENDING' &&
+        violationId > 0 &&
+        currentUserNik.isNotEmpty &&
+        approvers.any((app) =>
+            (app['approver_nik']?.toString().trim() ?? '') == currentUserNik &&
+            (app['status']?.toString().toUpperCase() ?? 'PENDING') == 'PENDING');
 
     showModalBottomSheet<void>(
       context: context,
@@ -2151,6 +2164,58 @@ class _ViolationQueuePageState extends State<ViolationQueuePage>
                       ),
                     );
                   }),
+                  if (canCurrentUserApprove) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _confirmAction(
+                                violationId: violationId,
+                                action: 'REJECT',
+                                violatorName: violatorName,
+                              );
+                            },
+                            icon: const Icon(Icons.close_rounded, size: 16),
+                            label: const Text('Tolak'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFDC2626),
+                              side: const BorderSide(color: Color(0xFFDC2626)),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _confirmAction(
+                                violationId: violationId,
+                                action: 'APPROVE',
+                                violatorName: violatorName,
+                              );
+                            },
+                            icon: const Icon(Icons.check_rounded, size: 18),
+                            label: const Text('Setujui Pelanggaran'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF059669),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
+                              elevation: 1,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   ],
                 ),
               ),

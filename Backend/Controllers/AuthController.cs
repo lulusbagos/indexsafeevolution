@@ -11,7 +11,9 @@ using Indexsafe.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Indexsafe.Api.Controllers
 {
@@ -24,24 +26,28 @@ namespace Indexsafe.Api.Controllers
         private readonly ImageUploadService _imageUploadService;
         private readonly CompanyHierarchyService _companyHierarchyService;
         private readonly PermitService _permitService;
+        private readonly IMemoryCache _cache;
 
         public AuthController(
             AppDbContext context,
             JwtService jwtService,
             ImageUploadService imageUploadService,
             CompanyHierarchyService companyHierarchyService,
-            PermitService permitService)
+            PermitService permitService,
+            IMemoryCache cache)
         {
             _context = context;
             _jwtService = jwtService;
             _imageUploadService = imageUploadService;
             _companyHierarchyService = companyHierarchyService;
             _permitService = permitService;
+            _cache = cache;
         }
 
         [HttpPost("login")]
         [HttpPost("auth/login")]
         [AllowAnonymous]
+        [EnableRateLimiting("LoginRateLimit")]
         public async Task<IActionResult> Login([FromBody] LoginRequest req)
         {
             // Support both email format ('IC' + NIK) and raw NIK
@@ -61,6 +67,19 @@ namespace Indexsafe.Api.Controllers
             }
 
             var nrp = inputUser;
+            var clientIp = HttpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+                           ?? HttpContext.Connection.RemoteIpAddress?.ToString()
+                           ?? "unknown";
+            var lockKey = $"login_lock_{clientIp}_{nrp.ToUpperInvariant()}";
+            var failCount = _cache.Get<int>(lockKey);
+            if (failCount >= 5)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new
+                {
+                    status = false,
+                    message = "Terlalu banyak percobaan login gagal. Akun dikunci sementara selama 5 menit."
+                });
+            }
 
             // 1. Check override in tbl_m_pengguna_sandi
             var overridePwd = await _context.PasswordOverrides.FirstOrDefaultAsync(p => p.Nrp == nrp);
@@ -103,19 +122,24 @@ namespace Indexsafe.Api.Controllers
             // User must be registered in ONE DB MITRA
             if (karyawanMaster == null)
             {
+                _cache.Set(lockKey, failCount + 1, TimeSpan.FromMinutes(5));
                 return Unauthorized(new { message = "NIK / Pengguna tidak terdaftar dalam sistem. Pastikan NIK yang Anda masukkan sudah benar dan terdaftar di aplikasi OneEV." });
             }
 
             // User must be active & permit must be active
             if (!karyawanMaster.StatusAktif)
             {
+                _cache.Set(lockKey, failCount + 1, TimeSpan.FromMinutes(5));
                 return Unauthorized(new { message = "Akun Anda saat ini tidak dapat digunakan karena status tidak aktif. Pastikan permit Anda masih aktif dengan memeriksanya di aplikasi OneEV, atau silakan hubungi HR / HSE perusahaan Anda." });
             }
 
             if (!isValid)
             {
+                _cache.Set(lockKey, failCount + 1, TimeSpan.FromMinutes(5));
                 return Unauthorized(new { message = "Kata sandi yang Anda masukkan salah. Silakan periksa kembali atau gunakan fitur 'Lupa Password' jika ingin me-reset kata sandi." });
             }
+
+            _cache.Remove(lockKey);
 
             // Check excluded company
             if (ExcludedCompanies.IsExcluded(karyawanMaster.IdPerusahaan))
@@ -558,13 +582,43 @@ namespace Indexsafe.Api.Controllers
                 Console.WriteLine($"[AuthController] Roster calculation fallback for {userNik}: {ex.Message}");
             }
 
-            // Bulan ini (Aktual)
-            int myHazards = await _context.HazardReports.CountAsync(h => !h.IsDeleted && h.Nik == userNik && h.Tanggal >= startOfMonth && h.Tanggal <= endOfMonth);
-            int myInspections = await _context.Inspections.CountAsync(i => !i.IsDeleted && i.Nik == userNik && i.Tanggal >= startOfMonth && i.Tanggal <= endOfMonth);
-            int mySafetyTalks = await _context.SafetyTalks.CountAsync(s => !s.IsDeleted && s.Nik == userNik && s.Tanggal >= startOfMonth && s.Tanggal <= endOfMonth);
-            int myObservasi = await _context.Observations.CountAsync(o => !o.IsDeleted && o.Nik == userNik && o.CreatedAt >= startOfMonth && o.CreatedAt <= endOfMonth);
-            int myP5ms = await _context.P5ms.CountAsync(p => !p.IsDeleted && p.Nik == userNik && p.CreatedAt >= startOfMonth && p.CreatedAt <= endOfMonth);
-            int myCoaching = await _context.Coachings.CountAsync(c => !c.IsDeleted && (c.Nik == userNik || _context.CoachingParticipants.Any(cp => cp.CoachingId == c.Id && cp.Nik == userNik)) && c.CreatedAt >= startOfMonth && c.CreatedAt <= endOfMonth);
+            // Bulan ini (Aktual — selaras dengan Web /Performance/League & Distinct rule)
+            int myHazards = await _context.HazardReports.AsNoTracking()
+                .Where(h => !h.IsDeleted && h.Nik == userNik && h.Tanggal >= startOfMonth && h.Tanggal <= endOfMonth)
+                .Select(h => new { h.Tanggal, h.Waktu, h.Lokasi, h.StatusTemuan, Temuan = h.Temuan != null && h.Temuan.Length > 100 ? h.Temuan.Substring(0, 100) : h.Temuan })
+                .Distinct()
+                .CountAsync();
+            int myInspections = await _context.Inspections.AsNoTracking()
+                .Where(i => !i.IsDeleted && i.Nik == userNik && i.Tanggal >= startOfMonth && i.Tanggal <= endOfMonth)
+                .Select(i => new { i.Tanggal, i.Waktu })
+                .Distinct()
+                .CountAsync();
+            int mySafetyTalks = await _context.SafetyTalks.AsNoTracking()
+                .Where(s => !s.IsDeleted && s.Nik == userNik && s.Tanggal >= startOfMonth && s.Tanggal <= endOfMonth)
+                .Select(s => new { s.Tanggal, s.Waktu })
+                .Distinct()
+                .CountAsync();
+            int myObservasi = await _context.Observations.AsNoTracking()
+                .Where(o => !o.IsDeleted && o.Nik == userNik && o.CreatedAt >= startOfMonth && o.CreatedAt <= endOfMonth)
+                .Select(o => new { o.Date, o.KegiatanYangDiamati })
+                .Distinct()
+                .CountAsync();
+            int myP5ms = await _context.P5ms.AsNoTracking()
+                .Where(p => !p.IsDeleted && p.Nik == userNik && p.Tanggal >= startOfMonth && p.Tanggal <= endOfMonth)
+                .Select(p => new { p.Tanggal, p.Waktu })
+                .Distinct()
+                .CountAsync();
+            int myCoachingCreators = await _context.Coachings.AsNoTracking()
+                .Where(c => !c.IsDeleted && c.Nik == userNik && c.CreatedAt >= startOfMonth && c.CreatedAt <= endOfMonth)
+                .Select(c => new { c.Tanggal, c.Waktu })
+                .Distinct()
+                .CountAsync();
+            int myCoachingParts = await _context.CoachingParticipants.AsNoTracking()
+                .Where(cp => cp.Coaching != null && !cp.Coaching.IsDeleted && cp.Nik == userNik && cp.Coaching.CreatedAt >= startOfMonth && cp.Coaching.CreatedAt <= endOfMonth)
+                .Select(cp => cp.CoachingId)
+                .Distinct()
+                .CountAsync();
+            int myCoaching = myCoachingCreators + myCoachingParts;
 
             // Semua Waktu (Lifetime Totals)
             int myHazardsTotal = await _context.HazardReports.CountAsync(h => !h.IsDeleted && h.Nik == userNik);

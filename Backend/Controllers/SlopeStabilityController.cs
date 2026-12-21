@@ -1,4 +1,5 @@
 using System.Net.Http;
+using Indexsafe.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
@@ -85,6 +86,22 @@ namespace Indexsafe.Api.Controllers
                     message = "Tidak dapat terhubung ke server WEB MBS /Display5."
                 });
             }
+        }
+
+        [HttpPost("send-24h-reminder")]
+        public async Task<IActionResult> Send24HourReminder(
+            [FromServices] SlopeStabilityReminderService reminderService,
+            [FromQuery] bool force = false,
+            CancellationToken ct = default)
+        {
+            var (notified, fcmSent, summary) = await reminderService.Send24HourRemindersAsync(force, ct);
+            return Ok(new
+            {
+                status = true,
+                recipientsNotified = notified,
+                fcmSent,
+                summary
+            });
         }
     }
 }

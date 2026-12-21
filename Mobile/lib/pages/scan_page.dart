@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'dart:io';
 
@@ -69,6 +70,7 @@ class _ScanPageState extends State<ScanPage>
   int _selectedTab = 0; // 0: Pindai QR, 1: Acara, 2: Pelanggaran
   bool _hasViolationHistory = false;
   int _violationBadgeCount = 0;
+  int _pendingPjaCount = 0;
 
   final ApiService _api = ApiService();
   final DatabaseService _db = DatabaseService();
@@ -492,6 +494,7 @@ class _ScanPageState extends State<ScanPage>
         setState(() {
           _hasViolationHistory =
               offlineCount > 0 || myCount > 0 || pendingPjaCount > 0 || historyPjaCount > 0;
+          _pendingPjaCount = pendingPjaCount;
           _violationBadgeCount = pendingPjaCount + offlineCount;
           if (_selectedTab == 2 &&
               !_canScanPermitPelanggaran &&
@@ -12938,7 +12941,60 @@ class _ScanPageState extends State<ScanPage>
 
 
 
-        String selectedDirection = 'MASUK'; // 'MASUK' or 'KELUAR'
+    final prefs = PreferenceService.prefs;
+    final favDirKey = 'gate_fav_direction_$nik';
+    final favGateKey = 'gate_fav_gate_$nik';
+    final favKepKey = 'gate_fav_keperluan_$nik';
+    final freqKepKey = 'gate_freq_keperluan_$nik';
+    final freqGateKey = 'gate_freq_gate_$nik';
+
+    String? favDirection = prefs?.getString(favDirKey);
+    String? favGate = prefs?.getString(favGateKey);
+    String? favKeperluan = prefs?.getString(favKepKey);
+
+    Map<String, int> readFreqMap(String key) {
+      final raw = prefs?.getString(key);
+      if (raw == null || raw.isEmpty) return {};
+      try {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        return decoded.map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0));
+      } catch (_) {
+        return {};
+      }
+    }
+
+    final freqKeperluanMap = readFreqMap(freqKepKey);
+    final freqGateMap = readFreqMap(freqGateKey);
+
+    List<String> topFrequent(Map<String, int> map, {int limit = 5}) {
+      final entries = map.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      return entries.take(limit).map((e) => e.key).toList();
+    }
+
+    Future<void> recordGateSmartCache(String dir, String gate, String kep) async {
+      if (prefs == null) return;
+      if (kep.isNotEmpty) {
+        freqKeperluanMap[kep] = (freqKeperluanMap[kep] ?? 0) + 1;
+        await prefs.setString(freqKepKey, jsonEncode(freqKeperluanMap));
+      }
+      if (gate.isNotEmpty) {
+        freqGateMap[gate] = (freqGateMap[gate] ?? 0) + 1;
+        await prefs.setString(freqGateKey, jsonEncode(freqGateMap));
+      }
+      await prefs.setString('gate_last_direction_$nik', dir);
+    }
+
+    const List<String> defaultSmartKeperluan = [
+      'Cuti',
+      'Belanja',
+      'Bekerja',
+      'Mobilisasi dan Demobilisasi',
+    ];
+
+        String selectedDirection = (favDirection == 'MASUK' || favDirection == 'KELUAR')
+            ? favDirection!
+            : (prefs?.getString('gate_last_direction_$nik') ?? 'MASUK'); // 'MASUK' or 'KELUAR'
     final unitController = TextEditingController();
     List<Map<String, dynamic>> availableVehicles = [];
     bool hasLoadedVehicles = false;
@@ -13517,9 +13573,9 @@ class _ScanPageState extends State<ScanPage>
 
     final penumpangController = TextEditingController(text: '0');
 
-    final keperluanController = TextEditingController();
+    final keperluanController = TextEditingController(text: favKeperluan ?? '');
 
-    final posController = TextEditingController(text: 'POS 1');
+    final posController = TextEditingController(text: (favGate != null && favGate.isNotEmpty) ? favGate : 'POS 1');
 
     final deviationNotesController = TextEditingController();
 
@@ -14650,17 +14706,73 @@ class _ScanPageState extends State<ScanPage>
 
 
 
-                            // Arah Pergerakan (Direction Selector)
-
-                            const Text('Arah Pergerakan *',
-
-                                style: TextStyle(
-
-                                    fontWeight: FontWeight.w800,
-
-                                    fontSize: 13,
-
-                                    color: Color(0xFF1E293B))),
+                            // Arah Pergerakan (Direction Selector + Favorite Pin)
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text('Arah Pergerakan *',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13,
+                                          color: Color(0xFF1E293B))),
+                                ),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () async {
+                                    final nextFav = (favDirection == selectedDirection) ? null : selectedDirection;
+                                    if (nextFav == null) {
+                                      await prefs?.remove(favDirKey);
+                                    } else {
+                                      await prefs?.setString(favDirKey, nextFav);
+                                    }
+                                    if (modalCtx.mounted) {
+                                      setModalState(() => favDirection = nextFav);
+                                    }
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: favDirection == selectedDirection
+                                          ? const Color(0xFFFEF3C7)
+                                          : const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: favDirection == selectedDirection
+                                            ? const Color(0xFFF59E0B)
+                                            : const Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          favDirection == selectedDirection
+                                              ? Icons.star_rounded
+                                              : Icons.star_outline_rounded,
+                                          size: 14,
+                                          color: favDirection == selectedDirection
+                                              ? const Color(0xFFD97706)
+                                              : const Color(0xFF64748B),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          favDirection == selectedDirection
+                                              ? 'Favorit (${selectedDirection == 'MASUK' ? 'IN' : 'OUT'})'
+                                              : 'Jadikan Favorit',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: favDirection == selectedDirection
+                                                ? const Color(0xFFB45309)
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
 
                             const SizedBox(height: 8),
 
@@ -15971,17 +16083,75 @@ class _ScanPageState extends State<ScanPage>
 
 
 
-                            // Input Keperluan Keluar/Masuk
-
-                            const Text('Keperluan Keluar / Masuk *',
-
-                                style: TextStyle(
-
-                                    fontWeight: FontWeight.w800,
-
-                                    fontSize: 13,
-
-                                    color: Color(0xFF1E293B))),
+                            // Input Keperluan Keluar/Masuk + Smart Chips & Favorit
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text('Keperluan Keluar / Masuk *',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13,
+                                          color: Color(0xFF1E293B))),
+                                ),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () async {
+                                    final cur = keperluanController.text.trim();
+                                    if (cur.isEmpty) return;
+                                    final nextFav = (favKeperluan == cur) ? null : cur;
+                                    if (nextFav == null) {
+                                      await prefs?.remove(favKepKey);
+                                    } else {
+                                      await prefs?.setString(favKepKey, nextFav);
+                                    }
+                                    if (modalCtx.mounted) {
+                                      setModalState(() => favKeperluan = nextFav);
+                                    }
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: (favKeperluan != null && favKeperluan == keperluanController.text.trim())
+                                          ? const Color(0xFFFEF3C7)
+                                          : const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: (favKeperluan != null && favKeperluan == keperluanController.text.trim())
+                                            ? const Color(0xFFF59E0B)
+                                            : const Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          (favKeperluan != null && favKeperluan == keperluanController.text.trim())
+                                              ? Icons.star_rounded
+                                              : Icons.star_outline_rounded,
+                                          size: 14,
+                                          color: (favKeperluan != null && favKeperluan == keperluanController.text.trim())
+                                              ? const Color(0xFFD97706)
+                                              : const Color(0xFF64748B),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          (favKeperluan != null && favKeperluan == keperluanController.text.trim())
+                                              ? 'Favorit'
+                                              : 'Pin Favorit',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: (favKeperluan != null && favKeperluan == keperluanController.text.trim())
+                                                ? const Color(0xFFB45309)
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
 
                             const SizedBox(height: 6),
 
@@ -16058,6 +16228,75 @@ class _ScanPageState extends State<ScanPage>
                               },
 
                             ),
+                            const SizedBox(height: 8),
+                            Builder(builder: (_) {
+                              final smartItems = <String>[];
+                              if (favKeperluan != null && favKeperluan!.trim().isNotEmpty) {
+                                smartItems.add(favKeperluan!.trim());
+                              }
+                              for (final d in defaultSmartKeperluan) {
+                                if (!smartItems.any((e) => e.toLowerCase() == d.toLowerCase())) {
+                                  smartItems.add(d);
+                                }
+                              }
+                              for (final f in topFrequent(freqKeperluanMap, limit: 4)) {
+                                if (!smartItems.any((e) => e.toLowerCase() == f.toLowerCase())) {
+                                  smartItems.add(f);
+                                }
+                              }
+                              return Wrap(
+                                spacing: 7,
+                                runSpacing: 7,
+                                children: smartItems.map((label) {
+                                  final isSelected = keperluanController.text.trim().toLowerCase() == label.toLowerCase();
+                                  final isFav = favKeperluan != null && favKeperluan!.trim().toLowerCase() == label.toLowerCase();
+                                  final isFreq = (freqKeperluanMap[label] ?? 0) > 0 &&
+                                      !defaultSmartKeperluan.any((d) => d.toLowerCase() == label.toLowerCase());
+                                  return InkWell(
+                                    borderRadius: BorderRadius.circular(20),
+                                    onTap: () {
+                                      setModalState(() => keperluanController.text = label);
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? const Color(0xFF0D9488)
+                                            : (isFav ? const Color(0xFFFEF3C7) : const Color(0xFFF1F5F9)),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? const Color(0xFF0F766E)
+                                              : (isFav ? const Color(0xFFF59E0B) : const Color(0xFFE2E8F0)),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (isFav) ...[
+                                            Icon(Icons.star_rounded, size: 13, color: isSelected ? Colors.white : const Color(0xFFD97706)),
+                                            const SizedBox(width: 4),
+                                          ] else if (isFreq) ...[
+                                            Icon(Icons.bolt_rounded, size: 13, color: isSelected ? Colors.white : const Color(0xFF0D9488)),
+                                            const SizedBox(width: 3),
+                                          ],
+                                          Text(
+                                            label,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: isSelected
+                                                  ? Colors.white
+                                                  : (isFav ? const Color(0xFFB45309) : const Color(0xFF334155)),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              );
+                            }),
 
                             const SizedBox(height: 18),
 
@@ -16073,6 +16312,64 @@ class _ScanPageState extends State<ScanPage>
                                       fontWeight: FontWeight.w800,
                                       fontSize: 13,
                                       color: Color(0xFF1E293B),
+                                    ),
+                                  ),
+                                ),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () async {
+                                    final curGate = posController.text.trim();
+                                    if (curGate.isEmpty) return;
+                                    final nextFav = (favGate == curGate) ? null : curGate;
+                                    if (nextFav == null) {
+                                      await prefs?.remove(favGateKey);
+                                    } else {
+                                      await prefs?.setString(favGateKey, nextFav);
+                                    }
+                                    if (modalCtx.mounted) {
+                                      setModalState(() => favGate = nextFav);
+                                    }
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                    margin: const EdgeInsets.only(right: 6),
+                                    decoration: BoxDecoration(
+                                      color: (favGate != null && favGate == posController.text.trim())
+                                          ? const Color(0xFFFEF3C7)
+                                          : const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: (favGate != null && favGate == posController.text.trim())
+                                            ? const Color(0xFFF59E0B)
+                                            : const Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          (favGate != null && favGate == posController.text.trim())
+                                              ? Icons.star_rounded
+                                              : Icons.star_outline_rounded,
+                                          size: 13.5,
+                                          color: (favGate != null && favGate == posController.text.trim())
+                                              ? const Color(0xFFD97706)
+                                              : const Color(0xFF64748B),
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          (favGate != null && favGate == posController.text.trim())
+                                              ? 'Favorit'
+                                              : 'Pin Gate',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                            color: (favGate != null && favGate == posController.text.trim())
+                                                ? const Color(0xFFB45309)
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -16419,6 +16716,70 @@ class _ScanPageState extends State<ScanPage>
                                 ),
                               ),
                             ),
+                            Builder(builder: (_) {
+                              final smartGates = <String>[];
+                              if (favGate != null && favGate!.trim().isNotEmpty) {
+                                smartGates.add(favGate!.trim());
+                              }
+                              for (final g in topFrequent(freqGateMap, limit: 4)) {
+                                if (!smartGates.any((e) => e.toUpperCase() == g.toUpperCase())) {
+                                  smartGates.add(g);
+                                }
+                              }
+                              if (smartGates.isEmpty) return const SizedBox.shrink();
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Wrap(
+                                  spacing: 7,
+                                  runSpacing: 7,
+                                  children: smartGates.map((g) {
+                                    final isSelected = posController.text.trim().toUpperCase() == g.toUpperCase();
+                                    final isFav = favGate != null && favGate!.trim().toUpperCase() == g.toUpperCase();
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(20),
+                                      onTap: () => setModalState(() => posController.text = g),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? const Color(0xFF0D9488)
+                                              : (isFav ? const Color(0xFFFEF3C7) : const Color(0xFFF1F5F9)),
+                                          borderRadius: BorderRadius.circular(20),
+                                          border: Border.all(
+                                            color: isSelected
+                                                ? const Color(0xFF0F766E)
+                                                : (isFav ? const Color(0xFFF59E0B) : const Color(0xFFE2E8F0)),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              isFav ? Icons.star_rounded : Icons.location_on_outlined,
+                                              size: 13,
+                                              color: isSelected
+                                                  ? Colors.white
+                                                  : (isFav ? const Color(0xFFD97706) : const Color(0xFF0F766E)),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              g,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: isSelected
+                                                    ? Colors.white
+                                                    : (isFav ? const Color(0xFFB45309) : const Color(0xFF334155)),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              );
+                            }),
                             const SizedBox(height: 16),
 
                             // Status Pemeriksaan & Temuan Deviasi (Segmented Card Profesional)
@@ -16947,7 +17308,11 @@ class _ScanPageState extends State<ScanPage>
                                           },
 
                                           (success) {
-
+                                            recordGateSmartCache(
+                                              selectedDirection,
+                                              posController.text.trim(),
+                                              keperluanController.text.trim(),
+                                            );
                                             Navigator.pop(modalCtx);
 
                                             HapticFeedback.heavyImpact();
@@ -18003,7 +18368,10 @@ class _ScanPageState extends State<ScanPage>
                   : (_selectedTab == 1
                       ? _buildEventsView()
                       : ((_canScanPermitPelanggaran || _hasViolationHistory)
-                          ? const ViolationQueuePage(embedded: true)
+                          ? ViolationQueuePage(
+                              embedded: true,
+                              initialIndex: _pendingPjaCount > 0 ? 1 : 0,
+                            )
                           : _buildEventsView())),
 
             ),

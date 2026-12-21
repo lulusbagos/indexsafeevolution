@@ -13,6 +13,7 @@ import '../pages/p2h/p2h_page.dart';
 import '../pages/performance/performance_hub_pages.dart';
 import '../pages/profile_page.dart';
 import '../pages/roster_settings_page.dart';
+import '../pages/mining/slope_stability_page.dart';
 import '../pages/special_permit/special_permit_followup_page.dart';
 import '../pages/special_permit/special_permit_list_page.dart';
 import '../utils/enums.dart';
@@ -335,7 +336,9 @@ class NotificationService {
       return;
     }
 
-    if (lower.contains('roster')) {
+    if (lower.contains('slope')) {
+      nav.push(MaterialPageRoute(builder: (_) => const SlopeStabilityPage()));
+    } else if (lower.contains('roster')) {
       nav.push(MaterialPageRoute(builder: (_) => const RosterSettingsPage()));
     } else if (lower.contains('incident') ||
         lower.contains('insiden') ||

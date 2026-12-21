@@ -120,6 +120,7 @@ class _InspectionHubPageState extends State<InspectionHubPage> {
                 if (existingCols.isNotEmpty) {
                   row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
                 }
+                batch.delete('inspection_trans', where: 'sync_id = ? AND id != ?', whereArgs: [sId, sId]);
                 batch.insert('inspection_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
               }
               await batch.commit(noResult: true);

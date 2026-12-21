@@ -26,7 +26,9 @@ const _kDanger = Color(0xFFEF4444);
 const _kBgColor = Color(0xFFF8FAFC);
 
 class BbsFormPage extends StatefulWidget {
-  const BbsFormPage({super.key});
+  const BbsFormPage({this.editObservation, super.key});
+
+  final BbsObservation? editObservation;
 
   @override
   State<BbsFormPage> createState() => _BbsFormPageState();
@@ -107,6 +109,34 @@ class _BbsFormPageState extends State<BbsFormPage> {
     super.initState();
     _companyId = _profile?.companyId ?? 1;
     _companyName = _profile?.company ?? 'PT INDEXIM COALINDO';
+
+    final edit = widget.editObservation;
+    if (edit != null) {
+      _observationType = edit.observationType;
+      _companyId = edit.companyId ?? _companyId;
+      _observedAt = edit.observedAt;
+      final locParts = edit.location.split(' • ').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      if (locParts.isNotEmpty) _area = locParts[0];
+      if (locParts.length > 1) _benchmark = locParts[1];
+      if (locParts.length > 2) _coordinate.text = locParts[2];
+      _department.text = edit.department;
+      _observedPerson.text = edit.observedPerson;
+      _observedPosition.text = edit.observedPosition;
+      _category = edit.category;
+      _behaviors.addAll(edit.behaviors);
+      _classification = edit.classification;
+      _roadCondition = edit.roadCondition;
+      _trafficCondition = edit.trafficCondition;
+      _triggerFactors.addAll(edit.triggerFactors);
+      _riskLevel = edit.riskLevel;
+      _potentialConsequence.text = edit.potentialConsequence;
+      _immediateActions.addAll(edit.immediateActions);
+      _workerResponse = edit.workerResponse;
+      _coachingNotes.text = edit.coachingNotes;
+      _commitment.text = edit.commitment;
+      _dueDate = edit.dueDate;
+      _evidencePaths.addAll(edit.evidencePaths);
+    }
 
     // 1. Inisialisasi cepat dari cache lokal (0ms delay)
     _loadLocalCachedData();
@@ -1694,14 +1724,26 @@ class _BbsFormPageState extends State<BbsFormPage> {
       'actions': actions,
     };
 
-    final localId =
-        'BBS-${DateFormat('yyyyMMdd-HHmmss').format(DateTime.now())}';
+    final isEdit = widget.editObservation != null;
+    final localId = isEdit
+        ? widget.editObservation!.id
+        : 'BBS-${DateFormat('yyyyMMdd-HHmmss').format(DateTime.now())}';
     final online = OfflineSyncService.instance.state.value.isOnline;
-    final synced = online &&
-        await _api.submitBbs(
+    bool synced = false;
+    if (online) {
+      if (isEdit && int.tryParse(localId) != null) {
+        synced = await _api.updateBbs(
+          int.parse(localId),
           form,
           photoPath: _evidencePaths.isEmpty ? null : _evidencePaths.first,
         );
+      } else if (!isEdit) {
+        synced = await _api.submitBbs(
+          form,
+          photoPath: _evidencePaths.isEmpty ? null : _evidencePaths.first,
+        );
+      }
+    }
 
     final observation = BbsObservation(
       id: localId,
@@ -1736,7 +1778,11 @@ class _BbsFormPageState extends State<BbsFormPage> {
       syncStatus: synced ? 'Synced' : 'Pending',
     );
 
-    await BbsStorage.save(observation);
+    if (isEdit) {
+      await BbsStorage.update(observation);
+    } else {
+      await BbsStorage.save(observation);
+    }
     if (!synced) {
       await OfflineSyncService.instance.enqueue(
         feature: 'bbs',
@@ -1752,7 +1798,7 @@ class _BbsFormPageState extends State<BbsFormPage> {
     setState(() => _saving = false);
     await showProfessionalSuccessSheet(
       context: context,
-      title: 'Observasi BBS Berhasil Disimpan!',
+      title: isEdit ? 'Observasi BBS Diperbarui!' : 'Observasi BBS Berhasil Disimpan!',
       subtitle: synced
           ? 'Data observasi perilaku K3 telah tersimpan dengan aman.'
           : 'Data tersimpan di penyimpanan lokal HP & otomatis disinkronkan saat online.',
@@ -1849,7 +1895,10 @@ class _BbsFormPageState extends State<BbsFormPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _kBgColor,
-      appBar: const TopBar(title: 'Form Observasi BBS', back: 2),
+      appBar: TopBar(
+        title: widget.editObservation != null ? 'Edit Observasi BBS' : 'Form Observasi BBS',
+        back: 2,
+      ),
       body: SingleChildScrollView(
         controller: _scrollCtrl,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),

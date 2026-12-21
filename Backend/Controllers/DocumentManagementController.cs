@@ -1317,8 +1317,12 @@ namespace Indexsafe.Api.Controllers
                     });
                 }
 
-                // 1. Cek apakah file ada di storage disk lokal
-                var localPath = Path.Combine(LocalStorageRoot, filePath.Replace('/', Path.DirectorySeparatorChar));
+                // 1. Cek apakah file ada di storage disk lokal (with canonical path containment)
+                var localPath = Path.Combine(LocalStorageRoot, filePath.TrimStart('/', '\\').Replace('/', Path.DirectorySeparatorChar));
+                if (!Services.ImageUploadService.IsPathContained(LocalStorageRoot, localPath))
+                {
+                    return BadRequest(new { status = 400, success = false, message = "Path dokumen tidak valid." });
+                }
                 if (System.IO.File.Exists(localPath))
                 {
                     return PhysicalFile(localPath, contentType, docName);

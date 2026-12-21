@@ -3821,15 +3821,31 @@ class _HazardCreatePageState extends State<HazardCreatePage> {
 
 
 
-    final result = await _api.createHazardReport(
+    final editServerId = widget.editItem?.id;
 
-      fields,
+    final result = (widget.editItem != null && editServerId != null && editServerId > 0)
 
-      fotoTemuan: _fotoTemuan,
+        ? await _api.updateHazardReport(
 
-      fotoPerbaikan: _fotoPerbaikan,
+            editServerId,
 
-    );
+            fields,
+
+            fotoTemuan: _fotoTemuan,
+
+            fotoPerbaikan: _fotoPerbaikan,
+
+          )
+
+        : await _api.createHazardReport(
+
+            fields,
+
+            fotoTemuan: _fotoTemuan,
+
+            fotoPerbaikan: _fotoPerbaikan,
+
+          );
 
 
 

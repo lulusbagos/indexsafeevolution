@@ -1439,7 +1439,7 @@ namespace Indexsafe.Api.Controllers
         [HttpGet("permit/pending-approvals")]
         public async Task<IActionResult> GetPendingApprovals([FromQuery] int limit = 50)
         {
-            var userNik = GetCurrentNik();
+            var userNik = GetCurrentNik().Trim();
             if (string.IsNullOrWhiteSpace(userNik) || userNik == "0000")
             {
                 return Unauthorized(new { status = false, message = "Sesi tidak valid." });
@@ -1448,7 +1448,7 @@ namespace Indexsafe.Api.Controllers
             var list = await _context.PermitViolationApprovers
                 .AsNoTracking()
                 .Include(a => a.Violation)
-                .Where(a => a.ApproverNik == userNik && a.Status == "PENDING" && a.Violation != null && a.Violation.Status == "PENDING")
+                .Where(a => a.ApproverNik != null && a.ApproverNik.Trim() == userNik && a.Status == "PENDING" && a.Violation != null && a.Violation.Status == "PENDING")
                 .OrderByDescending(a => a.ViolationId)
                 .Take(limit)
                 .Select(a => new
@@ -1604,7 +1604,7 @@ namespace Indexsafe.Api.Controllers
         [HttpPost("permit/violation/action")]
         public async Task<IActionResult> ActionViolationApproval([FromBody] ViolationApprovalActionRequest req)
         {
-            var userNik = GetCurrentNik();
+            var userNik = GetCurrentNik().Trim();
             var userName = GetCurrentName();
 
             var violation = await _context.PermitViolations
@@ -1621,7 +1621,7 @@ namespace Indexsafe.Api.Controllers
                 return BadRequest(new { status = false, message = $"Pelanggaran ini sudah berstatus '{violation.Status}' dan tidak dapat diubah lagi." });
             }
 
-            var approverRow = violation.Approvers.FirstOrDefault(a => a.ApproverNik == userNik);
+            var approverRow = violation.Approvers.FirstOrDefault(a => string.Equals(a.ApproverNik?.Trim(), userNik, StringComparison.OrdinalIgnoreCase));
             if (approverRow == null)
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new

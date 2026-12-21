@@ -8,6 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../widgets/top_bar.dart';
+import '../../services/api.dart';
 import '../../services/offline_sync_service.dart';
 import 'bbs_form_page.dart';
 import 'bbs_model.dart';
@@ -60,6 +61,14 @@ class _BbsPageState extends State<BbsPage> {
     if (mounted) _reload();
   }
 
+  Future<void> _openEdit(BbsObservation observation) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => BbsFormPage(editObservation: observation)),
+    );
+    if (mounted) _reload();
+  }
+
   Future<void> _deleteLocal(BbsObservation observation) async {
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
@@ -102,6 +111,10 @@ class _BbsPageState extends State<BbsPage> {
       ),
     );
     if (confirmed != true) return;
+    final serverId = int.tryParse(observation.id);
+    if (serverId != null) {
+      await ApiService().deleteBbs(serverId);
+    }
     await OfflineSyncService.instance.discard(feature: 'bbs', localId: observation.id);
     await BbsStorage.remove(observation.id);
     if (!mounted) return;
@@ -262,6 +275,7 @@ class _BbsPageState extends State<BbsPage> {
                             final item = items[index];
                             return _ObservationTile(
                               observation: item,
+                              onEdit: () => _openEdit(item),
                               onDelete: () => _deleteLocal(item),
                               onTap: () async {
                                 await Navigator.push(
@@ -424,10 +438,11 @@ class _EmptyBbs extends StatelessWidget {
 }
 
 class _ObservationTile extends StatelessWidget {
-  const _ObservationTile({required this.observation, required this.onTap, required this.onDelete});
+  const _ObservationTile({required this.observation, required this.onTap, required this.onEdit, required this.onDelete});
 
   final BbsObservation observation;
   final VoidCallback onTap;
+  final Future<void> Function() onEdit;
   final Future<void> Function() onDelete;
 
   @override
@@ -510,10 +525,35 @@ class _ObservationTile extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Hapus dari perangkat',
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626)),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    onTap: onEdit,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.edit_rounded, size: 17, color: Color(0xFFD97706)),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: () => onDelete(),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEE2E2),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.delete_rounded, size: 17, color: Color(0xFFDC2626)),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

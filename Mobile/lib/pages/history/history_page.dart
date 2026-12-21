@@ -23,6 +23,10 @@ import '../simama/simama_form_page.dart';
 import '../p5m/p5m_form_page.dart';
 import 'history_detail_page.dart';
 import '../observation/observation_form_page.dart';
+import '../safetytalk/safetytalk_form_page.dart';
+import '../coaching/coaching_form_page.dart';
+import '../inspeksi/inspeksi_form_page.dart';
+import '../../models/inspection_hub_model.dart';
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage(this.module, this.history, {this.lastId, super.key});
@@ -147,7 +151,8 @@ class _HistoryPageState extends State<HistoryPage> {
               if (existingCols.isNotEmpty) {
                 row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
-              batch.insert('hazard_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+              batch.delete('hazard_trans', where: 'sync_id = ? AND id != ?', whereArgs: [id, id]);
+batch.insert('hazard_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
             await batch.commit(noResult: true);
           }
@@ -194,7 +199,8 @@ class _HistoryPageState extends State<HistoryPage> {
               if (existingCols.isNotEmpty) {
                 row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
-              batch.insert('p2h_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+              batch.delete('p2h_trans', where: 'sync_id = ? AND id != ?', whereArgs: [id, id]);
+batch.insert('p2h_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
             await batch.commit(noResult: true);
           }
@@ -252,7 +258,8 @@ class _HistoryPageState extends State<HistoryPage> {
               if (existingCols.isNotEmpty) {
                 row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
-              batch.insert('observation_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+              batch.delete('observation_trans', where: 'sync_id = ? AND id != ?', whereArgs: [serverId, serverId]);
+batch.insert('observation_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
             await batch.commit(noResult: true);
           }
@@ -308,7 +315,8 @@ class _HistoryPageState extends State<HistoryPage> {
               if (existingCols.isNotEmpty) {
                 row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
-              batch.insert('p5m_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+              batch.delete('p5m_trans', where: 'sync_id = ? AND id != ?', whereArgs: [id, id]);
+batch.insert('p5m_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
             await batch.commit(noResult: true);
           }
@@ -355,7 +363,8 @@ class _HistoryPageState extends State<HistoryPage> {
               if (existingCols.isNotEmpty) {
                 row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
-              batch.insert('coaching_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+              batch.delete('coaching_trans', where: 'sync_id = ? AND id != ?', whereArgs: [id, id]);
+batch.insert('coaching_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
             await batch.commit(noResult: true);
           }
@@ -405,7 +414,8 @@ class _HistoryPageState extends State<HistoryPage> {
               if (existingCols.isNotEmpty) {
                 row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
-              batch.insert('inspection_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+              batch.delete('inspection_trans', where: 'sync_id = ? AND id != ?', whereArgs: [id, id]);
+batch.insert('inspection_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
             await batch.commit(noResult: true);
           }
@@ -454,7 +464,8 @@ class _HistoryPageState extends State<HistoryPage> {
               if (existingCols.isNotEmpty) {
                 row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
-              batch.insert('safety_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
+              batch.delete('safety_trans', where: 'sync_id = ? AND id != ?', whereArgs: [id, id]);
+batch.insert('safety_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
             await batch.commit(noResult: true);
           }
@@ -633,8 +644,20 @@ class _HistoryPageState extends State<HistoryPage> {
     if (qry != '') {
       () async {
 
-        final val = await _db.rawQuery(qry);
+        final rawVal = await _db.rawQuery(qry);
         if (!mounted) return;
+        // Deduplikasi agar baris lokal & hasil sync server dengan sync_id sama tidak tampil 2x
+        final seenSyncIds = <int>{};
+        final val = <Map<String, dynamic>>[];
+        for (final r in rawVal) {
+          final m = Map<String, dynamic>.from(r as Map);
+          final sid = int.tryParse((m['sync_id'] ?? '').toString());
+          if (sid != null && sid > 0) {
+            if (seenSyncIds.contains(sid)) continue;
+            seenSyncIds.add(sid);
+          }
+          val.add(m);
+        }
         if (val.isNotEmpty) {
           debugPrint('--- $_table : ${val.length} ---');
 
@@ -925,6 +948,99 @@ class _HistoryPageState extends State<HistoryPage> {
                       onTap: () {
                         Navigator.pop(context);
                         _editObservation(rawItem);
+                      },
+                    ),
+
+                  if (widget.module == Module.safety)
+                    _buildModernActionTile(
+                      icon: Icons.edit_note_rounded,
+                      iconColor: const Color(0xFF7C3AED),
+                      iconBg: const Color(0xFF7C3AED).withValues(alpha: 0.1),
+                      title: 'Edit Safety Talk',
+                      subtitle: 'Perbarui materi, lokasi, atau dokumentasi',
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => SafetyTalkFormPage(
+                              existingId: rawItem['id'] as int?,
+                            ),
+                          ),
+                        ).then((_) => _getData());
+                      },
+                    ),
+
+                  if (widget.module == Module.coaching)
+                    _buildModernActionTile(
+                      icon: Icons.edit_note_rounded,
+                      iconColor: const Color(0xFFE11D48),
+                      iconBg: const Color(0xFFE11D48).withValues(alpha: 0.1),
+                      title: 'Edit Sesi Coaching',
+                      subtitle: 'Perbarui tema, komitmen, atau peserta',
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => CoachingFormPage(
+                              existingId: rawItem['id'] as int?,
+                            ),
+                          ),
+                        ).then((_) => _getData());
+                      },
+                    ),
+
+                  if (widget.module == Module.inspection ||
+                      widget.module == Module.inspectionDaily ||
+                      widget.module == Module.inspectionWeekly)
+                    _buildModernActionTile(
+                      icon: Icons.edit_note_rounded,
+                      iconColor: const Color(0xFF2563EB),
+                      iconBg: const Color(0xFF2563EB).withValues(alpha: 0.1),
+                      title: 'Edit Inspeksi',
+                      subtitle: 'Perbarui hasil checklist inspeksi',
+                      onTap: () {
+                        Navigator.pop(context);
+                        final scoresMap = <String, int>{};
+                        for (int m = 1; m <= 6; m++) {
+                          for (int q = 1; q <= 3; q++) {
+                            final k = 'q${m}_$q';
+                            if (rawItem[k] != null) {
+                              scoresMap[k] = int.tryParse(rawItem[k].toString()) ?? 2;
+                            }
+                          }
+                        }
+                        final inspItem = InspectionReportItem(
+                          id: (rawItem['sync_id'] as int?) ?? (rawItem['id'] as int? ?? 0),
+                          code: (rawItem['code'] ?? 'INS-${rawItem['id'] ?? ''}').toString(),
+                          tanggal: (rawItem['date'] ?? rawItem['tanggal'] ?? '').toString(),
+                          waktu: (rawItem['time'] ?? rawItem['waktu'] ?? '08:00').toString(),
+                          nama: (rawItem['nama'] ?? _profile?.namaLengkap ?? '-').toString(),
+                          nik: (rawItem['nik'] ?? _profile?.noNik ?? '-').toString(),
+                          departemen: rawItem['departemen']?.toString(),
+                          area: (rawItem['area'] ?? rawItem['area_name'] ?? '-').toString(),
+                          lokasi: (rawItem['lokasi'] ?? rawItem['location_name'] ?? '-').toString(),
+                          detilLokasi: rawItem['location_detail']?.toString(),
+                          jenisInspeksi: (rawItem['jenis_inspeksi'] ?? rawItem['title'] ?? 'INSPEKSI K3').toString(),
+                          pja: rawItem['pja']?.toString(),
+                          nikPja: rawItem['nik_pja']?.toString(),
+                          departemenPja: rawItem['departemen_pja']?.toString(),
+                          catatan: rawItem['remark']?.toString(),
+                          image: rawItem['image']?.toString(),
+                          scores: scoresMap,
+                          isOfflinePending: !isSynced,
+                          isMyReport: true,
+                        );
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => InspeksiFormPage(
+                              widget.module,
+                              editItem: inspItem,
+                            ),
+                          ),
+                        ).then((_) => _getData());
                       },
                     ),
 

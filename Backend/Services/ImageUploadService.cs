@@ -5,9 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 
 namespace Indexsafe.Api.Services
 {
@@ -43,11 +41,26 @@ namespace Indexsafe.Api.Services
 
         public string BasePath => _basePath;
 
+        private static readonly HashSet<string> AllowedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"
+        };
+
         private static readonly HashSet<string> AllowedUploadExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
             ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif",
             ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv"
         };
+
+        private const long MaxImageBytes = 5 * 1024 * 1024;   // 5 MB
+        private const long MaxDocBytes = 10 * 1024 * 1024;    // 10 MB
+
+        public static bool IsPathContained(string baseDir, string targetPath)
+        {
+            var fullBase = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var fullTarget = Path.GetFullPath(targetPath);
+            return fullTarget.StartsWith(fullBase, StringComparison.OrdinalIgnoreCase);
+        }
 
         public async Task<string?> UploadAndCompressImageAsync(IFormFile? file, string category, string prefix = "")
         {
@@ -66,51 +79,74 @@ namespace Indexsafe.Api.Services
                 return null;
             }
 
+            bool isImage = AllowedImageExtensions.Contains(extension);
+            long maxAllowedBytes = isImage ? MaxImageBytes : MaxDocBytes;
+            if (file.Length > maxAllowedBytes)
+            {
+                return null;
+            }
+
             var sw = Stopwatch.StartNew();
             long originalSizeKb = file.Length / 1024;
             long compressedSizeKb = originalSizeKb;
 
             var monthFolder = DateTime.Now.ToString("yyyy-MM");
             var uploadsFolder = Path.Combine(_basePath, category, monthFolder);
+            if (!IsPathContained(_basePath, uploadsFolder))
+            {
+                return null;
+            }
 
             if (!Directory.Exists(uploadsFolder))
             {
                 Directory.CreateDirectory(uploadsFolder);
             }
 
-            bool isImage = extension == ".jpg" || extension == ".jpeg" || extension == ".png" || extension == ".webp" || extension == ".bmp";
-
-            var uniqueFileName = (string.IsNullOrEmpty(prefix) ? "" : prefix + "_") + Guid.NewGuid().ToString()[..8];
+            var uniqueFileName = (string.IsNullOrEmpty(prefix) ? "" : prefix + "_") + Guid.NewGuid().ToString("N")[..12];
             string savedUrl;
 
             if (isImage)
             {
                 uniqueFileName += ".jpg";
                 var filePath = Path.Combine(uploadsFolder, uniqueFileName);
+                if (!IsPathContained(uploadsFolder, filePath)) return null;
 
                 try
                 {
-                    using (var stream = file.OpenReadStream())
+                    using var stream = file.OpenReadStream();
+                    using var original = SKBitmap.Decode(stream);
+                    if (original == null || original.Width <= 0 || original.Height <= 0)
                     {
-                        using (var image = await Image.LoadAsync(stream))
-                        {
-                            image.Mutate(x =>
-                            {
-                                x.AutoOrient();
-                                const int maxDimension = 1600;
-                                if (image.Width > maxDimension || image.Height > maxDimension)
-                                {
-                                    x.Resize(new ResizeOptions
-                                    {
-                                        Mode = ResizeMode.Max,
-                                        Size = new Size(maxDimension, maxDimension)
-                                    });
-                                }
-                            });
+                        return null;
+                    }
 
-                            var encoder = new JpegEncoder { Quality = 80 };
-                            await image.SaveAsync(filePath, encoder);
+                    const int maxDimension = 1600;
+                    SKBitmap targetBitmap = original;
+                    bool resized = false;
+                    if (original.Width > maxDimension || original.Height > maxDimension)
+                    {
+                        float scale = Math.Min((float)maxDimension / original.Width, (float)maxDimension / original.Height);
+                        int newW = Math.Max(1, (int)Math.Round(original.Width * scale));
+                        int newH = Math.Max(1, (int)Math.Round(original.Height * scale));
+                        var resizedBmp = original.Resize(new SKImageInfo(newW, newH), SKSamplingOptions.Default);
+                        if (resizedBmp != null)
+                        {
+                            targetBitmap = resizedBmp;
+                            resized = true;
                         }
+                    }
+
+                    try
+                    {
+                        using var skImage = SKImage.FromBitmap(targetBitmap);
+                        using var encoded = skImage.Encode(SKEncodedImageFormat.Jpeg, 80);
+                        if (encoded == null) return null;
+                        await using var fs = new FileStream(filePath, FileMode.Create);
+                        encoded.SaveTo(fs);
+                    }
+                    finally
+                    {
+                        if (resized) targetBitmap.Dispose();
                     }
 
                     var fi = new FileInfo(filePath);
@@ -126,6 +162,7 @@ namespace Indexsafe.Api.Services
             {
                 uniqueFileName += extension;
                 var filePath = Path.Combine(uploadsFolder, uniqueFileName);
+                if (!IsPathContained(uploadsFolder, filePath)) return null;
                 using (var fileStream = new FileStream(filePath, FileMode.Create))
                 {
                     await file.CopyToAsync(fileStream);
@@ -242,27 +279,41 @@ namespace Indexsafe.Api.Services
                     Directory.CreateDirectory(uploadsFolder);
                 }
 
-                var uniqueFileName = (string.IsNullOrEmpty(prefix) ? "" : prefix + "_") + Guid.NewGuid().ToString()[..8] + ".jpg";
+                var uniqueFileName = (string.IsNullOrEmpty(prefix) ? "" : prefix + "_") + Guid.NewGuid().ToString("N")[..12] + ".jpg";
                 var filePath = Path.Combine(uploadsFolder, uniqueFileName);
+                if (!IsPathContained(uploadsFolder, filePath)) return null;
 
-                using (var image = Image.Load(bytes))
+                using (var original = SKBitmap.Decode(bytes))
                 {
-                    image.Mutate(x =>
+                    if (original == null || original.Width <= 0 || original.Height <= 0) return null;
+                    const int maxDimension = 1600;
+                    SKBitmap targetBitmap = original;
+                    bool resized = false;
+                    if (original.Width > maxDimension || original.Height > maxDimension)
                     {
-                        x.AutoOrient();
-                        const int maxDimension = 1600;
-                        if (image.Width > maxDimension || image.Height > maxDimension)
+                        float scale = Math.Min((float)maxDimension / original.Width, (float)maxDimension / original.Height);
+                        int newW = Math.Max(1, (int)Math.Round(original.Width * scale));
+                        int newH = Math.Max(1, (int)Math.Round(original.Height * scale));
+                        var resizedBmp = original.Resize(new SKImageInfo(newW, newH), SKSamplingOptions.Default);
+                        if (resizedBmp != null)
                         {
-                            x.Resize(new ResizeOptions
-                            {
-                                Mode = ResizeMode.Max,
-                                Size = new Size(maxDimension, maxDimension)
-                            });
+                            targetBitmap = resizedBmp;
+                            resized = true;
                         }
-                    });
+                    }
 
-                    var encoder = new JpegEncoder { Quality = 80 };
-                    await image.SaveAsync(filePath, encoder);
+                    try
+                    {
+                        using var skImage = SKImage.FromBitmap(targetBitmap);
+                        using var encoded = skImage.Encode(SKEncodedImageFormat.Jpeg, 80);
+                        if (encoded == null) return null;
+                        await using var fs = new FileStream(filePath, FileMode.Create);
+                        encoded.SaveTo(fs);
+                    }
+                    finally
+                    {
+                        if (resized) targetBitmap.Dispose();
+                    }
                 }
 
                 var savedUrl = $"/uploads/{category}/{monthFolder}/{uniqueFileName}";
@@ -281,7 +332,13 @@ namespace Indexsafe.Api.Services
         /// </summary>
         public async Task<string?> UploadBannerImageAsync(IFormFile? file, string prefix = "bnr")
         {
-            if (file == null || file.Length == 0) return null;
+            if (file == null || file.Length == 0 || file.Length > MaxImageBytes) return null;
+
+            prefix = System.Text.RegularExpressions.Regex.Replace(prefix ?? "bnr", @"[^a-zA-Z0-9_\-]", "");
+            if (string.IsNullOrWhiteSpace(prefix)) prefix = "bnr";
+
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (!AllowedImageExtensions.Contains(extension)) return null;
 
             var monthFolder = DateTime.Now.ToString("yyyy-MM");
             var uploadsFolder = Path.Combine(_basePath, "banners", monthFolder);
@@ -291,51 +348,43 @@ namespace Indexsafe.Api.Services
                 Directory.CreateDirectory(uploadsFolder);
             }
 
-            var extension = Path.GetExtension(file.FileName).ToLower();
-            bool isImage = extension == ".jpg" || extension == ".jpeg" || extension == ".png" || extension == ".webp" || extension == ".bmp";
-            var uniqueFileName = (string.IsNullOrEmpty(prefix) ? "bnr" : prefix) + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            var uniqueFileName = $"{prefix}_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}.jpg";
+            var filePath = Path.Combine(uploadsFolder, uniqueFileName);
+            if (!IsPathContained(uploadsFolder, filePath)) return null;
 
-            if (isImage)
+            try
             {
-                uniqueFileName += ".jpg";
-                var filePath = Path.Combine(uploadsFolder, uniqueFileName);
+                using var stream = file.OpenReadStream();
+                using var original = SKBitmap.Decode(stream);
+                if (original == null || original.Width <= 0 || original.Height <= 0) return null;
 
-                try
-                {
-                    using (var stream = file.OpenReadStream())
-                    {
-                        using (var image = await Image.LoadAsync(stream))
-                        {
-                            image.Mutate(x => x.Resize(new ResizeOptions
-                            {
-                                Size = new Size(1280, 720),
-                                Mode = ResizeMode.Crop,
-                                Position = AnchorPositionMode.Center
-                            }));
+                const int targetW = 1280;
+                const int targetH = 720;
+                float scale = Math.Max((float)targetW / original.Width, (float)targetH / original.Height);
+                int scaledW = Math.Max(targetW, (int)Math.Round(original.Width * scale));
+                int scaledH = Math.Max(targetH, (int)Math.Round(original.Height * scale));
 
-                            var encoder = new JpegEncoder { Quality = 85 };
-                            await image.SaveAsync(filePath, encoder);
-                        }
-                    }
-                }
-                catch (Exception)
+                using var scaled = original.Resize(new SKImageInfo(scaledW, scaledH), SKSamplingOptions.Default);
+                if (scaled == null) return null;
+
+                int left = Math.Max(0, (scaledW - targetW) / 2);
+                int top = Math.Max(0, (scaledH - targetH) / 2);
+                using var cropped = new SKBitmap(targetW, targetH);
+                using (var canvas = new SKCanvas(cropped))
+                using (var scaledImage = SKImage.FromBitmap(scaled))
                 {
-                    uniqueFileName = uniqueFileName.Replace(".jpg", extension);
-                    var fallbackPath = Path.Combine(uploadsFolder, uniqueFileName);
-                    using (var fileStream = new FileStream(fallbackPath, FileMode.Create))
-                    {
-                        await file.CopyToAsync(fileStream);
-                    }
+                    canvas.DrawImage(scaledImage, new SKRect(left, top, left + targetW, top + targetH), new SKRect(0, 0, targetW, targetH), SKSamplingOptions.Default);
                 }
+
+                using var skImage = SKImage.FromBitmap(cropped);
+                using var encoded = skImage.Encode(SKEncodedImageFormat.Jpeg, 85);
+                if (encoded == null) return null;
+                await using var fs = new FileStream(filePath, FileMode.Create);
+                encoded.SaveTo(fs);
             }
-            else
+            catch (Exception)
             {
-                uniqueFileName += extension;
-                var filePath = Path.Combine(uploadsFolder, uniqueFileName);
-                using (var fileStream = new FileStream(filePath, FileMode.Create))
-                {
-                    await file.CopyToAsync(fileStream);
-                }
+                return null;
             }
 
             return $"/uploads/banners/{monthFolder}/{uniqueFileName}";

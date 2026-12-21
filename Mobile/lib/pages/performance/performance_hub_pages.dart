@@ -33,9 +33,9 @@ class _AchievementSapPageState extends State<AchievementSapPage>
 
   bool _isRefreshing = false;
   bool _isLoadingLeague = false;
-  List<Map<String, dynamic>> _departments = List.from(_defaultCuratedDepts);
+  List<Map<String, dynamic>> _departments = [];
   String _leaguePeriod = getCurrentIndonesianPeriod();
-  int _totalClubs = _defaultCuratedDepts.length;
+  int _totalClubs = 0;
   String _companyName = 'PT INDEXIM COALINDO';
   String _searchQuery = '';
   final Set<String> _expandedDepts = {};
@@ -872,10 +872,8 @@ class _AchievementSapPageState extends State<AchievementSapPage>
               _companyName = profile.company!;
             }
           });
-          // Muat ulang klasemen departemen jika profil/perusahaan baru diperbarui
-          if (isCompanyChanged) {
-            _loadDepartmentLeague();
-          }
+          // Muat ulang klasemen departemen jika profil/perusahaan baru diperbarui atau saat refresh manual
+          _loadDepartmentLeague();
         }
       });
     } catch (e) {
@@ -930,12 +928,10 @@ class _AchievementSapPageState extends State<AchievementSapPage>
   }
 
   void _fallbackToCuratedLeague() {
+    // Jangan tampilkan data dummy statis agar tidak berbeda dengan Web MBS
     if (mounted) {
       setState(() {
-        if (_profile == null || _profile?.companyId == 1) {
-          _departments = List.from(_defaultCuratedDepts);
-          _totalClubs = _defaultCuratedDepts.length;
-        }
+        _isLoadingLeague = false;
       });
     }
   }

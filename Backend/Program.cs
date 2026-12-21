@@ -6,11 +6,13 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Threading.RateLimiting;
 using System.Threading.Tasks;
 using Indexsafe.Api.Data;
 using Indexsafe.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -119,6 +121,8 @@ builder.Services.AddScoped<PermitService>();
 builder.Services.AddScoped<BimaApprovalService>();
 builder.Services.AddScoped<SpecialPermitService>();
 builder.Services.AddSingleton<IndeximRosterService>();
+builder.Services.AddSingleton<SlopeStabilityReminderService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SlopeStabilityReminderService>());
 builder.Services.AddHttpClient();
 builder.Services.ConfigureHttpClientDefaults(http =>
 {
@@ -156,6 +160,32 @@ builder.Services.AddCors(options =>
 // 6. Native .NET 10 OpenAPI
 builder.Services.AddOpenApi();
 
+// 6b. Rate Limiter for Login brute-force protection (max 10 req/min per IP -> HTTP 429)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsync(
+            "{\"status\":false,\"message\":\"Terlalu banyak percobaan login dari IP Anda. Silakan coba lagi dalam 1 menit.\"}",
+            token);
+    };
+    options.AddPolicy("LoginRateLimit", httpContext =>
+    {
+        var ip = httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+                 ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                 ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            QueueLimit = 0
+        });
+    });
+});
+
 // 7. High-concurrency response compression (reduces network payload up to 80%)
 builder.Services.AddResponseCompression(options =>
 {
@@ -173,6 +203,20 @@ builder.Services.Configure<GzipCompressionProviderOptions>(options =>
 });
 
 var app = builder.Build();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler(errApp =>
+    {
+        errApp.Run(async ctx =>
+        {
+            ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            ctx.Response.ContentType = "application/json";
+            await ctx.Response.WriteAsync("{\"status\":false,\"message\":\"Terjadi kesalahan pada server.\"}");
+        });
+    });
+    app.UseHsts();
+}
 
 app.UseResponseCompression();
 
@@ -194,10 +238,19 @@ app.Use(async (context, next) =>
 {
     context.Response.OnStarting(() =>
     {
+        context.Response.Headers.Remove("Server");
+        context.Response.Headers.Remove("X-Powered-By");
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
-        context.Response.Headers["X-XSS-Protection"] = "1; mode=block";
         context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+        context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)";
+        context.Response.Headers["Content-Security-Policy"] =
+            "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self';";
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
+            context.Response.Headers["Pragma"] = "no-cache";
+        }
         return Task.CompletedTask;
     });
     await next();
@@ -222,6 +275,7 @@ if (!string.IsNullOrEmpty(externalUploadPath))
     });
 }
 
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

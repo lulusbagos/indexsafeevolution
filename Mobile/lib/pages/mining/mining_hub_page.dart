@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../services/api.dart';
+import '../../services/fcm_service.dart';
 import '../../services/preference.dart';
 import 'imora_early_warning_page.dart';
 import 'jembatan_timbang_page.dart';
@@ -59,6 +60,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
       setState(() {
         _allowedMenus = cached.map((e) => e.toUpperCase()).toSet();
       });
+      FCMService.syncSlopeStabilitySubscription(_allowedMenus);
     }
 
     try {
@@ -67,6 +69,7 @@ class _MiningHubPageState extends State<MiningHubPage> {
         setState(() {
           _allowedMenus = list.toSet();
         });
+        FCMService.syncSlopeStabilitySubscription(_allowedMenus);
       }
     } catch (_) {}
   }

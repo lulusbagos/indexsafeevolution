@@ -132,6 +132,7 @@ class _CoachingPageState extends State<CoachingPage> {
               if (existingCols.isNotEmpty) {
                 row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.delete('coaching_trans', where: 'sync_id = ? AND id != ?', whereArgs: [sId, sId]);
               batch.insert('coaching_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
 

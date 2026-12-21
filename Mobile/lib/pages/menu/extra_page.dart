@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../utils/links.dart';
 import '../../utils/routers.dart';
 
 const _hubInk = Color(0xFF0D2F31);
-const _webSapUrl = 'https://mbssap.indexim.id/';
 
 class ExtraPage extends StatelessWidget {
   const ExtraPage({super.key});
@@ -72,6 +70,7 @@ class _HubModuleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final item = listMenuExtra[index];
     final style = _hubStyles[index % _hubStyles.length];
+    final isComingSoon = item.route == '/sap_report';
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(23),
@@ -102,19 +101,44 @@ class _HubModuleCard extends StatelessWidget {
                 child: Icon(style.icon,
                     size: 92, color: style.color.withValues(alpha: .075))),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(
-                height: 43,
-                width: 43,
-                decoration: BoxDecoration(
-                    color: style.color,
-                    borderRadius: BorderRadius.circular(13),
-                    boxShadow: [
-                      BoxShadow(
-                          color: style.color.withValues(alpha: .28),
-                          blurRadius: 10,
-                          offset: const Offset(0, 5))
-                    ]),
-                child: Icon(style.icon, color: Colors.white, size: 23),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 43,
+                    width: 43,
+                    decoration: BoxDecoration(
+                        color: style.color,
+                        borderRadius: BorderRadius.circular(13),
+                        boxShadow: [
+                          BoxShadow(
+                              color: style.color.withValues(alpha: .28),
+                              blurRadius: 10,
+                              offset: const Offset(0, 5))
+                        ]),
+                    child: Icon(style.icon, color: Colors.white, size: 23),
+                  ),
+                  if (isComingSoon)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: const Text(
+                        'COMING SOON',
+                        style: TextStyle(
+                          color: Color(0xFFB45309),
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 7),
               Expanded(

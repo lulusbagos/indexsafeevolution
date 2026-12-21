@@ -557,7 +557,7 @@ namespace Indexsafe.Api.Controllers
             int selYear = year ?? today.Year;
             int selMonth = month ?? today.Month;
             var startOfMonth = new DateTime(selYear, selMonth, 1);
-            var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
+            var endOfMonth = startOfMonth.AddMonths(1).AddTicks(-1);
 
             const string monthsIndo = "Januari,Februari,Maret,April,Mei,Juni,Juli,Agustus,September,Oktober,November,Desember";
             var mNames = monthsIndo.Split(',');
@@ -651,10 +651,18 @@ namespace Indexsafe.Api.Controllers
                 indeximSummaries = await _indeximRosterService.GetIndeximRosterSummariesAsync(selectedYear, selectedMonth);
             }
 
-            // 4. Hitung actual MTD seluruh modul
+            // 4. Hitung actual MTD seluruh modul (selaras 100% dengan Web /Performance/League)
             var hazards = await _context.HazardReports.AsNoTracking()
                 .Where(h => !h.IsDeleted && h.Tanggal >= startOfMonth && h.Tanggal <= endOfMonth && h.Nik != null)
-                .Select(h => new { Nik = h.Nik.Trim(), h.Tanggal, h.Waktu, h.Lokasi })
+                .Select(h => new
+                {
+                    Nik = h.Nik.Trim(),
+                    h.Tanggal,
+                    h.Waktu,
+                    h.Lokasi,
+                    h.StatusTemuan,
+                    Temuan = h.Temuan != null && h.Temuan.Length > 100 ? h.Temuan.Substring(0, 100) : h.Temuan
+                })
                 .Distinct()
                 .GroupBy(h => h.Nik)
                 .Select(g => new { Nik = g.Key, Count = g.Count() })
@@ -686,27 +694,31 @@ namespace Indexsafe.Api.Controllers
 
             var coachingCreators = await _context.Coachings.AsNoTracking()
                 .Where(c => !c.IsDeleted && c.CreatedAt >= startOfMonth && c.CreatedAt <= endOfMonth && c.Nik != null)
-                .Select(c => c.Nik.Trim())
+                .Select(c => new { Nik = c.Nik.Trim(), c.Tanggal, c.Waktu })
+                .Distinct()
+                .Select(c => c.Nik)
                 .ToListAsync();
             var coachingParticipants = await _context.CoachingParticipants.AsNoTracking()
                 .Where(cp => cp.Coaching != null && !cp.Coaching.IsDeleted && cp.Coaching.CreatedAt >= startOfMonth && cp.Coaching.CreatedAt <= endOfMonth && cp.Nik != null)
-                .Select(cp => cp.Nik.Trim())
+                .Select(cp => new { Nik = cp.Nik.Trim(), cp.CoachingId })
+                .Distinct()
+                .Select(cp => cp.Nik)
                 .ToListAsync();
             var coachings = coachingCreators.Concat(coachingParticipants)
                 .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
 
             var p5ms = await _context.P5ms.AsNoTracking()
-                .Where(p => !p.IsDeleted && p.CreatedAt >= startOfMonth && p.CreatedAt <= endOfMonth && p.Nik != null)
+                .Where(p => !p.IsDeleted && p.Tanggal >= startOfMonth && p.Tanggal <= endOfMonth && p.Nik != null)
                 .Select(p => new { Nik = p.Nik.Trim(), p.Tanggal, p.Waktu })
                 .Distinct()
                 .GroupBy(p => p.Nik)
                 .Select(g => new { Nik = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.Nik, x => x.Count, StringComparer.OrdinalIgnoreCase);
 
-            // 5. Action plan per departemen
+            // 5. Action plan per departemen (filter sesuai perusahaan agar sama dengan Web /Performance/League)
             var monthlyActionPlans = await _context.ActionPlans.AsNoTracking()
-                .Where(a => !a.IsDeleted && (
+                .Where(a => !a.IsDeleted && a.PerusahaanId == effectiveCompanyId && (
                     (a.Tanggal >= startOfMonth && a.Tanggal <= endOfMonth) ||
                     (a.CreatedAt >= startOfMonth && a.CreatedAt <= endOfMonth)
                 ))
@@ -1601,7 +1613,15 @@ namespace Indexsafe.Api.Controllers
                 // 4. Hitung actual MTD seluruh modul
                 var hazards = await _context.HazardReports.AsNoTracking()
                     .Where(h => !h.IsDeleted && h.Tanggal >= startOfMonth && h.Tanggal <= endOfMonth && h.Nik != null)
-                    .Select(h => new { Nik = h.Nik.Trim(), h.Tanggal, h.Waktu, h.Lokasi })
+                    .Select(h => new
+                    {
+                        Nik = h.Nik.Trim(),
+                        h.Tanggal,
+                        h.Waktu,
+                        h.Lokasi,
+                        h.StatusTemuan,
+                        Temuan = h.Temuan != null && h.Temuan.Length > 100 ? h.Temuan.Substring(0, 100) : h.Temuan
+                    })
                     .Distinct()
                     .GroupBy(h => h.Nik)
                     .Select(g => new { Nik = g.Key, Count = g.Count() })
@@ -1633,18 +1653,22 @@ namespace Indexsafe.Api.Controllers
 
                 var coachingCreators = await _context.Coachings.AsNoTracking()
                     .Where(c => !c.IsDeleted && c.CreatedAt >= startOfMonth && c.CreatedAt <= endOfMonth && c.Nik != null)
-                    .Select(c => c.Nik.Trim())
+                    .Select(c => new { Nik = c.Nik.Trim(), c.Tanggal, c.Waktu })
+                    .Distinct()
+                    .Select(c => c.Nik)
                     .ToListAsync();
                 var coachingParticipants = await _context.CoachingParticipants.AsNoTracking()
                     .Where(cp => cp.Coaching != null && !cp.Coaching.IsDeleted && cp.Coaching.CreatedAt >= startOfMonth && cp.Coaching.CreatedAt <= endOfMonth && cp.Nik != null)
-                    .Select(cp => cp.Nik.Trim())
+                    .Select(cp => new { Nik = cp.Nik.Trim(), cp.CoachingId })
+                    .Distinct()
+                    .Select(cp => cp.Nik)
                     .ToListAsync();
                 var coachings = coachingCreators.Concat(coachingParticipants)
                     .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
 
                 var p5ms = await _context.P5ms.AsNoTracking()
-                    .Where(p => !p.IsDeleted && p.CreatedAt >= startOfMonth && p.CreatedAt <= endOfMonth && p.Nik != null)
+                    .Where(p => !p.IsDeleted && p.Tanggal >= startOfMonth && p.Tanggal <= endOfMonth && p.Nik != null)
                     .Select(p => new { Nik = p.Nik.Trim(), p.Tanggal, p.Waktu })
                     .Distinct()
                     .GroupBy(p => p.Nik)

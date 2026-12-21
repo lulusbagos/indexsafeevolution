@@ -635,12 +635,33 @@ namespace Indexsafe.Api.Controllers
                 if (file == null || file.Length == 0)
                     return BadRequest(new { status = false, message = "File wajib dilampirkan." });
 
-                var ext = Path.GetExtension(file.FileName)?.ToLowerInvariant() ?? ".bin";
-                var folder = form["folder"].FirstOrDefault() ?? "stl";
-                var safeDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "nursery", folder);
+                var ext = (Path.GetExtension(file.FileName) ?? string.Empty).ToLowerInvariant();
+                var allowedImages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
+                var allowedDocs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv" };
+                bool isImage = allowedImages.Contains(ext);
+                bool isDoc = allowedDocs.Contains(ext);
+                if (!isImage && !isDoc)
+                    return BadRequest(new { status = false, message = "Format file tidak diizinkan." });
+
+                long maxBytes = isImage ? 5 * 1024 * 1024 : 10 * 1024 * 1024;
+                if (file.Length > maxBytes)
+                    return BadRequest(new { status = false, message = isImage ? "Ukuran gambar maksimal 5 MB." : "Ukuran dokumen maksimal 10 MB." });
+
+                var rawFolder = form["folder"].FirstOrDefault() ?? "stl";
+                var folder = System.Text.RegularExpressions.Regex.Replace(rawFolder, @"[^a-zA-Z0-9_\-]", "");
+                if (string.IsNullOrWhiteSpace(folder)) folder = "stl";
+
+                var nurseryRoot = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "nursery");
+                var safeDir = Path.Combine(nurseryRoot, folder);
+                if (!ImageUploadService.IsPathContained(nurseryRoot, safeDir))
+                    return BadRequest(new { status = false, message = "Folder tujuan tidak valid." });
+
                 Directory.CreateDirectory(safeDir);
-                var fileName = $"{folder}_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid().ToString("N")[..8]}{ext}";
+                var fileName = $"{folder}_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}{ext}";
                 var fullPath = Path.Combine(safeDir, fileName);
+                if (!ImageUploadService.IsPathContained(safeDir, fullPath))
+                    return BadRequest(new { status = false, message = "Path file tidak valid." });
+
                 await using (var fs = new FileStream(fullPath, FileMode.Create))
                 {
                     await file.CopyToAsync(fs);
@@ -648,9 +669,9 @@ namespace Indexsafe.Api.Controllers
                 var relUrl = $"/uploads/nursery/{folder}/{fileName}";
                 return Ok(new { status = true, url = relUrl });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return StatusCode(500, new { status = false, message = ex.Message });
+                return StatusCode(500, new { status = false, message = "Gagal mengunggah file." });
             }
         }
 

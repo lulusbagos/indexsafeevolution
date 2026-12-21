@@ -1323,6 +1323,70 @@ namespace Indexsafe.Api.Controllers
 
         /// </summary>
 
+        [HttpPut("{id:int}")]
+        public async Task<IActionResult> UpdateHazard(int id, [FromForm] IFormCollection form)
+        {
+            var userNik = GetCurrentNik();
+            var hazard = await _context.HazardReports.FirstOrDefaultAsync(h => h.Id == id && !h.IsDeleted);
+            if (hazard == null)
+                return NotFound(new { success = false, message = "Data Hazard tidak ditemukan." });
+
+            if (hazard.Nik != userNik && !User.IsInRole("Admin"))
+                return StatusCode(403, new { success = false, message = "Anda hanya dapat mengubah temuan yang Anda buat sendiri." });
+
+            if (DateTime.TryParse(form["tanggal"].FirstOrDefault(), out var tgl))
+                hazard.Tanggal = tgl.Date;
+
+            var waktuStr = form["waktu"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(waktuStr) && TimeSpan.TryParse(waktuStr, out var ts))
+                hazard.Waktu = ts;
+
+            if (form.ContainsKey("area") && !string.IsNullOrWhiteSpace(form["area"].FirstOrDefault()))
+                hazard.Area = form["area"].FirstOrDefault()!.Trim();
+            if (form.ContainsKey("lokasi") && !string.IsNullOrWhiteSpace(form["lokasi"].FirstOrDefault()))
+                hazard.Lokasi = form["lokasi"].FirstOrDefault()!.Trim();
+            if (form.ContainsKey("detil_lokasi"))
+                hazard.DetilLokasi = form["detil_lokasi"].FirstOrDefault()?.Trim();
+            if (form.ContainsKey("temuan"))
+                hazard.Temuan = form["temuan"].FirstOrDefault()?.Trim() ?? hazard.Temuan;
+            if (form.ContainsKey("kategori_bahaya") && !string.IsNullOrWhiteSpace(form["kategori_bahaya"].FirstOrDefault()))
+                hazard.KategoriBahaya = form["kategori_bahaya"].FirstOrDefault()!.Trim();
+            if (form.ContainsKey("jenis_bahaya") && !string.IsNullOrWhiteSpace(form["jenis_bahaya"].FirstOrDefault()))
+                hazard.JenisBahaya = form["jenis_bahaya"].FirstOrDefault()!.Trim();
+            if (form.ContainsKey("jenis_ketidaksesuaian"))
+                hazard.JenisKetidaksesuaian = form["jenis_ketidaksesuaian"].FirstOrDefault()?.Trim();
+            if (form.ContainsKey("tingkat_resiko") && !string.IsNullOrWhiteSpace(form["tingkat_resiko"].FirstOrDefault()))
+                hazard.TingkatResiko = form["tingkat_resiko"].FirstOrDefault()!.Trim();
+            if (form.ContainsKey("perbaikan"))
+                hazard.Perbaikan = form["perbaikan"].FirstOrDefault()?.Trim();
+            if (form.ContainsKey("tindakan_perbaikan"))
+                hazard.TindakanPerbaikan = form["tindakan_perbaikan"].FirstOrDefault()?.Trim();
+            if (form.ContainsKey("pja"))
+                hazard.Pja = form["pja"].FirstOrDefault()?.Trim();
+            if (form.ContainsKey("nik_pja"))
+                hazard.NikPja = form["nik_pja"].FirstOrDefault()?.Trim();
+            if (form.ContainsKey("departemen_pja"))
+                hazard.DepartemenPja = form["departemen_pja"].FirstOrDefault()?.Trim();
+
+            var fotoFile = form.Files["foto_temuan"] ?? form.Files["foto"] ?? form.Files["image"];
+            if (fotoFile != null && fotoFile.Length > 0)
+            {
+                var savedUrl = await _imageUploadService.UploadAndCompressImageAsync(fotoFile, "hazard", "hz");
+                if (!string.IsNullOrEmpty(savedUrl)) hazard.FotoTemuan = savedUrl;
+            }
+            var repairFile = form.Files["foto_perbaikan"] ?? form.Files["repair_image"];
+            if (repairFile != null && repairFile.Length > 0)
+            {
+                var savedUrl = await _imageUploadService.UploadAndCompressImageAsync(repairFile, "hazard", "repair");
+                if (!string.IsNullOrEmpty(savedUrl)) hazard.FotoPerbaikan = savedUrl;
+            }
+
+            _context.HazardReports.Update(hazard);
+            await _context.SaveChangesAsync();
+
+            return Ok(new { success = true, status = true, message = "Laporan Hazard berhasil diperbarui.", id = hazard.Id });
+        }
+
         [HttpDelete("{id}")]
 
         public async Task<IActionResult> DeleteHazard(int id)

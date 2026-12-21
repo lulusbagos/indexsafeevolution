@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Indexsafe.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -185,6 +186,11 @@ namespace Indexsafe.Api.Controllers
                 return BadRequest(new { status = false, message = "File gambar iklan wajib diunggah." });
             }
 
+            if (file.Length > 5 * 1024 * 1024)
+            {
+                return BadRequest(new { status = false, message = "Ukuran gambar iklan maksimal 5 MB." });
+            }
+
             var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
             if (!ValidExtensions.Contains(ext))
             {
@@ -192,8 +198,12 @@ namespace Indexsafe.Api.Controllers
             }
 
             var adDir = GetAdDirectory();
-            var safeName = $"ad_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N[..6]}{ext}";
+            var safeName = $"ad_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}{ext}";
             var targetPath = Path.Combine(adDir, safeName);
+            if (!ImageUploadService.IsPathContained(adDir, targetPath))
+            {
+                return BadRequest(new { status = false, message = "Path file tidak valid." });
+            }
 
             await using (var stream = new FileStream(targetPath, FileMode.Create))
             {

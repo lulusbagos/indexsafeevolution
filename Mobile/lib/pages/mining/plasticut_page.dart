@@ -7,6 +7,8 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../services/plasticut_service.dart';
 import '../../services/preference.dart';
+import 'plasticut_3r_page.dart';
+import 'plasticut_p2h_gpm16_page.dart';
 
 const Color _kEmerald = Color(0xFF059669);
 const Color _kTeal = Color(0xFF0D9488);
@@ -21,8 +23,7 @@ class PlasticutPage extends StatefulWidget {
   State<PlasticutPage> createState() => _PlasticutPageState();
 }
 
-class _PlasticutPageState extends State<PlasticutPage> with SingleTickerProviderStateMixin {
-  late TabController _tabCtrl;
+class _PlasticutPageState extends State<PlasticutPage> {
   PlasticutMasterBundle _masters = PlasticutMasterBundle.fallback();
   bool _loading = true;
 
@@ -30,6 +31,8 @@ class _PlasticutPageState extends State<PlasticutPage> with SingleTickerProvider
   List<PlasticutLogBokRecord> _logBokList = [];
   List<PlasticutPickupRecord> _pickupList = [];
   List<PlasticutPirolisisRecord> _pirolisisList = [];
+  List<Plasticut3RRecord> _threeRList = [];
+  List<PlasticutP2hGpm16Record> _p2hList = [];
 
   int _selectedMonth = DateTime.now().month;
   int _selectedYear = DateTime.now().year;
@@ -38,14 +41,7 @@ class _PlasticutPageState extends State<PlasticutPage> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 3, vsync: this);
     _loadAll();
-  }
-
-  @override
-  void dispose() {
-    _tabCtrl.dispose();
-    super.dispose();
   }
 
   Future<void> _loadAll() async {
@@ -60,6 +56,8 @@ class _PlasticutPageState extends State<PlasticutPage> with SingleTickerProvider
       ),
       PlasticutService.fetchPickup(month: _selectedMonth, year: _selectedYear),
       PlasticutService.fetchPirolisis(month: _selectedMonth, year: _selectedYear),
+      PlasticutService.fetch3R(month: _selectedMonth, year: _selectedYear),
+      PlasticutService.fetchP2hGpm16(month: _selectedMonth, year: _selectedYear),
     ]);
     if (!mounted) return;
     setState(() {
@@ -68,14 +66,155 @@ class _PlasticutPageState extends State<PlasticutPage> with SingleTickerProvider
       _logBokList = results[2] as List<PlasticutLogBokRecord>;
       _pickupList = results[3] as List<PlasticutPickupRecord>;
       _pirolisisList = results[4] as List<PlasticutPirolisisRecord>;
+      _threeRList = results[5] as List<Plasticut3RRecord>;
+      _p2hList = results[6] as List<PlasticutP2hGpm16Record>;
       _loading = false;
     });
   }
 
+  void _openSubPage(String title, String subtitle, Color accent, Widget child) {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              backgroundColor: const Color(0xFFF8FAFC),
+              appBar: AppBar(
+                backgroundColor: Colors.white,
+                elevation: 0,
+                scrolledUnderElevation: 1,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: _kNavy),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _kNavy)),
+                    Text(subtitle, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: accent, letterSpacing: 0.4)),
+                  ],
+                ),
+                bottom: const PreferredSize(
+                  preferredSize: Size.fromHeight(1),
+                  child: Divider(height: 1, color: Color(0xFFE2E8F0)),
+                ),
+              ),
+              body: child,
+            ),
+          ),
+        )
+        .then((_) => _loadAll());
+  }
+
   @override
   Widget build(BuildContext context) {
+    final menuItems = [
+      (
+        title: 'Aksi Lingkungan',
+        subtitle: 'Formulir pengurangan plastik & dokumentasi',
+        badge: '${_laporanList.length} Laporan',
+        icon: Icons.eco_rounded,
+        color: _kEmerald,
+        onTap: () => _openSubPage(
+          'Aksi Lingkungan',
+          'FORMULIR PENGURANGAN PLASTIK',
+          _kEmerald,
+          _AksiLingkunganTab(masters: _masters, onSaved: _loadAll),
+        ),
+      ),
+      (
+        title: 'Logbook Sampah (BOK)',
+        subtitle: 'Timbulan & pengangkutan sampah harian',
+        badge: '${_logBokList.length} Data',
+        icon: Icons.delete_sweep_rounded,
+        color: _kTeal,
+        onTap: () => _openSubPage(
+          'Logbook Sampah (BOK)',
+          'TIMBULAN & PENGANGKUTAN HARIAN',
+          _kTeal,
+          _InputHarianTab(masters: _masters, onSaved: _loadAll, initialMode: 0, lockedMode: true),
+        ),
+      ),
+      (
+        title: 'Titik Pengambilan Sampah',
+        subtitle: 'Monitoring pickup area operasional',
+        badge: '${_pickupList.length} Titik',
+        icon: Icons.local_shipping_rounded,
+        color: _kSky,
+        onTap: () => _openSubPage(
+          'Titik Pengambilan Sampah',
+          'MATRIX PENGAMBILAN AREA',
+          _kSky,
+          _InputHarianTab(masters: _masters, onSaved: _loadAll, initialMode: 2, lockedMode: true),
+        ),
+      ),
+      (
+        title: 'Pirolisis BBM & Residu',
+        subtitle: 'HDPE, LDPE, PP, PS, Other, BBM, Air & Karbon',
+        badge: '${_pirolisisList.length} Batch',
+        icon: Icons.local_fire_department_rounded,
+        color: _kAmber,
+        onTap: () => _openSubPage(
+          'Pirolisis BBM & Residu',
+          'DATABASE PENGOLAHAN PLASTIK BBM',
+          _kAmber,
+          _InputHarianTab(masters: _masters, onSaved: _loadAll, initialMode: 1, lockedMode: true),
+        ),
+      ),
+      (
+        title: 'Pemanfaatan Sampah 3R',
+        subtitle: 'FM-01-ENV-51.049 • Reduce, Reuse, Recycle',
+        badge: '${_threeRList.length} Form',
+        icon: Icons.recycling_rounded,
+        color: const Color(0xFF16A34A),
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const Plasticut3RPage()))
+            .then((_) => _loadAll()),
+      ),
+      (
+        title: 'P2H & Monitoring GPM 16',
+        subtitle: 'FM-01-ENV-51.058 • Mesin Pirolisis Grade 1',
+        badge: '${_p2hList.length} Inspeksi',
+        icon: Icons.fact_check_rounded,
+        color: const Color(0xFF0284C7),
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const PlasticutP2hGpm16Page()))
+            .then((_) => _loadAll()),
+      ),
+      (
+        title: 'Report Analisa & Rekap',
+        subtitle: 'Rekapitulasi neraca, BOK, Pirolisis & PDF',
+        badge: 'Analitik',
+        icon: Icons.analytics_rounded,
+        color: const Color(0xFF4F46E5),
+        onTap: () => _openSubPage(
+          'Report Analisa & Rekap',
+          'DASHBOARD & EKSPOR DATA',
+          const Color(0xFF4F46E5),
+          _ReportAnalisaTab(
+            masters: _masters,
+            month: _selectedMonth,
+            year: _selectedYear,
+            companyFilter: _selectedCompanyFilter,
+            laporanList: _laporanList,
+            logBokList: _logBokList,
+            pickupList: _pickupList,
+            pirolisisList: _pirolisisList,
+            onFilterChanged: (m, y, c) {
+              setState(() {
+                _selectedMonth = m;
+                _selectedYear = y;
+                _selectedCompanyFilter = c;
+              });
+              _loadAll();
+            },
+            onRefresh: _loadAll,
+          ),
+        ),
+      ),
+    ];
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
@@ -92,7 +231,7 @@ class _PlasticutPageState extends State<PlasticutPage> with SingleTickerProvider
               style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: _kNavy),
             ),
             Text(
-              'X-MINE ENVIRO • BOK & PIROLISIS',
+              'X-MINE ENVIRO • BOK, 3R & PIROLISIS',
               style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _kTeal),
             ),
           ],
@@ -104,47 +243,317 @@ class _PlasticutPageState extends State<PlasticutPage> with SingleTickerProvider
             onPressed: _loadAll,
           ),
         ],
-        bottom: TabBar(
-          controller: _tabCtrl,
-          labelColor: _kTeal,
-          unselectedLabelColor: const Color(0xFF64748B),
-          indicatorColor: _kTeal,
-          indicatorWeight: 3,
-          labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-          tabs: const [
-            Tab(text: 'Aksi Lingkungan'),
-            Tab(text: 'Input Harian'),
-            Tab(text: 'Report Analisa'),
-          ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: Color(0xFFE2E8F0)),
         ),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: _kTeal))
-          : TabBarView(
-              controller: _tabCtrl,
-              children: [
-                _AksiLingkunganTab(masters: _masters, onSaved: _loadAll),
-                _InputHarianTab(masters: _masters, onSaved: _loadAll),
-                _ReportAnalisaTab(
-                  masters: _masters,
-                  month: _selectedMonth,
-                  year: _selectedYear,
-                  companyFilter: _selectedCompanyFilter,
-                  laporanList: _laporanList,
-                  logBokList: _logBokList,
-                  pickupList: _pickupList,
-                  pirolisisList: _pirolisisList,
-                  onFilterChanged: (m, y, c) {
-                    setState(() {
-                      _selectedMonth = m;
-                      _selectedYear = y;
-                      _selectedCompanyFilter = c;
-                    });
-                    _loadAll();
-                  },
-                  onRefresh: _loadAll,
-                ),
-              ],
+          : RefreshIndicator(
+              onRefresh: _loadAll,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                children: [
+                  Builder(builder: (_) {
+                    final totalKg = _logBokList.fold<double>(0, (s, e) => s + e.totalSampahKg);
+                    final totalBbm = _pirolisisList.fold<double>(0, (s, e) => s + e.hasilTotalLiter);
+                    final totalAkt = _laporanList.length + _logBokList.length + _pickupList.length + _pirolisisList.length + _threeRList.length + _p2hList.length;
+                    return Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x0A0F172A), blurRadius: 16, offset: Offset(0, 6)),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(13),
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [_kEmerald, _kTeal],
+                                  ),
+                                ),
+                                child: const Icon(Icons.eco_rounded, color: Colors.white, size: 22),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Ringkasan Pengelolaan Sampah',
+                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _kNavy),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      DateFormat('MMMM yyyy').format(DateTime(_selectedYear, _selectedMonth)),
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '$totalAkt Entri',
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _kEmerald),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text('Sampah BOK', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                                      const SizedBox(height: 2),
+                                      Text('${totalKg.toStringAsFixed(1)} Kg', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: _kTeal)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text('Hasil BBM', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                                      const SizedBox(height: 2),
+                                      Text('${totalBbm.toStringAsFixed(1)} L', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: _kAmber)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text('P2H & 3R', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                                      const SizedBox(height: 2),
+                                      Text('${_p2hList.length + _threeRList.length} Form', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: _kSky)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 18),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 2, bottom: 12),
+                    child: Text(
+                      'Modul Operasional & Input',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _kNavy),
+                    ),
+                  ),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 18,
+                      childAspectRatio: 0.86,
+                    ),
+                    itemCount: 6,
+                    itemBuilder: (context, idx) {
+                      final m = menuItems[idx];
+                      final countNum = int.tryParse(m.badge.split(' ').first) ?? 0;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: m.onTap,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          children: [
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Container(
+                                  width: 70,
+                                  height: 70,
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white,
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: m.color.withValues(alpha: 0.14),
+                                        blurRadius: 14,
+                                        offset: const Offset(0, 6),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: [
+                                          m.color.withValues(alpha: 0.85),
+                                          m.color,
+                                        ],
+                                      ),
+                                    ),
+                                    child: Icon(m.icon, color: Colors.white, size: 26),
+                                  ),
+                                ),
+                                if (countNum > 0)
+                                  Positioned(
+                                    top: -2,
+                                    right: -4,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: _kNavy,
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(color: Colors.white, width: 1.5),
+                                      ),
+                                      child: Text(
+                                        '$countNum',
+                                        style: const TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              m.title,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: _kNavy,
+                                height: 1.2,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 18),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 2, bottom: 10),
+                    child: Text(
+                      'Analitik & Pelaporan',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _kNavy),
+                    ),
+                  ),
+                  Builder(builder: (_) {
+                    final r = menuItems.last;
+                    return Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: r.onTap,
+                        child: Ink(
+                          padding: const EdgeInsets.all(15),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xFFFFFFFF), Color(0xFFEEF2FF)],
+                            ),
+                            border: Border.all(color: const Color(0xFFC7D2FE)),
+                            boxShadow: const [
+                              BoxShadow(color: Color(0x0A4F46E5), blurRadius: 12, offset: Offset(0, 4)),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    colors: [Color(0xFF6366F1), Color(0xFF4F46E5)],
+                                  ),
+                                ),
+                                child: Icon(r.icon, color: Colors.white, size: 22),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(r.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _kNavy)),
+                                    const SizedBox(height: 2),
+                                    Text(r.subtitle, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF4F46E5),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text('Buka', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
             ),
     );
   }
@@ -208,6 +617,9 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
   String? _dokLocalPath;
   String? _pendLocalPath;
   bool _submitting = false;
+  int? _editingId;
+  bool _loadingHistory = true;
+  List<PlasticutLaporanRecord> _history = [];
 
   @override
   void initState() {
@@ -219,6 +631,59 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
     _deptCtrl.text = dept.isNotEmpty ? dept : '-';
     if (prof != null) {
       _dibuatOlehCtrl.text = prof.namaLengkap ?? '';
+    }
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    setState(() => _loadingHistory = true);
+    final list = await PlasticutService.fetchLaporan();
+    if (!mounted) return;
+    setState(() {
+      _history = list;
+      _loadingHistory = false;
+    });
+  }
+
+  void _startEdit(PlasticutLaporanRecord rec) {
+    setState(() {
+      _editingId = rec.id;
+      _organisasiCtrl.text = rec.organisasi;
+      _deptCtrl.text = rec.departemen;
+      _lokasiCtrl.text = rec.lokasi;
+      _sumberSampahCtrl.text = rec.sumberSampah;
+      _jenisPlastikCtrl.text = rec.jenisPlastik;
+      _caraPengolahanCtrl.text = rec.kumpulCaraPengolahan;
+      _kumpulKgCtrl.text = rec.kumpulJumlahKg.toString();
+      _kesimpulanCtrl.text = rec.kesimpulan;
+      _rekomendasiCtrl.text = rec.rekomendasi;
+      _dibuatOlehCtrl.text = rec.dibuatOleh;
+    });
+  }
+
+  Future<void> _confirmDeleteLaporan(PlasticutLaporanRecord rec) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Laporan Aksi?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        content: Text('Yakin menghapus laporan ${rec.organisasi} (${rec.lokasi})?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) {
+      final ok = await PlasticutService.deleteLaporan(rec.id);
+      if (ok && mounted) {
+        if (_editingId == rec.id) setState(() => _editingId = null);
+        _loadHistory();
+        widget.onSaved();
+      }
     }
   }
 
@@ -329,12 +794,16 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
       'emailPengirim': _emailCtrl.text.trim(),
     };
 
-    final res = await PlasticutService.submitLaporan(payload);
+    final res = _editingId != null
+        ? await PlasticutService.updateLaporan(_editingId!, payload)
+        : await PlasticutService.submitLaporan(payload);
     if (!mounted) return;
     setState(() => _submitting = false);
     final ok = res['status'] == true;
-    _showSnack(res['message']?.toString() ?? (ok ? 'Laporan berhasil dikirim.' : 'Gagal mengirim laporan.'), isError: !ok);
+    _showSnack(res['message']?.toString() ?? (ok ? 'Laporan berhasil disimpan.' : 'Gagal menyimpan laporan.'), isError: !ok);
     if (ok) {
+      setState(() => _editingId = null);
+      _loadHistory();
       widget.onSaved();
     }
   }
@@ -351,6 +820,30 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
+        if (_editingId != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.edit_note_rounded, color: _kSky, size: 20),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('Mode Edit Laporan Aksi',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0369A1))),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _editingId = null),
+                  child: const Text('Batal'),
+                ),
+              ],
+            ),
+          ),
         _sectionCard(
           step: 'A',
           title: 'Informasi Umum',
@@ -651,9 +1144,61 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           icon: const Icon(Icons.send_rounded, size: 18),
-          label: Text(_submitting ? 'Menyimpan...' : 'Kirim Laporan Aksi Lingkungan',
+          label: Text(_submitting ? 'Menyimpan...' : (_editingId != null ? 'Perbarui Laporan Aksi' : 'Kirim Laporan Aksi Lingkungan'),
               style: const TextStyle(fontWeight: FontWeight.w800)),
         ),
+        const SizedBox(height: 20),
+        const Text('Riwayat Laporan Aksi Lingkungan',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _kNavy)),
+        const SizedBox(height: 10),
+        if (_loadingHistory)
+          const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(color: _kTeal)))
+        else if (_history.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: const Center(
+              child: Text('Belum ada riwayat laporan.', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+            ),
+          )
+        else
+          ..._history.map((rec) => Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${rec.organisasi} • ${rec.departemen}',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: _kNavy)),
+                          const SizedBox(height: 3),
+                          Text('${rec.lokasi} • ${rec.totalDikurangiKg.toStringAsFixed(1)} Kg dikurangi',
+                              style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.edit_outlined, size: 18, color: _kSky),
+                      onPressed: () => _startEdit(rec),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                      onPressed: () => _confirmDeleteLaporan(rec),
+                    ),
+                  ],
+                ),
+              )),
         const SizedBox(height: 24),
       ],
     );
@@ -667,8 +1212,15 @@ class _AksiLingkunganTabState extends State<_AksiLingkunganTab> with AutomaticKe
 class _InputHarianTab extends StatefulWidget {
   final PlasticutMasterBundle masters;
   final VoidCallback onSaved;
+  final int initialMode;
+  final bool lockedMode;
 
-  const _InputHarianTab({required this.masters, required this.onSaved});
+  const _InputHarianTab({
+    required this.masters,
+    required this.onSaved,
+    this.initialMode = 0,
+    this.lockedMode = false,
+  });
 
   @override
   State<_InputHarianTab> createState() => _InputHarianTabState();
@@ -678,7 +1230,7 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
   @override
   bool get wantKeepAlive => true;
 
-  int _subMode = 0; // 0 = Logbook Sampah (BOK), 1 = Mesin Pirolisis, 2 = Titik Pickup
+  late int _subMode; // 0 = Logbook Sampah (BOK), 1 = Mesin Pirolisis, 2 = Titik Pickup
   bool _submitting = false;
 
   // BOK State
@@ -695,13 +1247,28 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
 
   // Pirolisis State
   DateTime _piroDate = DateTime.now();
-  final _piroFeedCtrl = TextEditingController(text: 'PP, LDPE');
-  final _piroJenisCtrl = TextEditingController(text: 'Gelas plastik, sedotan, plastik');
+  final _piroFeedCtrl = TextEditingController(text: 'HDPE, LDPE, PP, PS, OTHER');
+  final _piroJenisCtrl = TextEditingController();
+  final _piroHdpeCtrl = TextEditingController(text: '0');
+  final _piroLdpeCtrl = TextEditingController(text: '0');
+  final _piroPpCtrl = TextEditingController(text: '0');
+  final _piroPsCtrl = TextEditingController(text: '0');
+  final _piroOtherCtrl = TextEditingController(text: '0');
   final _piroSolarCtrl = TextEditingController(text: '0');
   final _piroMinyakCtrl = TextEditingController(text: '0');
   final _piroBensinCtrl = TextEditingController(text: '0');
-  final _piroAwalCtrl = TextEditingController(text: '0');
-  final _piroDigunakanCtrl = TextEditingController(text: '0');
+  final _piroAirCtrl = TextEditingController(text: '0');
+  final _piroKarbonCtrl = TextEditingController(text: '0');
+  final _piroAwalSolarCtrl = TextEditingController(text: '0');
+  final _piroDigSolarCtrl = TextEditingController(text: '0');
+  final _piroAwalBensinCtrl = TextEditingController(text: '0');
+  final _piroDigBensinCtrl = TextEditingController(text: '0');
+  final _piroAwalMinyakCtrl = TextEditingController(text: '0');
+  final _piroDigMinyakCtrl = TextEditingController(text: '0');
+  final _piroAwalAirCtrl = TextEditingController(text: '0');
+  final _piroDigAirCtrl = TextEditingController(text: '0');
+  final _piroAwalKarbonCtrl = TextEditingController(text: '0');
+  final _piroDigKarbonCtrl = TextEditingController(text: '0');
   final _piroKetCtrl = TextEditingController();
 
   // Pickup State
@@ -710,10 +1277,21 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
   String? _pickupLoc;
   bool _pickupDiambil = true;
   final _pickupKetCtrl = TextEditingController();
+  File? _pickupPhotoFile;
+  String _pickupPhotoUrl = '';
+
+  int? _editingBokId;
+  int? _editingPiroId;
+  int? _editingPickupId;
+  bool _loadingHistory = true;
+  List<PlasticutLogBokRecord> _bokHistory = [];
+  List<PlasticutPirolisisRecord> _piroHistory = [];
+  List<PlasticutPickupRecord> _pickupHistory = [];
 
   @override
   void initState() {
     super.initState();
+    _subMode = widget.initialMode;
     final prof = PreferenceService.getProfile();
     final comp = (prof?.company ?? '').trim();
     final defaultComp = comp.isNotEmpty ? comp : 'PT INDEXIM COALINDO';
@@ -722,6 +1300,23 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
     _bokArea = widget.masters.bokAreas.isNotEmpty ? widget.masters.bokAreas.first : null;
     _pickupLoc = widget.masters.pickupLocations.isNotEmpty ? widget.masters.pickupLocations.first : null;
     if (prof != null) _bokPetugasCtrl.text = prof.namaLengkap ?? '';
+    _loadInputHistory();
+  }
+
+  Future<void> _loadInputHistory() async {
+    setState(() => _loadingHistory = true);
+    final res = await Future.wait([
+      PlasticutService.fetchLogBok(),
+      PlasticutService.fetchPirolisis(),
+      PlasticutService.fetchPickup(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _bokHistory = res[0] as List<PlasticutLogBokRecord>;
+      _piroHistory = res[1] as List<PlasticutPirolisisRecord>;
+      _pickupHistory = res[2] as List<PlasticutPickupRecord>;
+      _loadingHistory = false;
+    });
   }
 
   @override
@@ -737,40 +1332,81 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
     _bokTujuanCtrl.dispose();
     _piroFeedCtrl.dispose();
     _piroJenisCtrl.dispose();
+    _piroHdpeCtrl.dispose();
+    _piroLdpeCtrl.dispose();
+    _piroPpCtrl.dispose();
+    _piroPsCtrl.dispose();
+    _piroOtherCtrl.dispose();
     _piroSolarCtrl.dispose();
     _piroMinyakCtrl.dispose();
     _piroBensinCtrl.dispose();
-    _piroAwalCtrl.dispose();
-    _piroDigunakanCtrl.dispose();
+    _piroAirCtrl.dispose();
+    _piroKarbonCtrl.dispose();
+    _piroAwalSolarCtrl.dispose();
+    _piroDigSolarCtrl.dispose();
+    _piroAwalBensinCtrl.dispose();
+    _piroDigBensinCtrl.dispose();
+    _piroAwalMinyakCtrl.dispose();
+    _piroDigMinyakCtrl.dispose();
+    _piroAwalAirCtrl.dispose();
+    _piroDigAirCtrl.dispose();
+    _piroAwalKarbonCtrl.dispose();
+    _piroDigKarbonCtrl.dispose();
     _piroKetCtrl.dispose();
     _pickupKetCtrl.dispose();
     super.dispose();
   }
 
-  double get _bokTotal {
-    final o = double.tryParse(_bokOrgCtrl.text.replaceAll(',', '.')) ?? 0;
-    final a = double.tryParse(_bokAnorgCtrl.text.replaceAll(',', '.')) ?? 0;
-    final r = double.tryParse(_bokResCtrl.text.replaceAll(',', '.')) ?? 0;
-    return o + a + r;
-  }
+  double _d(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
 
-  double get _piroTotal {
-    final s = double.tryParse(_piroSolarCtrl.text.replaceAll(',', '.')) ?? 0;
-    final m = double.tryParse(_piroMinyakCtrl.text.replaceAll(',', '.')) ?? 0;
-    final b = double.tryParse(_piroBensinCtrl.text.replaceAll(',', '.')) ?? 0;
-    return s + m + b;
-  }
+  double get _bokTotal => _d(_bokOrgCtrl) + _d(_bokAnorgCtrl) + _d(_bokResCtrl);
+
+  double get _piroTotalPlastikKg =>
+      _d(_piroHdpeCtrl) + _d(_piroLdpeCtrl) + _d(_piroPpCtrl) + _d(_piroPsCtrl) + _d(_piroOtherCtrl);
+
+  double get _piroTotal => _d(_piroSolarCtrl) + _d(_piroMinyakCtrl) + _d(_piroBensinCtrl);
 
   double get _piroStockAkhir {
-    final awal = double.tryParse(_piroAwalCtrl.text.replaceAll(',', '.')) ?? 0;
-    final dig = double.tryParse(_piroDigunakanCtrl.text.replaceAll(',', '.')) ?? 0;
+    final awal = _d(_piroAwalSolarCtrl) + _d(_piroAwalBensinCtrl) + _d(_piroAwalMinyakCtrl);
+    final dig = _d(_piroDigSolarCtrl) + _d(_piroDigBensinCtrl) + _d(_piroDigMinyakCtrl);
     final akhir = awal + _piroTotal - dig;
     return akhir < 0 ? 0 : akhir;
   }
 
+  double get _piroYieldPct => _piroTotalPlastikKg > 0 ? (_piroTotal / _piroTotalPlastikKg) * 100 : 0;
+
+  Widget _piroStockRow(String label, TextEditingController awalCtrl, TextEditingController digCtrl) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 105,
+              child: Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _kNavy)),
+            ),
+            Expanded(
+              child: TextFormField(
+                controller: awalCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: _inputDeco('Awal'),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: TextFormField(
+                controller: digCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: _inputDeco('Pakai'),
+              ),
+            ),
+          ],
+        ),
+      );
+
   Future<void> _submitBok() async {
     setState(() => _submitting = true);
-    final res = await PlasticutService.submitLogBok({
+    final payload = {
       'tanggal': DateFormat('yyyy-MM-dd').format(_bokDate),
       'perusahaanNama': _bokCompanyCtrl.text.trim(),
       'area': _bokArea ?? 'Area Kantor',
@@ -781,54 +1417,190 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
       'kendaraanJenis': _bokKendaraanCtrl.text.trim(),
       'petugasNama': _bokPetugasCtrl.text.trim(),
       'tujuanAkhir': _bokTujuanCtrl.text.trim(),
-    });
+    };
+    final res = _editingBokId != null
+        ? await PlasticutService.updateLogBok(_editingBokId!, payload)
+        : await PlasticutService.submitLogBok(payload);
     if (!mounted) return;
     setState(() => _submitting = false);
     final ok = res['status'] == true;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(res['message']?.toString() ?? ''), backgroundColor: ok ? _kEmerald : const Color(0xFFDC2626)),
     );
-    if (ok) widget.onSaved();
+    if (ok) {
+      setState(() => _editingBokId = null);
+      _loadInputHistory();
+      widget.onSaved();
+    }
   }
 
   Future<void> _submitPirolisis() async {
     setState(() => _submitting = true);
-    final res = await PlasticutService.submitPirolisis({
+    final payload = {
       'tanggal': DateFormat('yyyy-MM-dd').format(_piroDate),
       'feedPlastik': _piroFeedCtrl.text.trim(),
       'jenisPlastik': _piroJenisCtrl.text.trim(),
-      'hasilSolarLiter': double.tryParse(_piroSolarCtrl.text.replaceAll(',', '.')) ?? 0,
-      'hasilMinyakLiter': double.tryParse(_piroMinyakCtrl.text.replaceAll(',', '.')) ?? 0,
-      'hasilBensinLiter': double.tryParse(_piroBensinCtrl.text.replaceAll(',', '.')) ?? 0,
-      'stockAwalLiter': double.tryParse(_piroAwalCtrl.text.replaceAll(',', '.')) ?? 0,
-      'digunakanLiter': double.tryParse(_piroDigunakanCtrl.text.replaceAll(',', '.')) ?? 0,
+      'hdpeKg': _d(_piroHdpeCtrl),
+      'ldpeKg': _d(_piroLdpeCtrl),
+      'ppKg': _d(_piroPpCtrl),
+      'psKg': _d(_piroPsCtrl),
+      'otherKg': _d(_piroOtherCtrl),
+      'hasilSolarLiter': _d(_piroSolarCtrl),
+      'hasilMinyakLiter': _d(_piroMinyakCtrl),
+      'hasilBensinLiter': _d(_piroBensinCtrl),
+      'hasilAirLiter': _d(_piroAirCtrl),
+      'hasilKarbonKg': _d(_piroKarbonCtrl),
+      'stockAwalSolar': _d(_piroAwalSolarCtrl),
+      'digunakanSolar': _d(_piroDigSolarCtrl),
+      'stockAwalBensin': _d(_piroAwalBensinCtrl),
+      'digunakanBensin': _d(_piroDigBensinCtrl),
+      'stockAwalMinyak': _d(_piroAwalMinyakCtrl),
+      'digunakanMinyak': _d(_piroDigMinyakCtrl),
+      'stockAwalAir': _d(_piroAwalAirCtrl),
+      'digunakanAir': _d(_piroDigAirCtrl),
+      'stockAwalKarbon': _d(_piroAwalKarbonCtrl),
+      'digunakanKarbon': _d(_piroDigKarbonCtrl),
       'keteranganPenggunaan': _piroKetCtrl.text.trim(),
-    });
+    };
+    final res = _editingPiroId != null
+        ? await PlasticutService.updatePirolisis(_editingPiroId!, payload)
+        : await PlasticutService.submitPirolisis(payload);
     if (!mounted) return;
     setState(() => _submitting = false);
     final ok = res['status'] == true;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(res['message']?.toString() ?? ''), backgroundColor: ok ? _kEmerald : const Color(0xFFDC2626)),
     );
-    if (ok) widget.onSaved();
+    if (ok) {
+      setState(() => _editingPiroId = null);
+      _loadInputHistory();
+      widget.onSaved();
+    }
   }
 
   Future<void> _submitPickup() async {
     setState(() => _submitting = true);
-    final res = await PlasticutService.submitPickup({
+    String fotoUrl = _pickupPhotoUrl;
+    if (_pickupPhotoFile != null) {
+      final url = await PlasticutService.uploadPhoto(_pickupPhotoFile!.path, folder: 'pickup');
+      if (url != null && url.isNotEmpty) fotoUrl = url;
+    }
+    final payload = {
       'tanggal': DateFormat('yyyy-MM-dd').format(_pickupDate),
       'perusahaanNama': _pickupCompanyCtrl.text.trim(),
       'lokasiPengambilan': _pickupLoc ?? 'Kantor Utama / Main Office',
       'statusDiambil': _pickupDiambil,
       'keterangan': _pickupKetCtrl.text.trim(),
-    });
+      'fotoBuktiPath': fotoUrl,
+    };
+    final res = _editingPickupId != null
+        ? await PlasticutService.updatePickup(_editingPickupId!, payload)
+        : await PlasticutService.submitPickup(payload);
     if (!mounted) return;
     setState(() => _submitting = false);
     final ok = res['status'] == true;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(res['message']?.toString() ?? ''), backgroundColor: ok ? _kEmerald : const Color(0xFFDC2626)),
     );
-    if (ok) widget.onSaved();
+    if (ok) {
+      setState(() {
+        _editingPickupId = null;
+        _pickupPhotoFile = null;
+        _pickupPhotoUrl = '';
+        _pickupKetCtrl.clear();
+      });
+      _loadInputHistory();
+      widget.onSaved();
+    }
+  }
+
+  void _startEditBok(PlasticutLogBokRecord rec) {
+    setState(() {
+      _editingBokId = rec.id;
+      _bokDate = DateTime.tryParse(rec.tanggal) ?? DateTime.now();
+      _bokCompanyCtrl.text = rec.perusahaanNama;
+      _bokArea = widget.masters.bokAreas.contains(rec.area) ? rec.area : _bokArea;
+      _bokAreaLainCtrl.text = rec.areaLain;
+      _bokOrgCtrl.text = rec.sampahOrganikKg.toString();
+      _bokAnorgCtrl.text = rec.sampahAnorganikKg.toString();
+      _bokResCtrl.text = rec.sampahResiduKg.toString();
+      _bokKendaraanCtrl.text = rec.kendaraanJenis;
+      _bokPetugasCtrl.text = rec.petugasNama;
+      _bokTujuanCtrl.text = rec.tujuanAkhir;
+    });
+  }
+
+  void _startEditPiro(PlasticutPirolisisRecord rec) {
+    setState(() {
+      _editingPiroId = rec.id;
+      _piroDate = DateTime.tryParse(rec.tanggal) ?? DateTime.now();
+      _piroFeedCtrl.text = rec.feedPlastik;
+      _piroJenisCtrl.text = rec.jenisPlastik;
+      _piroHdpeCtrl.text = rec.hdpeKg.toString();
+      _piroLdpeCtrl.text = rec.ldpeKg.toString();
+      _piroPpCtrl.text = rec.ppKg.toString();
+      _piroPsCtrl.text = rec.psKg.toString();
+      _piroOtherCtrl.text = rec.otherKg.toString();
+      _piroSolarCtrl.text = rec.hasilSolarLiter.toString();
+      _piroBensinCtrl.text = rec.hasilBensinLiter.toString();
+      _piroMinyakCtrl.text = rec.hasilMinyakLiter.toString();
+      _piroAirCtrl.text = rec.hasilAirLiter.toString();
+      _piroKarbonCtrl.text = rec.hasilKarbonKg.toString();
+      _piroAwalSolarCtrl.text = rec.stockAwalSolar.toString();
+      _piroDigSolarCtrl.text = rec.digunakanSolar.toString();
+      _piroAwalBensinCtrl.text = rec.stockAwalBensin.toString();
+      _piroDigBensinCtrl.text = rec.digunakanBensin.toString();
+      _piroAwalMinyakCtrl.text = rec.stockAwalMinyak.toString();
+      _piroDigMinyakCtrl.text = rec.digunakanMinyak.toString();
+      _piroAwalAirCtrl.text = rec.stockAwalAir.toString();
+      _piroDigAirCtrl.text = rec.digunakanAir.toString();
+      _piroAwalKarbonCtrl.text = rec.stockAwalKarbon.toString();
+      _piroDigKarbonCtrl.text = rec.digunakanKarbon.toString();
+      _piroKetCtrl.text = rec.keteranganPenggunaan;
+    });
+  }
+
+  void _startEditPickup(PlasticutPickupRecord rec) {
+    setState(() {
+      _editingPickupId = rec.id;
+      _pickupDate = DateTime.tryParse(rec.tanggal) ?? DateTime.now();
+      _pickupCompanyCtrl.text = rec.perusahaanNama;
+      _pickupLoc = widget.masters.pickupLocations.contains(rec.lokasiPengambilan) ? rec.lokasiPengambilan : _pickupLoc;
+      _pickupDiambil = rec.statusDiambil;
+      _pickupKetCtrl.text = rec.keterangan;
+      _pickupPhotoFile = null;
+      _pickupPhotoUrl = rec.fotoBuktiPath;
+    });
+  }
+
+  Future<void> _confirmDeleteItem(String title, Future<bool> Function() doDelete) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Data?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        content: Text('Yakin menghapus "$title"?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) {
+      final ok = await doDelete();
+      if (ok && mounted) {
+        _loadInputHistory();
+        widget.onSaved();
+      }
+    }
+  }
+
+  Future<void> _pickPickupPhoto(ImageSource src) async {
+    final x = await ImagePicker().pickImage(source: src, imageQuality: 78, maxWidth: 1400);
+    if (x != null && mounted) setState(() => _pickupPhotoFile = File(x.path));
   }
 
   Widget _buildModeSegment(int idx, IconData icon, String label, Color accent) {
@@ -876,23 +1648,25 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-            boxShadow: const [BoxShadow(color: Color(0x06000000), blurRadius: 8, offset: Offset(0, 2))],
+        if (!widget.lockedMode) ...[
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: const [BoxShadow(color: Color(0x06000000), blurRadius: 8, offset: Offset(0, 2))],
+            ),
+            child: Row(
+              children: [
+                _buildModeSegment(0, Icons.delete_sweep_rounded, 'Logbook BOK', _kTeal),
+                _buildModeSegment(1, Icons.local_fire_department_rounded, 'Pirolisis', _kAmber),
+                _buildModeSegment(2, Icons.local_shipping_rounded, 'Titik Pickup', _kSky),
+              ],
+            ),
           ),
-          child: Row(
-            children: [
-              _buildModeSegment(0, Icons.delete_sweep_rounded, 'Logbook BOK', _kTeal),
-              _buildModeSegment(1, Icons.local_fire_department_rounded, 'Pirolisis', _kAmber),
-              _buildModeSegment(2, Icons.local_shipping_rounded, 'Titik Pickup', _kSky),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
+        ],
         if (_subMode == 0)
           _sectionCard(
             step: '1',
@@ -1056,64 +1830,75 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
                 const SizedBox(height: 10),
                 TextFormField(controller: _piroJenisCtrl, maxLines: 2, decoration: _inputDeco('Jenis Plastik', hint: 'Gelas plastik, sedotan, plastik')),
                 const SizedBox(height: 10),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('1. Bahan Baku Plastik per Kode (Kg)',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kNavy)),
+                ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _piroSolarCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (_) => setState(() {}),
-                        decoration: _inputDeco('Solar (L)'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _piroMinyakCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (_) => setState(() {}),
-                        decoration: _inputDeco('Minyak (L)'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _piroBensinCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (_) => setState(() {}),
-                        decoration: _inputDeco('Bensin (L)'),
-                      ),
-                    ),
+                    Expanded(child: TextFormField(controller: _piroHdpeCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: _inputDeco('HDPE (Kg)'))),
+                    const SizedBox(width: 6),
+                    Expanded(child: TextFormField(controller: _piroLdpeCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: _inputDeco('LDPE (Kg)'))),
+                    const SizedBox(width: 6),
+                    Expanded(child: TextFormField(controller: _piroPpCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: _inputDeco('PP (Kg)'))),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: TextFormField(controller: _piroPsCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: _inputDeco('PS (Kg)'))),
+                    const SizedBox(width: 6),
+                    Expanded(child: TextFormField(controller: _piroOtherCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: _inputDeco('OTHER (Kg)'))),
+                    const SizedBox(width: 6),
+                    Expanded(child: _statBox('Total Plastik', '${_piroTotalPlastikKg.toStringAsFixed(2)} Kg', _kAmber)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('2. Hasil Produksi BBM & Residu',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kNavy)),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: TextFormField(controller: _piroSolarCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: _inputDeco('Solar (L)'))),
+                    const SizedBox(width: 6),
+                    Expanded(child: TextFormField(controller: _piroBensinCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: _inputDeco('Bensin (L)'))),
+                    const SizedBox(width: 6),
+                    Expanded(child: TextFormField(controller: _piroMinyakCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: _inputDeco('Minyak Tnh (L)'))),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: TextFormField(controller: _piroAirCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: _inputDeco('Air (L)'))),
+                    const SizedBox(width: 6),
+                    Expanded(child: TextFormField(controller: _piroKarbonCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: _inputDeco('Karbon Hitam (Kg)'))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('3. Inventory & Penggunaan per Jenis Output',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kNavy)),
+                ),
+                const SizedBox(height: 8),
+                _piroStockRow('Solar (L)', _piroAwalSolarCtrl, _piroDigSolarCtrl),
+                _piroStockRow('Bensin (L)', _piroAwalBensinCtrl, _piroDigBensinCtrl),
+                _piroStockRow('Minyak Tanah (L)', _piroAwalMinyakCtrl, _piroDigMinyakCtrl),
+                _piroStockRow('Air (L)', _piroAwalAirCtrl, _piroDigAirCtrl),
+                _piroStockRow('Karbon Hitam (Kg)', _piroAwalKarbonCtrl, _piroDigKarbonCtrl),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _piroAwalCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (_) => setState(() {}),
-                        decoration: _inputDeco('Stock Awal (L)'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _piroDigunakanCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        onChanged: (_) => setState(() {}),
-                        decoration: _inputDeco('Digunakan (L)'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(child: _statBox('Total Hasil BBM', '${_piroTotal.toStringAsFixed(2)} L', _kAmber)),
-                    const SizedBox(width: 8),
-                    Expanded(child: _statBox('Stock Akhir', '${_piroStockAkhir.toStringAsFixed(2)} L', _kEmerald)),
+                    Expanded(child: _statBox('Total BBM', '${_piroTotal.toStringAsFixed(2)} L', _kAmber)),
+                    const SizedBox(width: 6),
+                    Expanded(child: _statBox('Rendemen BBM', '${_piroYieldPct.toStringAsFixed(1)}%', _kSky)),
+                    const SizedBox(width: 6),
+                    Expanded(child: _statBox('Stok Akhir BBM', '${_piroStockAkhir.toStringAsFixed(2)} L', _kEmerald)),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -1164,6 +1949,55 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
                   onChanged: (v) => setState(() => _pickupDiambil = v),
                 ),
                 TextFormField(controller: _pickupKetCtrl, decoration: _inputDeco('Keterangan')),
+                const SizedBox(height: 12),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Upload Bukti Pengambilan Sampah',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _kNavy)),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _pickPickupPhoto(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt_rounded, size: 17, color: _kSky),
+                        label: const Text('Kamera', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _pickPickupPhoto(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library_rounded, size: 17, color: _kSky),
+                        label: const Text('Galeri', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_pickupPhotoFile != null) ...[
+                  const SizedBox(height: 8),
+                  Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.file(_pickupPhotoFile!, height: 140, width: double.infinity, fit: BoxFit.cover),
+                      ),
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: InkWell(
+                          onTap: () => setState(() => _pickupPhotoFile = null),
+                          child: const CircleAvatar(
+                            radius: 13,
+                            backgroundColor: Color(0xFFDC2626),
+                            child: Icon(Icons.close_rounded, size: 15, color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
@@ -1171,15 +2005,134 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
                     onPressed: _submitting ? null : _submitPickup,
                     style: ElevatedButton.styleFrom(backgroundColor: _kSky, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 13)),
                     icon: const Icon(Icons.local_shipping_rounded, size: 18),
-                    label: const Text('Simpan Titik Pickup', style: TextStyle(fontWeight: FontWeight.w800)),
+                    label: Text(_editingPickupId != null ? 'Perbarui Titik Pickup' : 'Simpan Titik Pickup',
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
                   ),
                 ),
               ],
             ),
           ),
+        const SizedBox(height: 18),
+        Text(
+          _subMode == 0
+              ? 'Riwayat Logbook Sampah (BOK)'
+              : (_subMode == 1 ? 'Riwayat Pirolisis BBM & Residu' : 'Riwayat Titik Pengambilan Sampah'),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _kNavy),
+        ),
+        const SizedBox(height: 10),
+        if (_loadingHistory)
+          const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(color: _kTeal)))
+        else if (_subMode == 0) ...[
+          if (_bokHistory.isEmpty)
+            _emptyHistoryBox('Belum ada data Logbook BOK.')
+          else
+            ..._bokHistory.map((b) => _historyTile(
+                  title: '${b.tanggalDisplay} • ${b.area}',
+                  subtitle: '${b.perusahaanNama} • Total ${b.totalSampahKg.toStringAsFixed(1)} Kg',
+                  onEdit: () => _startEditBok(b),
+                  onDelete: () => _confirmDeleteItem('${b.tanggalDisplay} (${b.area})', () => PlasticutService.deleteLogBok(b.id)),
+                )),
+        ] else if (_subMode == 1) ...[
+          if (_piroHistory.isEmpty)
+            _emptyHistoryBox('Belum ada data Pirolisis BBM.')
+          else
+            ..._piroHistory.map((p) => _historyTile(
+                  title: '${p.tanggalDisplay} • ${p.feedPlastik}',
+                  subtitle: 'Total BBM: ${p.hasilTotalLiter.toStringAsFixed(1)} L • Stok Akhir: ${p.stockAkhirLiter.toStringAsFixed(1)} L',
+                  onEdit: () => _startEditPiro(p),
+                  onDelete: () => _confirmDeleteItem('Pirolisis ${p.tanggalDisplay}', () => PlasticutService.deletePirolisis(p.id)),
+                )),
+        ] else ...[
+          if (_pickupHistory.isEmpty)
+            _emptyHistoryBox('Belum ada data Titik Pengambilan.')
+          else
+            ..._pickupHistory.map((pk) => _historyTile(
+                  title: '${pk.tanggalDisplay} • ${pk.lokasiPengambilan}',
+                  subtitle: '${pk.statusDiambil ? 'Sudah Diambil' : 'Belum Diambil'}${pk.fotoBuktiPath.isNotEmpty ? ' • Foto Terlampir' : ''}',
+                  onEdit: () => _startEditPickup(pk),
+                  onDelete: () => _confirmDeleteItem('${pk.tanggalDisplay} (${pk.lokasiPengambilan})', () => PlasticutService.deletePickup(pk.id)),
+                )),
+        ],
       ],
     );
   }
+
+  Widget _emptyHistoryBox(String msg) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Center(child: Text(msg, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)))),
+      );
+
+  Widget _historyTile({
+    required String title,
+    required String subtitle,
+    required VoidCallback onEdit,
+    required VoidCallback onDelete,
+  }) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+          boxShadow: const [BoxShadow(color: Color(0x060F172A), blurRadius: 10, offset: Offset(0, 3))],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0FDFA),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: const Icon(Icons.description_outlined, size: 19, color: _kTeal),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: _kNavy)),
+                  const SizedBox(height: 3),
+                  Text(subtitle, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: onEdit,
+              child: Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE0F2FE),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.edit_outlined, size: 17, color: _kSky),
+              ),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: onDelete,
+              child: Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEE2E2),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.delete_outline_rounded, size: 17, color: Color(0xFFDC2626)),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 // ============================================================================
@@ -1649,23 +2602,23 @@ class _ReportAnalisaTabState extends State<_ReportAnalisaTab> {
 InputDecoration _inputDeco(String label, {String? hint}) => InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+      labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
       filled: true,
       fillColor: const Color(0xFFF8FAFC),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: _kTeal, width: 1.5)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _kTeal, width: 1.5)),
     );
 
 Widget _sectionCard({required String step, required String title, required Color accent, required Widget child}) {
   return Container(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       border: Border.all(color: const Color(0xFFE2E8F0)),
-      boxShadow: const [BoxShadow(color: Color(0x06000000), blurRadius: 8, offset: Offset(0, 2))],
+      boxShadow: const [BoxShadow(color: Color(0x080F172A), blurRadius: 14, offset: Offset(0, 4))],
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,

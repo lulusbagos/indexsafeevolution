@@ -89,5 +89,5 @@ Copy-Item "D:\4. PROJECT\13. Mobile\Indexsafe Evolution\Mobile\build\app\outputs
    - Buka layar HP Anda, centang *"Always allow from this computer"*, lalu tekan tombol **Allow / Izinkan**.
 2. **Versi Gradle komplain saat build:**
    - Selalu sertakan parameter flag `--android-skip-build-dependency-validation` saat menjalankan perintah `flutter build`.
-3. **APK gagal install dengan error `INSTALL_FAILED_VERSION_DOWNGRADE`:**
+3. **APK gagal install dengan error `INSTALL_FAILED_VERSION_DOWNGRpinjADE`:**
    - Tambahkan flag `-d` pada adb: `adb install -r -d <file.apk>`.

@@ -147,6 +147,7 @@ class _SafetyTalkPageState extends State<SafetyTalkPage> {
               if (existingCols.isNotEmpty) {
                 row.removeWhere((k, _) => !existingCols.contains(k.toLowerCase().trim()));
               }
+              batch.delete('safety_trans', where: 'sync_id = ? AND id != ?', whereArgs: [sId, sId]);
               batch.insert('safety_trans', row, conflictAlgorithm: ConflictAlgorithm.replace);
             }
           }
@@ -161,7 +162,15 @@ class _SafetyTalkPageState extends State<SafetyTalkPage> {
       final rows = await _db.rawQuery(
         'SELECT * FROM safety_trans WHERE deleted_at IS NULL ORDER BY date DESC, time DESC, id DESC',
       );
-      items = rows.map((r) {
+      final seenSyncIds = <int>{};
+      items = rows.where((r) {
+        final sid = r['sync_id'] as int?;
+        if (sid != null && sid > 0) {
+          if (seenSyncIds.contains(sid)) return false;
+          seenSyncIds.add(sid);
+        }
+        return true;
+      }).map((r) {
         final map = Map<String, dynamic>.from(r);
         final isSynced = r['sync_id'] != null && (r['sync_id'] as int? ?? 0) > 0;
         map['is_local'] = !isSynced;

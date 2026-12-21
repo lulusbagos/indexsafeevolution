@@ -105,6 +105,59 @@ namespace Indexsafe.Api.Controllers
                     }
                 }
 
+                // 1c. Auto-grant XMINE_SLOPE_RADAR (+ X_MINE) untuk 7 departemen yang ditunjuk
+                const string autoSlopeSql = @"
+                    IF OBJECT_ID('dbo.vw_karyawan', 'V') IS NOT NULL AND OBJECT_ID('dbo.vw_departemen', 'V') IS NOT NULL
+                    BEGIN
+                        SELECT TOP 1 1
+                        FROM dbo.vw_karyawan k
+                        JOIN dbo.vw_departemen d ON k.id_departemen = d.departemen_id
+                        WHERE k.status_aktif = 1
+                          AND LTRIM(RTRIM(k.no_nik)) = @nik
+                          AND UPPER(LTRIM(RTRIM(d.nama_departemen))) IN (
+                              'OCCUPATIONAL, HEALTH & SAFETY',
+                              'MINING PRODUCTION',
+                              'GEOTECHNICAL, HYDROLOGY & PIT PROJECT DEVELOPMENT',
+                              'MINING ENGINEERING SOUTH',
+                              'COAL CHAIN MANAGEMENT',
+                              'MINING SURVEYOR',
+                              'SITE MANAGEMENT'
+                          );
+                    END";
+                await using (var slopeCmd = new SqlCommand(autoSlopeSql, conn))
+                {
+                    slopeCmd.Parameters.AddWithValue("@nik", resolvedNik);
+                    var hasSlopeDept = await slopeCmd.ExecuteScalarAsync();
+                    if (hasSlopeDept != null)
+                    {
+                        if (!deniedOverrides.Contains("XMINE_SLOPE_RADAR"))
+                            activeOverrides.Add("XMINE_SLOPE_RADAR");
+                        if (!deniedOverrides.Contains("X_MINE"))
+                            activeOverrides.Add("X_MINE");
+                    }
+                }
+
+                // 1d. Auto-grant XMINE_ALL untuk departemen SYSTEM INTEGRATIONS
+                const string autoSysIntSql = @"
+                    IF OBJECT_ID('dbo.vw_karyawan', 'V') IS NOT NULL AND OBJECT_ID('dbo.vw_departemen', 'V') IS NOT NULL
+                    BEGIN
+                        SELECT TOP 1 1
+                        FROM dbo.vw_karyawan k
+                        JOIN dbo.vw_departemen d ON k.id_departemen = d.departemen_id
+                        WHERE k.status_aktif = 1
+                          AND LTRIM(RTRIM(k.no_nik)) = @nik
+                          AND UPPER(LTRIM(RTRIM(d.nama_departemen))) IN ('SYSTEM INTEGRATIONS', 'SYSTEM INTEGRATION');
+                    END";
+                await using (var sysIntCmd = new SqlCommand(autoSysIntSql, conn))
+                {
+                    sysIntCmd.Parameters.AddWithValue("@nik", resolvedNik);
+                    var hasSysInt = await sysIntCmd.ExecuteScalarAsync();
+                    if (hasSysInt != null && !deniedOverrides.Contains("XMINE_ALL"))
+                    {
+                        activeOverrides.Add("XMINE_ALL");
+                    }
+                }
+
                 // 2. Read master hierarchy to expand stage wildcards (e.g. XMINE_CPP, XMINE_BARGE, XMINE_PORT, XMINE_ALL)
                 var childrenByParent = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
                 var allXmineLeafCodes = new List<string>();

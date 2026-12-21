@@ -5984,6 +5984,119 @@ namespace Indexsafe.Api.Controllers
 
 
 
+        [HttpPut("tran/coaching/{id:int}")]
+        public async Task<IActionResult> UpdateCoaching(int id, [FromForm] IFormCollection form)
+        {
+            var userNik = GetCurrentNik();
+            var coaching = await _context.Coachings
+                .FirstOrDefaultAsync(c => c.Id == id && !c.IsDeleted && (c.Nik == userNik || User.IsInRole("Admin")));
+            if (coaching == null)
+                return NotFound(new { status = false, message = "Coaching tidak ditemukan atau bukan milik Anda." });
+
+            if (DateTime.TryParse(form["tanggal"].FirstOrDefault() ?? form["date"].FirstOrDefault(), out var tgl))
+                coaching.Tanggal = tgl.Date;
+            var waktuStr = form["waktu"].FirstOrDefault() ?? form["time"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(waktuStr) && TimeSpan.TryParse(waktuStr, out var ts))
+                coaching.Waktu = ts;
+            if (form.ContainsKey("area")) coaching.Area = form["area"].FirstOrDefault()?.Trim() ?? coaching.Area;
+            if (form.ContainsKey("lokasi")) coaching.Lokasi = form["lokasi"].FirstOrDefault()?.Trim() ?? coaching.Lokasi;
+            if (form.ContainsKey("detil_lokasi")) coaching.DetilLokasi = form["detil_lokasi"].FirstOrDefault()?.Trim();
+            if (form.ContainsKey("tema") || form.ContainsKey("topic"))
+                coaching.Tema = (form["tema"].FirstOrDefault() ?? form["topic"].FirstOrDefault())?.Trim() ?? coaching.Tema;
+            if (form.ContainsKey("feedback")) coaching.Feedback = form["feedback"].FirstOrDefault()?.Trim();
+            if (form.ContainsKey("komitmen")) coaching.Komitmen = form["komitmen"].FirstOrDefault()?.Trim();
+
+            var fotoFile = form.Files["foto"] ?? form.Files["image"];
+            if (fotoFile != null && fotoFile.Length > 0)
+            {
+                var savedUrl = await _imageUploadService.UploadAndCompressImageAsync(fotoFile, "coaching", "coaching");
+                if (!string.IsNullOrEmpty(savedUrl)) coaching.Foto = savedUrl;
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { status = true, message = "Data Coaching berhasil diperbarui.", id = coaching.Id });
+        }
+
+        [HttpPut("tran/safety/{id:int}")]
+        [HttpPut("/tran/safety/{id:int}")]
+        public async Task<IActionResult> UpdateSafetyTalk(int id, [FromForm] IFormCollection form)
+        {
+            var userNik = GetCurrentNik();
+            var st = await _context.SafetyTalks
+                .FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted && (s.Nik == userNik || User.IsInRole("Admin")));
+            if (st == null)
+                return NotFound(new { status = false, message = "Safety Talk tidak ditemukan atau bukan milik Anda." });
+
+            if (DateTime.TryParse(form["tanggal"].FirstOrDefault() ?? form["date"].FirstOrDefault(), out var tgl))
+                st.Tanggal = tgl.Date;
+            var waktuStr = form["waktu"].FirstOrDefault() ?? form["time"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(waktuStr) && TimeSpan.TryParse(waktuStr, out var ts))
+                st.Waktu = ts;
+            if (form.ContainsKey("area")) st.Area = form["area"].FirstOrDefault()?.Trim() ?? st.Area;
+            if (form.ContainsKey("lokasi")) st.Lokasi = form["lokasi"].FirstOrDefault()?.Trim() ?? st.Lokasi;
+            if (form.ContainsKey("detil_lokasi")) st.DetilLokasi = form["detil_lokasi"].FirstOrDefault()?.Trim();
+            if (form.ContainsKey("judul") || form.ContainsKey("title"))
+                st.Judul = (form["judul"].FirstOrDefault() ?? form["title"].FirstOrDefault())?.Trim() ?? st.Judul;
+            if (form.ContainsKey("keterangan") || form.ContainsKey("remark"))
+                st.Keterangan = (form["keterangan"].FirstOrDefault() ?? form["remark"].FirstOrDefault())?.Trim();
+
+            var fotoDiri = form.Files["foto_diri"] ?? form.Files["image"];
+            if (fotoDiri != null && fotoDiri.Length > 0)
+            {
+                var savedUrl = await _imageUploadService.UploadAndCompressImageAsync(fotoDiri, "safety", "diri");
+                if (!string.IsNullOrEmpty(savedUrl)) st.FotoDiri = savedUrl;
+            }
+            var fotoKegiatan = form.Files["foto_kegiatan"] ?? form.Files["action_image"];
+            if (fotoKegiatan != null && fotoKegiatan.Length > 0)
+            {
+                var savedUrl = await _imageUploadService.UploadAndCompressImageAsync(fotoKegiatan, "safety", "kegiatan");
+                if (!string.IsNullOrEmpty(savedUrl)) st.FotoKegiatan = savedUrl;
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { status = true, message = "Safety Talk berhasil diperbarui.", id = st.Id });
+        }
+
+        [HttpPut("tran/bbs/{id:int}")]
+        public async Task<IActionResult> UpdateBbs(int id, [FromForm] IFormCollection form)
+        {
+            var userNik = GetCurrentNik();
+            var bbs = await _context.BbsObservations
+                .FirstOrDefaultAsync(b => b.Id == id && (b.ObserverNik == userNik || User.IsInRole("Admin")));
+            if (bbs == null)
+                return NotFound(new { status = false, message = "Observasi BBS tidak ditemukan atau bukan milik Anda." });
+
+            if (DateTime.TryParse(form["tanggal"].FirstOrDefault() ?? form["date"].FirstOrDefault(), out var tgl))
+                bbs.Tanggal = tgl.Date;
+            if (form.ContainsKey("waktu") || form.ContainsKey("time"))
+                bbs.Waktu = (form["waktu"].FirstOrDefault() ?? form["time"].FirstOrDefault())?.Trim() ?? bbs.Waktu;
+            if (form.ContainsKey("area")) bbs.Area = form["area"].FirstOrDefault()?.Trim() ?? bbs.Area;
+            if (form.ContainsKey("detil_lokasi") || form.ContainsKey("location_detail"))
+                bbs.DetilLokasi = (form["detil_lokasi"].FirstOrDefault() ?? form["location_detail"].FirstOrDefault())?.Trim() ?? bbs.DetilLokasi;
+            if (form.ContainsKey("observed_nik")) bbs.ObservedNik = form["observed_nik"].FirstOrDefault()?.Trim() ?? bbs.ObservedNik;
+            if (form.ContainsKey("observed_person")) bbs.ObservedNama = form["observed_person"].FirstOrDefault()?.Trim() ?? bbs.ObservedNama;
+            if (form.ContainsKey("observed_position")) bbs.ObservedJabatan = form["observed_position"].FirstOrDefault()?.Trim() ?? bbs.ObservedJabatan;
+            if (form.ContainsKey("observed_dept")) bbs.ObservedDept = form["observed_dept"].FirstOrDefault()?.Trim() ?? bbs.ObservedDept;
+            if (form.ContainsKey("category")) bbs.CategoryName = form["category"].FirstOrDefault()?.Trim() ?? bbs.CategoryName;
+            if (form.ContainsKey("topic")) bbs.TopicName = form["topic"].FirstOrDefault()?.Trim() ?? bbs.TopicName;
+            if (form.ContainsKey("behaviors")) bbs.SelectedBehaviorsJson = form["behaviors"].FirstOrDefault() ?? bbs.SelectedBehaviorsJson;
+            if (form.ContainsKey("classification")) bbs.Klasifikasi = form["classification"].FirstOrDefault()?.Trim() ?? bbs.Klasifikasi;
+            if (form.ContainsKey("risk_level")) bbs.TingkatRisiko = form["risk_level"].FirstOrDefault()?.Trim() ?? bbs.TingkatRisiko;
+            if (form.ContainsKey("worker_response")) bbs.ResponsPekerja = form["worker_response"].FirstOrDefault()?.Trim() ?? bbs.ResponsPekerja;
+            if (form.ContainsKey("actions")) bbs.TindakanDilakukan = form["actions"].FirstOrDefault()?.Trim() ?? bbs.TindakanDilakukan;
+            if (form.ContainsKey("coaching_notes")) bbs.CatatanCoaching = form["coaching_notes"].FirstOrDefault()?.Trim() ?? bbs.CatatanCoaching;
+
+            var imageFile = form.Files["foto"] ?? form.Files["image"];
+            if (imageFile != null && imageFile.Length > 0)
+            {
+                var savedUrl = await _imageUploadService.UploadAndCompressImageAsync(imageFile, "bbs", "bbs");
+                if (!string.IsNullOrEmpty(savedUrl)) bbs.FotoUrl = savedUrl;
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { status = true, message = "Observasi BBS berhasil diperbarui.", id = bbs.Id });
+        }
+
         [HttpDelete("tran/coaching/{id:int}")]
 
 

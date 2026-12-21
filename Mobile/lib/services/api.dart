@@ -7576,6 +7576,64 @@ class ApiService {
 
 
 
+  Future<Either<Map, Map<String, dynamic>>> updateHazardReport(
+    int id,
+    Map<String, dynamic> fields, {
+    File? fotoTemuan,
+    File? fotoPerbaikan,
+  }) async {
+    try {
+      if (getToken.isNotEmpty && !getToken.startsWith('offline_token_')) {
+        dio.options.headers['Authorization'] = 'Bearer $getToken';
+      }
+      final formData = FormData.fromMap(fields);
+      if (fotoTemuan != null && await fotoTemuan.exists()) {
+        formData.files.add(MapEntry('foto_temuan', await MultipartFile.fromFile(fotoTemuan.path)));
+      }
+      if (fotoPerbaikan != null && await fotoPerbaikan.exists()) {
+        formData.files.add(MapEntry('foto_perbaikan', await MultipartFile.fromFile(fotoPerbaikan.path)));
+      }
+      final res = await dio.put('/hazard/$id', data: formData);
+      if (res.data is Map) {
+        return Right(Map<String, dynamic>.from(res.data as Map));
+      }
+      return const Right({'status': true});
+    } on DioException catch (err) {
+      return Left(errorHandler(err));
+    }
+  }
+
+  Future<bool> updateBbs(int syncId, Map<String, dynamic> values, {String? photoPath}) async {
+    try {
+      if (getToken.isNotEmpty && !getToken.startsWith('offline_token_')) {
+        dio.options.headers['Authorization'] = 'Bearer $getToken';
+      }
+      final form = FormData.fromMap(values);
+      if (photoPath != null && photoPath.isNotEmpty) {
+        final f = File(photoPath);
+        if (await f.exists()) {
+          form.files.add(MapEntry('foto', await MultipartFile.fromFile(f.path)));
+        }
+      }
+      final res = await dio.put('/tran/bbs/$syncId', data: form);
+      return res.statusCode != null && res.statusCode! >= 200 && res.statusCode! < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> deleteBbs(int syncId) async {
+    try {
+      if (getToken.isNotEmpty && !getToken.startsWith('offline_token_')) {
+        dio.options.headers['Authorization'] = 'Bearer $getToken';
+      }
+      final res = await dio.delete('/tran/bbs/$syncId');
+      return res.statusCode != null && res.statusCode! >= 200 && res.statusCode! < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<Either<Map, Map<String, dynamic>>> deleteHazardDirect(int id) async {
 
 
