@@ -236,6 +236,8 @@ class PlasticutPirolisisRecord {
   final int id;
   final String tanggal;
   final String tanggalDisplay;
+  final int? perusahaanId;
+  final String perusahaanNama;
   final String feedPlastik;
   final String jenisPlastik;
   final double hdpeKg;
@@ -274,6 +276,8 @@ class PlasticutPirolisisRecord {
     required this.id,
     required this.tanggal,
     required this.tanggalDisplay,
+    this.perusahaanId,
+    this.perusahaanNama = '',
     required this.feedPlastik,
     required this.jenisPlastik,
     this.hdpeKg = 0,
@@ -313,6 +317,8 @@ class PlasticutPirolisisRecord {
         id: (j['id'] as num?)?.toInt() ?? 0,
         tanggal: j['tanggal']?.toString() ?? '',
         tanggalDisplay: j['tanggalDisplay']?.toString() ?? '',
+        perusahaanId: (j['perusahaanId'] as num?)?.toInt(),
+        perusahaanNama: j['perusahaanNama']?.toString() ?? '',
         feedPlastik: j['feedPlastik']?.toString() ?? '-',
         jenisPlastik: j['jenisPlastik']?.toString() ?? '-',
         hdpeKg: (j['hdpeKg'] as num?)?.toDouble() ?? 0,

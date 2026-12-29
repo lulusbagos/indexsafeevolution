@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Indexsafe.Api.Controllers;
 using Indexsafe.Api.Data;
 using Indexsafe.Api.Models;
 using Microsoft.Data.SqlClient;
@@ -12,19 +13,20 @@ namespace Indexsafe.Api.Services
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IConfiguration _config;
+        private readonly EwsArgatechService _ewsArgatechService;
         private readonly ILogger<SlopeStabilityReminderService> _logger;
-
-        private const string Display5Url = "https://mbssap.indexim.id/Display/GetDisplay5Data";
 
         public SlopeStabilityReminderService(
             IServiceScopeFactory scopeFactory,
             IHttpClientFactory httpClientFactory,
             IConfiguration config,
+            EwsArgatechService ewsArgatechService,
             ILogger<SlopeStabilityReminderService> logger)
         {
             _scopeFactory = scopeFactory;
             _httpClientFactory = httpClientFactory;
             _config = config;
+            _ewsArgatechService = ewsArgatechService;
             _logger = logger;
         }
 
@@ -104,7 +106,7 @@ namespace Indexsafe.Api.Services
             if (authorizedNiks.Count == 0)
                 return (0, 0, "Tidak ada user dengan akses XMINE_SLOPE_RADAR");
 
-            // 2. Ambil ringkasan kondisi Display 5 terbaru
+            // 2. Ambil ringkasan kondisi Display 5 terbaru (langsung dari EWS Argatech LIVE, fallback DB_Xtens)
             string overallStatus = "MONITORING";
             int totalDevices = 0;
             int totalSensors = 0;
@@ -112,17 +114,46 @@ namespace Indexsafe.Api.Services
             int warningCount = 0;
             try
             {
-                var client = _httpClientFactory.CreateClient();
-                client.Timeout = TimeSpan.FromSeconds(12);
-                var json = await client.GetStringAsync(Display5Url, ct);
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.TryGetProperty("summary", out var sumEl) && sumEl.ValueKind == JsonValueKind.Object)
+                bool loaded = false;
+                if (_ewsArgatechService.IsConfigured)
                 {
-                    overallStatus = sumEl.TryGetProperty("overallStatus", out var st) ? (st.GetString() ?? "MONITORING") : "MONITORING";
-                    totalDevices = sumEl.TryGetProperty("totalDevices", out var td) && td.TryGetInt32(out var v1) ? v1 : 0;
-                    totalSensors = sumEl.TryGetProperty("totalSensors", out var ts) && ts.TryGetInt32(out var v2) ? v2 : 0;
-                    criticalCount = sumEl.TryGetProperty("criticalCount", out var cc) && cc.TryGetInt32(out var v3) ? v3 : 0;
-                    warningCount = sumEl.TryGetProperty("warningCount", out var wc) && wc.TryGetInt32(out var v4) ? v4 : 0;
+                    var ewsResult = await _ewsArgatechService.FetchLiveDataAsync(
+                        SlopeStabilityController.MatchExtensometerCoord,
+                        SlopeStabilityController.SlopeDisplacementCriticalThresholdMm);
+                    if (ewsResult.Success && ewsResult.Devices.Count > 0)
+                    {
+                        totalDevices = ewsResult.Devices.Count;
+                        totalSensors = ewsResult.RawSensors.Count;
+                        criticalCount = ewsResult.RawSensors.Count(s => s.AlertStatus == "CRITICAL");
+                        warningCount = ewsResult.RawSensors.Count(s => s.AlertStatus == "WARNING");
+                        overallStatus = criticalCount > 0 ? "CRITICAL" : (warningCount > 0 ? "WARNING" : "NORMAL");
+                        loaded = true;
+                    }
+                }
+
+                if (!loaded)
+                {
+                    var xtensConn = _config.GetConnectionString("XtensConnection")
+                        ?? "Server=172.16.1.93;Database=DB_Xtens;User Id=sa;Password=technical.indexim.123;TrustServerCertificate=True;MultipleActiveResultSets=True;";
+                    await using var xConn = new SqlConnection(xtensConn);
+                    await xConn.OpenAsync(ct);
+                    await using var xCmd = new SqlCommand(@"
+                        SELECT
+                            COUNT(DISTINCT device_id),
+                            COUNT(*),
+                            SUM(CASE WHEN alert_status = 'CRITICAL' THEN 1 ELSE 0 END),
+                            SUM(CASE WHEN alert_status = 'WARNING' THEN 1 ELSE 0 END)
+                        FROM dbo.vw_latest_slope_status
+                        WHERE sensor_id <> 1371;", xConn);
+                    await using var xr = await xCmd.ExecuteReaderAsync(ct);
+                    if (await xr.ReadAsync(ct))
+                    {
+                        totalDevices = xr.IsDBNull(0) ? 0 : xr.GetInt32(0);
+                        totalSensors = xr.IsDBNull(1) ? 0 : xr.GetInt32(1);
+                        criticalCount = xr.IsDBNull(2) ? 0 : xr.GetInt32(2);
+                        warningCount = xr.IsDBNull(3) ? 0 : xr.GetInt32(3);
+                        overallStatus = criticalCount > 0 ? "CRITICAL" : (warningCount > 0 ? "WARNING" : "NORMAL");
+                    }
                 }
             }
             catch (Exception ex)

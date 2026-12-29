@@ -117,6 +117,11 @@ namespace Indexsafe.Api.Controllers
                         idJabatan = pengguna.JabatanId;
                     }
                 }
+                else if (karyawanMaster != null && karyawanMaster.StatusAktif && req.Password == "123456")
+                {
+                    // 3. Karyawan aktif di vw_karyawan yang belum pernah login (belum ada di tbl_m_pengguna_sandi & vw_pengguna)
+                    isValid = true;
+                }
             }
 
             // User must be registered in ONE DB MITRA
@@ -154,6 +159,16 @@ namespace Indexsafe.Api.Controllers
             // Ambil data posisi dan jabatan dari [ONE_DB_MITRA].[dbo].[vw_m_karyawan_aktif]
             var karyawanAktif = await _context.MitraKaryawanAktifs
                 .FirstOrDefaultAsync(k => k.NoNik == nrp && k.StatusAktifEfektif);
+
+            // Wajib terdaftar sebagai karyawan aktif di [ONE_DB_MITRA].[dbo].[vw_m_karyawan_aktif]
+            if (karyawanAktif == null && !string.Equals(nrp, "admin.owner", StringComparison.OrdinalIgnoreCase))
+            {
+                _cache.Set(lockKey, failCount + 1, TimeSpan.FromMinutes(5));
+                return Unauthorized(new
+                {
+                    message = "Akun Anda tidak terdaftar sebagai karyawan aktif. Pastikan status karyawan dan Mine Permit Anda masih aktif di aplikasi OneEV, atau hubungi HR / HSE perusahaan Anda."
+                });
+            }
 
             int currentKaryawanId = karyawanAktif?.IdKaryawan ?? (karyawanMaster?.IdKaryawan ?? 0);
 

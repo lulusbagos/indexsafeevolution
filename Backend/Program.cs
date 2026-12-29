@@ -121,6 +121,8 @@ builder.Services.AddScoped<PermitService>();
 builder.Services.AddScoped<BimaApprovalService>();
 builder.Services.AddScoped<SpecialPermitService>();
 builder.Services.AddSingleton<IndeximRosterService>();
+builder.Services.Configure<EwsArgatechOptions>(builder.Configuration.GetSection("EwsArgatech"));
+builder.Services.AddSingleton<EwsArgatechService>();
 builder.Services.AddSingleton<SlopeStabilityReminderService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SlopeStabilityReminderService>());
 builder.Services.AddHttpClient();

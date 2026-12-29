@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../services/api.dart';
 import '../../services/database.dart';
 import '../../services/offline_sync_service.dart';
+import '../../services/sap_report_share_service.dart';
 import '../../services/sync.dart';
 import '../../widgets/top_bar.dart';
 import 'coaching_form_page.dart';
@@ -496,7 +497,48 @@ class _CoachingPageState extends State<CoachingPage> {
                 title: 'Catatan & Feedback',
                 content: feedback.toString(),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
+
+              // Tombol Bagikan & Cetak PDF (sama seperti Hazard)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _coachPurple,
+                        side: const BorderSide(color: Color(0xFFD8B4FE)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        SapReportShareService.showCoachingShareModal(context, item);
+                      },
+                      icon: const Icon(Icons.share_rounded, size: 18),
+                      label: const Text('Bagikan Laporan', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _coachPurple,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        SapReportShareService.printCoachingPdf(item);
+                      },
+                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                      label: const Text('Cetak PDF', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
 
               // Tombol Tutup
               SizedBox(
@@ -859,6 +901,8 @@ class _CoachingPageState extends State<CoachingPage> {
                         padding: EdgeInsets.zero,
                         onSelected: (val) {
                           if (val == 'detail') _showDetailModal(item);
+                          if (val == 'share') SapReportShareService.showCoachingShareModal(context, item);
+                          if (val == 'pdf') SapReportShareService.printCoachingPdf(item);
                           if (val == 'edit') _openForm(item);
                           if (val == 'sync') _triggerItemSync(item);
                           if (val == 'delete') _deleteItem(item);
@@ -871,6 +915,26 @@ class _CoachingPageState extends State<CoachingPage> {
                                 Icon(Icons.visibility_outlined, size: 18, color: Color(0xFF64748B)),
                                 SizedBox(width: 8),
                                 Text('Lihat Detail', style: TextStyle(fontSize: 13)),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'share',
+                            child: Row(
+                              children: [
+                                Icon(Icons.share_rounded, size: 18, color: _coachPurple),
+                                SizedBox(width: 8),
+                                Text('Bagikan Laporan (PDF / WA)', style: TextStyle(fontSize: 13)),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'pdf',
+                            child: Row(
+                              children: [
+                                Icon(Icons.picture_as_pdf_rounded, size: 18, color: Color(0xFF0284C7)),
+                                SizedBox(width: 8),
+                                Text('Cetak PDF', style: TextStyle(fontSize: 13)),
                               ],
                             ),
                           ),

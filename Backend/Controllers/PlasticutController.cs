@@ -272,7 +272,9 @@ namespace Indexsafe.Api.Controllers
                 IF COL_LENGTH('dbo.tbl_t_plasticut_log_bok_pickup', 'foto_bukti_path') IS NULL
                     ALTER TABLE dbo.tbl_t_plasticut_log_bok_pickup ADD foto_bukti_path NVARCHAR(500) NOT NULL DEFAULT '';
                 IF COL_LENGTH('dbo.tbl_t_plasticut_p2h_gpm16', 'foto_bukti_path') IS NULL
-                    ALTER TABLE dbo.tbl_t_plasticut_p2h_gpm16 ADD foto_bukti_path NVARCHAR(500) NOT NULL DEFAULT '';";
+                    ALTER TABLE dbo.tbl_t_plasticut_p2h_gpm16 ADD foto_bukti_path NVARCHAR(500) NOT NULL DEFAULT '';
+                IF COL_LENGTH('dbo.tbl_t_plasticut_pirolisis', 'perusahaan_nama') IS NULL
+                    ALTER TABLE dbo.tbl_t_plasticut_pirolisis ADD perusahaan_id INT NULL, perusahaan_nama NVARCHAR(255) NOT NULL DEFAULT '';";
             await using var cmd = new SqlCommand(sql, conn);
             await cmd.ExecuteNonQueryAsync();
         }
@@ -287,9 +289,37 @@ namespace Indexsafe.Api.Controllers
                 await EnsurePlasticutTablesAsync(conn);
 
                 var companies = new List<object>();
-                await using (var cmd = new SqlCommand("SELECT id, nama_perusahaan, ISNULL(email_hse,''), ISNULL(email_pjo,'') FROM dbo.tbl_m_plasticut_perusahaan ORDER BY id", conn))
-                await using (var r = await cmd.ExecuteReaderAsync())
+                try
                 {
+                    const string sqlPerusahaan = @"
+                        SELECT MIN(perusahaan_id) AS id, LTRIM(RTRIM(nama_perusahaan)) AS nama_perusahaan
+                        FROM dbo.vw_perusahaan
+                        WHERE ISNULL(status_aktif, 1) = 1
+                          AND ISNULL(LTRIM(RTRIM(nama_perusahaan)), '') <> ''
+                        GROUP BY LTRIM(RTRIM(nama_perusahaan))
+                        ORDER BY LTRIM(RTRIM(nama_perusahaan));";
+                    await using var cmd = new SqlCommand(sqlPerusahaan, conn);
+                    await using var r = await cmd.ExecuteReaderAsync();
+                    while (await r.ReadAsync())
+                    {
+                        companies.Add(new
+                        {
+                            id = r.GetInt32(0),
+                            namaPerusahaan = r.GetString(1),
+                            emailHse = "",
+                            emailPjo = ""
+                        });
+                    }
+                }
+                catch
+                {
+                    // Fallback ke tbl_m_plasticut_perusahaan jika view tidak tersedia
+                }
+
+                if (companies.Count == 0)
+                {
+                    await using var cmd = new SqlCommand("SELECT id, nama_perusahaan, ISNULL(email_hse,''), ISNULL(email_pjo,'') FROM dbo.tbl_m_plasticut_perusahaan ORDER BY nama_perusahaan", conn);
+                    await using var r = await cmd.ExecuteReaderAsync();
                     while (await r.ReadAsync())
                     {
                         companies.Add(new
@@ -357,6 +387,8 @@ namespace Indexsafe.Api.Controllers
                         SELECT LTRIM(RTRIM(organisasi)) AS val FROM dbo.tbl_t_plasticut_laporan WHERE ISNULL(LTRIM(RTRIM(organisasi)),'') <> ''
                         UNION
                         SELECT LTRIM(RTRIM(perusahaan_nama)) AS val FROM dbo.tbl_t_plasticut_log_bok_pickup WHERE ISNULL(LTRIM(RTRIM(perusahaan_nama)),'') <> ''
+                        UNION
+                        SELECT LTRIM(RTRIM(perusahaan_nama)) AS val FROM dbo.tbl_t_plasticut_pirolisis WHERE ISNULL(LTRIM(RTRIM(perusahaan_nama)),'') <> ''
                     ) t ORDER BY val;";
                 await using (var cmd = new SqlCommand(sqlActiveComp, conn))
                 await using (var r = await cmd.ExecuteReaderAsync())
@@ -934,7 +966,7 @@ namespace Indexsafe.Api.Controllers
         // 4. LAPORAN KEGIATAN MESIN PIROLISIS (Excel Pirolisis)
         // ====================================================================
         [HttpGet("pirolisis")]
-        public async Task<IActionResult> GetPirolisis([FromQuery] int? month = null, [FromQuery] int? year = null)
+        public async Task<IActionResult> GetPirolisis([FromQuery] int? month = null, [FromQuery] int? year = null, [FromQuery] string? perusahaan = null)
         {
             try
             {
@@ -957,14 +989,17 @@ namespace Indexsafe.Api.Controllers
                            CAST(stock_awal_bensin AS FLOAT), CAST(digunakan_bensin AS FLOAT), CAST(stock_akhir_bensin AS FLOAT),
                            CAST(stock_awal_minyak AS FLOAT), CAST(digunakan_minyak AS FLOAT), CAST(stock_akhir_minyak AS FLOAT),
                            CAST(stock_awal_air AS FLOAT), CAST(digunakan_air AS FLOAT), CAST(stock_akhir_air AS FLOAT),
-                           CAST(stock_awal_karbon AS FLOAT), CAST(digunakan_karbon AS FLOAT), CAST(stock_akhir_karbon AS FLOAT)
+                           CAST(stock_awal_karbon AS FLOAT), CAST(digunakan_karbon AS FLOAT), CAST(stock_akhir_karbon AS FLOAT),
+                           perusahaan_id, ISNULL(perusahaan_nama,'')
                     FROM dbo.tbl_t_plasticut_pirolisis
                     WHERE (@m IS NULL OR MONTH(tanggal) = @m)
                       AND (@y IS NULL OR YEAR(tanggal) = @y)
+                      AND (@p IS NULL OR @p = '' OR perusahaan_nama = @p)
                     ORDER BY tanggal DESC, id DESC;";
                 await using var cmd = new SqlCommand(sql, conn);
                 cmd.Parameters.AddWithValue("@m", (object?)month ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@y", (object?)year ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@p", (object?)perusahaan ?? DBNull.Value);
                 await using var r = await cmd.ExecuteReaderAsync();
                 while (await r.ReadAsync())
                 {
@@ -1006,7 +1041,9 @@ namespace Indexsafe.Api.Controllers
                         stockAkhirAir = r.GetDouble(32),
                         stockAwalKarbon = r.GetDouble(33),
                         digunakanKarbon = r.GetDouble(34),
-                        stockAkhirKarbon = r.GetDouble(35)
+                        stockAkhirKarbon = r.GetDouble(35),
+                        perusahaanId = r.IsDBNull(36) ? (int?)null : r.GetInt32(36),
+                        perusahaanNama = r.GetString(37)
                     });
                 }
                 return Ok(new { status = true, data = list });
@@ -1080,7 +1117,7 @@ namespace Indexsafe.Api.Controllers
 
                 const string sql = @"
                     INSERT INTO dbo.tbl_t_plasticut_pirolisis (
-                        tanggal, feed_plastik, jenis_plastik,
+                        tanggal, perusahaan_id, perusahaan_nama, feed_plastik, jenis_plastik,
                         hasil_solar_liter, hasil_minyak_liter, hasil_bensin_liter, hasil_total_liter,
                         stock_awal_liter, digunakan_liter, stock_akhir_liter, keterangan_penggunaan,
                         hdpe_kg, ldpe_kg, pp_kg, ps_kg, other_kg, total_plastik_kg,
@@ -1094,7 +1131,7 @@ namespace Indexsafe.Api.Controllers
                     )
                     OUTPUT INSERTED.id
                     VALUES (
-                        @tgl, @feed, @jns,
+                        @tgl, @pid, @pnama, @feed, @jns,
                         @sol, @min, @ben, @tot,
                         @awal, @dig, @akhir, @ket,
                         @hdpe, @ldpe, @pp, @ps, @other, @totPlastik,
@@ -1108,6 +1145,8 @@ namespace Indexsafe.Api.Controllers
                     );";
                 await using var cmd = new SqlCommand(sql, conn);
                 cmd.Parameters.AddWithValue("@tgl", dt);
+                cmd.Parameters.AddWithValue("@pid", (object?)dto.PerusahaanId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@pnama", (dto.PerusahaanNama ?? "").Trim());
                 cmd.Parameters.AddWithValue("@feed", autoFeed);
                 cmd.Parameters.AddWithValue("@jns", autoJenis);
                 cmd.Parameters.AddWithValue("@sol", solar);
@@ -1223,6 +1262,8 @@ namespace Indexsafe.Api.Controllers
                 const string sql = @"
                     UPDATE dbo.tbl_t_plasticut_pirolisis
                     SET tanggal = @tgl,
+                        perusahaan_id = @pid,
+                        perusahaan_nama = @pnama,
                         feed_plastik = @feed,
                         jenis_plastik = @jenis,
                         hasil_solar_liter = @solar,
@@ -1245,6 +1286,8 @@ namespace Indexsafe.Api.Controllers
                 await using var cmd = new SqlCommand(sql, conn);
                 cmd.Parameters.AddWithValue("@id", id);
                 cmd.Parameters.AddWithValue("@tgl", DateTime.TryParse(dto.Tanggal, out var d) ? d.Date : DateTime.Today);
+                cmd.Parameters.AddWithValue("@pid", (object?)dto.PerusahaanId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@pnama", (dto.PerusahaanNama ?? "").Trim());
                 cmd.Parameters.AddWithValue("@feed", autoFeed);
                 cmd.Parameters.AddWithValue("@jenis", autoJenis);
                 cmd.Parameters.AddWithValue("@solar", solar);
@@ -1687,6 +1730,8 @@ namespace Indexsafe.Api.Controllers
     public class PlasticutPirolisisDto
     {
         public string Tanggal { get; set; } = "";
+        public int? PerusahaanId { get; set; }
+        public string? PerusahaanNama { get; set; }
         public string? FeedPlastik { get; set; }
         public string? JenisPlastik { get; set; }
         public double HdpeKg { get; set; }

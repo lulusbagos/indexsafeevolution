@@ -10,6 +10,7 @@ import '../../services/database.dart';
 import '../../services/inspection_question_service.dart';
 import '../../services/offline_sync_service.dart';
 import '../../services/preference.dart';
+import '../../services/sap_report_share_service.dart';
 import '../../utils/enums.dart';
 import '../../widgets/snackbar_msg.dart';
 import '../../widgets/top_bar.dart';
@@ -1124,40 +1125,65 @@ class _InspectionHubPageState extends State<InspectionHubPage> {
                         ],
                       ),
                     ),
-                    if (item.isMyReport || item.isOfflinePending || item.nik == (_profile?.noNik ?? '')) ...[
-                      const SizedBox(width: 4),
-                      PopupMenuButton<String>(
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        icon: const Icon(Icons.more_vert_rounded, size: 18, color: Color(0xFF64748B)),
-                        onSelected: (val) {
-                          if (val == 'edit') _editInspection(item);
-                          if (val == 'delete') _deleteInspection(item);
-                        },
-                        itemBuilder: (_) => [
+                    const SizedBox(width: 4),
+                    PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      icon: const Icon(Icons.more_vert_rounded, size: 18, color: Color(0xFF64748B)),
+                      onSelected: (val) {
+                        if (val == 'share') SapReportShareService.showInspectionShareModal(context, item);
+                        if (val == 'pdf') SapReportShareService.printInspectionPdf(item);
+                        if (val == 'edit') _editInspection(item);
+                        if (val == 'delete') _deleteInspection(item);
+                      },
+                      itemBuilder: (_) {
+                        final canManage = item.isMyReport || item.isOfflinePending || item.nik == (_profile?.noNik ?? '');
+                        return [
                           const PopupMenuItem(
-                            value: 'edit',
+                            value: 'share',
                             child: Row(
                               children: [
-                                Icon(Icons.edit_outlined, size: 18, color: Color(0xFF0F766E)),
+                                Icon(Icons.share_rounded, size: 18, color: Color(0xFF0F766E)),
                                 SizedBox(width: 8),
-                                Text('Edit Inspeksi'),
+                                Text('Bagikan Laporan (PDF / WA)'),
                               ],
                             ),
                           ),
                           const PopupMenuItem(
-                            value: 'delete',
+                            value: 'pdf',
                             child: Row(
                               children: [
-                                Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                                Icon(Icons.picture_as_pdf_rounded, size: 18, color: Color(0xFF0284C7)),
                                 SizedBox(width: 8),
-                                Text('Hapus Inspeksi', style: TextStyle(color: Color(0xFFDC2626))),
+                                Text('Cetak PDF'),
                               ],
                             ),
                           ),
-                        ],
-                      ),
-                    ],
+                          if (canManage) ...[
+                            const PopupMenuItem(
+                              value: 'edit',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.edit_outlined, size: 18, color: Color(0xFF0F766E)),
+                                  SizedBox(width: 8),
+                                  Text('Edit Inspeksi'),
+                                ],
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                                  SizedBox(width: 8),
+                                  Text('Hapus Inspeksi', style: TextStyle(color: Color(0xFFDC2626))),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ];
+                      },
+                    ),
                   ],
                 ),
 
@@ -1333,8 +1359,48 @@ class _InspectionHubPageState extends State<InspectionHubPage> {
                     ),
                   ],
 
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: primaryGreen,
+                            side: const BorderSide(color: Color(0xFF99F6E4)),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            SapReportShareService.showInspectionShareModal(context, item);
+                          },
+                          icon: const Icon(Icons.share_rounded, size: 18),
+                          label: const Text('Bagikan Laporan', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryGreen,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            SapReportShareService.printInspectionPdf(item);
+                          },
+                          icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                          label: const Text('Cetak PDF', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    ],
+                  ),
+
                   if (item.isMyReport || item.isOfflinePending || item.nik == (_profile?.noNik ?? '')) ...[
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(

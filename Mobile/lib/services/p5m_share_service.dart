@@ -226,14 +226,15 @@ class P5mShareService {
 
   static Future<void> shareToWhatsApp(Map<String, dynamic> data) async {
     final text = formatWhatsAppSummary(data);
-    final uri = Uri.parse('whatsapp://send?text=${Uri.encodeComponent(text)}');
-    final fallbackUri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
+    final encoded = Uri.encodeComponent(text);
+    final uri = Uri.parse('whatsapp://send?text=$encoded');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      return;
+    } catch (_) {}
 
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    } else if (await canLaunchUrl(fallbackUri)) {
-      await launchUrl(fallbackUri, mode: LaunchMode.externalApplication);
-    }
+    final fallbackUri = Uri.parse('https://api.whatsapp.com/send?text=$encoded');
+    await launchUrl(fallbackUri, mode: LaunchMode.externalApplication);
   }
 
   static Future<Uint8List> generateP5mPdfBytes(Map<String, dynamic> data) async {
@@ -545,6 +546,16 @@ class P5mShareService {
     await Printing.sharePdf(bytes: bytes, filename: filename);
   }
 
+  static Future<void> printP5mPdf(Map<String, dynamic> data) async {
+    final bytes = await generateP5mPdfBytes(data);
+    final nik = data['nik'] ?? data['no_nik'] ?? '000';
+    final date = (data['date'] ?? data['tanggal'] ?? 'today').toString().replaceAll('-', '');
+    await Printing.layoutPdf(
+      onLayout: (_) async => bytes,
+      name: 'P5M_${nik}_$date',
+    );
+  }
+
   static Future<void> showShareModal(BuildContext context, Map<String, dynamic> data) {
     final eval = evaluateFitStatus(data);
     final statusLabel = eval['statusLabel'] as String;
@@ -679,6 +690,31 @@ class P5mShareService {
                 onTap: () {
                   Navigator.pop(ctx);
                   shareP5mPdf(data);
+                },
+              ),
+              const Divider(height: 20),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF64748B).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.print_rounded, color: Color(0xFF64748B)),
+                ),
+                title: const Text(
+                  'Cetak / Pratinjau PDF Langsung',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'Buka viewer cetak printer atau simpan dokumen',
+                  style: TextStyle(fontSize: 11),
+                ),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  printP5mPdf(data);
                 },
               ),
               const SizedBox(height: 10),

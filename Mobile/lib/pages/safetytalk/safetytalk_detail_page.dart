@@ -8,6 +8,7 @@ import '../../services/api.dart';
 import '../../services/database.dart';
 import '../../services/offline_sync_service.dart';
 import '../../services/preference.dart';
+import '../../services/sap_report_share_service.dart';
 import '../../services/sync.dart';
 import '../../widgets/top_bar.dart';
 import 'safetytalk_form_page.dart';
@@ -1012,6 +1013,42 @@ class _SafetyTalkDetailPageState extends State<SafetyTalkDetailPage> {
                     ),
 
                     const SizedBox(height: 16),
+
+                    // TOMBOL BAGIKAN & CETAK PDF
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _stRed,
+                              side: const BorderSide(color: Color(0xFFFECDD3)),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: () => SapReportShareService.showSafetyTalkShareModal(context, _data),
+                            icon: const Icon(Icons.share_rounded, size: 18),
+                            label: const Text('Bagikan Laporan', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _stRed,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: () => SapReportShareService.printSafetyTalkPdf(_data),
+                            icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                            label: const Text('Cetak PDF', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 20),
                   ],
                 ),
               ),

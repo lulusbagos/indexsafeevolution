@@ -6,6 +6,7 @@ import '../../services/api.dart';
 import '../../services/database.dart';
 import '../../services/offline_sync_service.dart';
 import '../../services/preference.dart';
+import '../../services/sap_report_share_service.dart';
 import '../../services/sync.dart';
 import '../../widgets/top_bar.dart';
 import 'safetytalk_detail_page.dart';
@@ -618,6 +619,8 @@ class _SafetyTalkPageState extends State<SafetyTalkPage> {
                                             padding: EdgeInsets.zero,
                                             onSelected: (v) {
                                               if (v == 'detail') _openDetail(item);
+                                              if (v == 'share') SapReportShareService.showSafetyTalkShareModal(context, item);
+                                              if (v == 'pdf') SapReportShareService.printSafetyTalkPdf(item);
                                               if (v == 'edit') _openForm(item);
                                               if (v == 'delete') _delete(item);
                                               if (v == 'sync') _triggerItemSync(item);
@@ -630,6 +633,26 @@ class _SafetyTalkPageState extends State<SafetyTalkPage> {
                                                     Icon(Icons.visibility_outlined, size: 18, color: Color(0xFF0284C7)),
                                                     SizedBox(width: 10),
                                                     Text('Lihat Detail', style: TextStyle(fontWeight: FontWeight.w600)),
+                                                  ],
+                                                ),
+                                              ),
+                                              const PopupMenuItem(
+                                                value: 'share',
+                                                child: Row(
+                                                  children: [
+                                                    Icon(Icons.share_rounded, size: 18, color: _stRed),
+                                                    SizedBox(width: 10),
+                                                    Text('Bagikan Laporan (PDF / WA)'),
+                                                  ],
+                                                ),
+                                              ),
+                                              const PopupMenuItem(
+                                                value: 'pdf',
+                                                child: Row(
+                                                  children: [
+                                                    Icon(Icons.picture_as_pdf_rounded, size: 18, color: Color(0xFF0284C7)),
+                                                    SizedBox(width: 10),
+                                                    Text('Cetak PDF'),
                                                   ],
                                                 ),
                                               ),

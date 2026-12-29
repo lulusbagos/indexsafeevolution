@@ -1248,6 +1248,8 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
   // Pirolisis State
   DateTime _piroDate = DateTime.now();
   final _piroFeedCtrl = TextEditingController(text: 'HDPE, LDPE, PP, PS, OTHER');
+  int? _piroPerusahaanId;
+  String _piroPerusahaanNama = '';
   final _piroJenisCtrl = TextEditingController();
   final _piroHdpeCtrl = TextEditingController(text: '0');
   final _piroLdpeCtrl = TextEditingController(text: '0');
@@ -1297,6 +1299,14 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
     final defaultComp = comp.isNotEmpty ? comp : 'PT INDEXIM COALINDO';
     _bokCompanyCtrl.text = defaultComp;
     _pickupCompanyCtrl.text = defaultComp;
+    _piroPerusahaanNama = defaultComp;
+    final matchedComp = widget.masters.companies.where(
+      (c) => c.namaPerusahaan.trim().toLowerCase() == defaultComp.toLowerCase(),
+    );
+    if (matchedComp.isNotEmpty) {
+      _piroPerusahaanId = matchedComp.first.id;
+      _piroPerusahaanNama = matchedComp.first.namaPerusahaan;
+    }
     _bokArea = widget.masters.bokAreas.isNotEmpty ? widget.masters.bokAreas.first : null;
     _pickupLoc = widget.masters.pickupLocations.isNotEmpty ? widget.masters.pickupLocations.first : null;
     if (prof != null) _bokPetugasCtrl.text = prof.namaLengkap ?? '';
@@ -1434,10 +1444,130 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
     }
   }
 
+  Future<void> _pickPiroCompany() async {
+    final companies = widget.masters.companies;
+    if (companies.isEmpty) return;
+    String query = '';
+    final picked = await showModalBottomSheet<PlasticutCompany>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final filtered = query.trim().isEmpty
+              ? companies
+              : companies
+                  .where((c) => c.namaPerusahaan.toLowerCase().contains(query.trim().toLowerCase()))
+                  .toList();
+          return Container(
+            height: MediaQuery.of(ctx).size.height * 0.72,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(4)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.business_rounded, color: _kAmber, size: 20),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Pilih Perusahaan Asal Sampah',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _kNavy),
+                        ),
+                      ),
+                      Text(
+                        '${filtered.length} perusahaan',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: TextField(
+                    autofocus: true,
+                    onChanged: (v) => setModalState(() => query = v),
+                    decoration: _inputDeco('Cari nama perusahaan...').copyWith(
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18, color: _kAmber),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? const Center(
+                          child: Text('Perusahaan tidak ditemukan.', style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+                        )
+                      : ListView.separated(
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1, indent: 16, endIndent: 16),
+                          itemBuilder: (_, i) {
+                            final item = filtered[i];
+                            final selected = item.namaPerusahaan.toLowerCase() == _piroPerusahaanNama.trim().toLowerCase();
+                            return ListTile(
+                              dense: true,
+                              leading: CircleAvatar(
+                                radius: 16,
+                                backgroundColor: selected ? _kAmber : const Color(0xFFFEF3C7),
+                                child: Icon(
+                                  Icons.business_rounded,
+                                  size: 16,
+                                  color: selected ? Colors.white : _kAmber,
+                                ),
+                              ),
+                              title: Text(
+                                item.namaPerusahaan,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                                  color: _kNavy,
+                                ),
+                              ),
+                              trailing: selected ? const Icon(Icons.check_circle_rounded, color: _kAmber, size: 20) : null,
+                              onTap: () => Navigator.pop(ctx, item),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _piroPerusahaanId = picked.id;
+        _piroPerusahaanNama = picked.namaPerusahaan;
+      });
+    }
+  }
+
   Future<void> _submitPirolisis() async {
+    if (_piroPerusahaanNama.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pilih perusahaan asal sampah terlebih dahulu.'),
+          backgroundColor: Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
     setState(() => _submitting = true);
     final payload = {
       'tanggal': DateFormat('yyyy-MM-dd').format(_piroDate),
+      'perusahaanId': _piroPerusahaanId,
+      'perusahaanNama': _piroPerusahaanNama.trim(),
       'feedPlastik': _piroFeedCtrl.text.trim(),
       'jenisPlastik': _piroJenisCtrl.text.trim(),
       'hdpeKg': _d(_piroHdpeCtrl),
@@ -1534,6 +1664,8 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
     setState(() {
       _editingPiroId = rec.id;
       _piroDate = DateTime.tryParse(rec.tanggal) ?? DateTime.now();
+      _piroPerusahaanId = rec.perusahaanId;
+      _piroPerusahaanNama = rec.perusahaanNama;
       _piroFeedCtrl.text = rec.feedPlastik;
       _piroJenisCtrl.text = rec.jenisPlastik;
       _piroHdpeCtrl.text = rec.hdpeKg.toString();
@@ -1779,6 +1911,26 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
             child: Column(
               children: [
                 _datePickerBox('Tanggal Operasi', _piroDate, (d) => setState(() => _piroDate = d), context),
+                const SizedBox(height: 10),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _pickPiroCompany,
+                  child: InputDecorator(
+                    decoration: _inputDeco('Asal Sampah dari Perusahaan *').copyWith(
+                      prefixIcon: const Icon(Icons.business_rounded, size: 18, color: _kAmber),
+                      suffixIcon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF64748B)),
+                    ),
+                    child: Text(
+                      _piroPerusahaanNama.isNotEmpty ? _piroPerusahaanNama : 'Pilih perusahaan asal sampah...',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: _piroPerusahaanNama.isNotEmpty ? FontWeight.w700 : FontWeight.w500,
+                        color: _piroPerusahaanNama.isNotEmpty ? _kNavy : const Color(0xFF94A3B8),
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   initialValue: widget.masters.jenisPlastik.any((p) => p.kode == _piroFeedCtrl.text.trim())
@@ -2038,7 +2190,7 @@ class _InputHarianTabState extends State<_InputHarianTab> with AutomaticKeepAliv
           else
             ..._piroHistory.map((p) => _historyTile(
                   title: '${p.tanggalDisplay} • ${p.feedPlastik}',
-                  subtitle: 'Total BBM: ${p.hasilTotalLiter.toStringAsFixed(1)} L • Stok Akhir: ${p.stockAkhirLiter.toStringAsFixed(1)} L',
+                  subtitle: '${p.perusahaanNama.isNotEmpty ? '${p.perusahaanNama} • ' : ''}Total BBM: ${p.hasilTotalLiter.toStringAsFixed(1)} L • Stok Akhir: ${p.stockAkhirLiter.toStringAsFixed(1)} L',
                   onEdit: () => _startEditPiro(p),
                   onDelete: () => _confirmDeleteItem('Pirolisis ${p.tanggalDisplay}', () => PlasticutService.deletePirolisis(p.id)),
                 )),
@@ -2192,10 +2344,11 @@ class _ReportAnalisaTabState extends State<_ReportAnalisaTab> {
             pw.TableHelper.fromTextArray(
               headerStyle: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
               cellStyle: const pw.TextStyle(fontSize: 8),
-              headers: ['Tanggal', 'Feed Plastik', 'Jenis Plastik', 'Solar', 'Minyak', 'Bensin', 'Total', 'Stock Awal', 'Digunakan', 'Stock Akhir', 'Keterangan'],
+              headers: ['Tanggal', 'Perusahaan', 'Feed Plastik', 'Jenis Plastik', 'Solar', 'Minyak', 'Bensin', 'Total', 'Stock Awal', 'Digunakan', 'Stock Akhir', 'Keterangan'],
               data: widget.pirolisisList
                   .map((p) => [
                         p.tanggalDisplay,
+                        p.perusahaanNama.isNotEmpty ? p.perusahaanNama : '-',
                         p.feedPlastik,
                         p.jenisPlastik,
                         p.hasilSolarLiter.toStringAsFixed(1),
@@ -2428,6 +2581,7 @@ class _ReportAnalisaTabState extends State<_ReportAnalisaTab> {
                 columnSpacing: 14,
                 columns: const [
                   DataColumn(label: Text('Tanggal', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11))),
+                  DataColumn(label: Text('Perusahaan', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11))),
                   DataColumn(label: Text('Feed Plastik', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11))),
                   DataColumn(label: Text('Jenis Plastik', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11))),
                   DataColumn(label: Text('Solar (L)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11))),
@@ -2443,6 +2597,7 @@ class _ReportAnalisaTabState extends State<_ReportAnalisaTab> {
                 rows: widget.pirolisisList.map((p) {
                   return DataRow(cells: [
                     DataCell(Text(p.tanggalDisplay, style: const TextStyle(fontSize: 11))),
+                    DataCell(Text(p.perusahaanNama.isNotEmpty ? p.perusahaanNama : '-', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _kNavy))),
                     DataCell(Text(p.feedPlastik, style: const TextStyle(fontSize: 11))),
                     DataCell(Text(p.jenisPlastik, style: const TextStyle(fontSize: 11))),
                     DataCell(Text(p.hasilSolarLiter.toStringAsFixed(1), style: const TextStyle(fontSize: 11))),
