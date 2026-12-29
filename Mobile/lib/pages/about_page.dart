@@ -25,7 +25,7 @@ class _AboutPageState extends State<AboutPage> {
     <head>
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes">
-      <title>About MBS SAP</title>
+      <title>About Indexsafe Evolution</title>
       <style>
         * {
           box-sizing: border-box;
@@ -93,10 +93,10 @@ class _AboutPageState extends State<AboutPage> {
       </style>
     </head>
     <body>
-      <h1>About MBS SAP</h1>
-      <p>MBS SAP (Mobile Safety Accountability Program) is an official PT INDEXIM COALINDO mobile application that supports occupational safety management and employee accountability.</p>
-      <p><strong>MBS SAP is developed and maintained by the System Integration Department of PT INDEXIM COALINDO.</strong> The department is responsible for the application's technical development, system integration, maintenance, and continuous improvement.</p>
-      <p>MBS SAP helps employees report safety activities, monitor follow-up actions, and access safety performance information from one application.</p>
+      <h1>About Indexsafe Evolution</h1>
+      <p>Indexsafe Evolution is an official PT INDEXIM COALINDO mobile application that supports occupational safety management, environmental compliance, mining operations, and employee accountability.</p>
+      <p><strong>Indexsafe Evolution is developed and maintained by the System Integration Department of PT INDEXIM COALINDO.</strong> The department is responsible for the application's technical development, system integration, maintenance, and continuous improvement.</p>
+      <p>Indexsafe Evolution helps employees report safety activities, monitor follow-up actions, and access safety performance information from one application.</p>
       <h2>Key Features</h2>
       <h3>1. Real-time Safety Monitoring</h3>
       <ul>
@@ -156,7 +156,7 @@ class _AboutPageState extends State<AboutPage> {
         <li>Seamlessly integrates with existing company systems and infrastructure.</li>
       </ul>
       <h2>Development and Maintenance</h2>
-      <p>The design, development, system integration, technical operation, and maintenance of MBS SAP are managed by the <strong>System Integration Department of PT INDEXIM COALINDO</strong>.</p>
+      <p>The design, development, system integration, technical operation, and maintenance of Indexsafe Evolution are managed by the <strong>System Integration Department of PT INDEXIM COALINDO</strong>.</p>
     </body>
     </html>
     ''');
@@ -173,7 +173,7 @@ class _AboutPageState extends State<AboutPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: const TopBar(title: 'About MBS SAP'),
+      appBar: const TopBar(title: 'About Indexsafe Evolution'),
       body: WebViewWidget(controller: _webViewCtrl),
     );
   }

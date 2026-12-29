@@ -45,7 +45,7 @@
         </intent>
     </queries>
     <application
-        android:label="MBS SAP"
+        android:label="Indexsafe Evolution"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"
         android:roundIcon="@mipmap/launcher_icon"

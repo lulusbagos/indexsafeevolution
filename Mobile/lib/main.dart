@@ -58,7 +58,7 @@ class MyApp extends StatelessWidget {
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         navigatorKey: rootNavigatorKey,
-        title: 'IndexSafe Evolution',
+        title: 'Indexsafe Evolution',
         builder: (context, child) {
           final mediaQuery = MediaQuery.of(context);
           return MediaQuery(
