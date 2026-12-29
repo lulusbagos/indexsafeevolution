@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.RateLimiting;
 using System.Threading.Tasks;
 using Indexsafe.Api.Data;
+using Indexsafe.Api.Middleware;
 using Indexsafe.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
@@ -221,6 +222,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseResponseCompression();
+app.UseMiddleware<LiveTransactionMonitorMiddleware>();
 
 // Enable interactive API Documentation (Scalar UI) at /scalar/v1 only in Development
 if (app.Environment.IsDevelopment())
@@ -282,6 +284,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+LiveTransactionMonitorMiddleware.PrintStartupBanner(port, app.Environment.EnvironmentName);
 
 app.Run();
 
