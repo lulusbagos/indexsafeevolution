@@ -20,7 +20,9 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
   bool _refreshing = false;
   String? _error;
   String _statusFilter = 'ALL'; // ALL, CRITICAL, WARNING, NORMAL
+  String _deviceQuery = '';
   String _coordQuery = '';
+  int _activeTab = 0;
 
   late final WebViewController _mapCtrl;
   bool _mapReady = false;
@@ -31,6 +33,11 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _tabController.addListener(() {
+      if (_activeTab != _tabController.index && mounted) {
+        setState(() => _activeTab = _tabController.index);
+      }
+    });
     _pulseCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
@@ -137,24 +144,60 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
 
   @override
   Widget build(BuildContext context) {
+    final isLive = (_data?.dataSource ?? '').toLowerCase().contains('ews');
+    final sourceLabel = (_data?.dataSource ?? '').isNotEmpty
+        ? (isLive ? 'LIVE • EWS Argatech' : _data!.dataSource)
+        : 'Extensometer Lereng • Display 5';
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF4F7FB),
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF0F172A),
         surfaceTintColor: Colors.white,
         elevation: 0,
-        bottomOpacity: 1,
-        title: const Column(
+        titleSpacing: 4,
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const Text(
               'Slope Stability Radar',
-              style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              style: TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.3,
+                color: Color(0xFF0F172A),
+              ),
             ),
-            Text(
-              'Extensometer Lereng • WEB MBS Display 5',
-              style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+            const SizedBox(height: 2),
+            Row(
+              children: [
+                AnimatedBuilder(
+                  animation: _pulseCtrl,
+                  builder: (_, __) => Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: (isLive ? const Color(0xFF10B981) : const Color(0xFF0284C7))
+                          .withValues(alpha: 0.45 + 0.55 * _pulseCtrl.value),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    sourceLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF64748B),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -166,46 +209,87 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
-                  strokeWidth: 2,
+                  strokeWidth: 2.2,
                   color: Color(0xFF0D9488),
                 ),
               ),
             )
           else
-            IconButton(
-              tooltip: 'Scan & Refresh Data',
-              icon: const Icon(Icons.radar_rounded, color: Color(0xFF0D9488)),
-              onPressed: () => _loadData(forceRefresh: true),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                tooltip: 'Scan & Refresh Data',
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xFFF0FDFA),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                ),
+                icon: const Icon(Icons.radar_rounded, color: Color(0xFF0D9488), size: 21),
+                onPressed: () => _loadData(forceRefresh: true),
+              ),
             ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          indicatorColor: const Color(0xFF0D9488),
-          indicatorWeight: 3,
-          dividerColor: const Color(0xFFE2E8F0),
-          labelColor: const Color(0xFF0D9488),
-          unselectedLabelColor: const Color(0xFF64748B),
-          labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-          tabs: const [
-            Tab(text: 'Unit & Sensor'),
-            Tab(text: 'Peta Lereng'),
-            Tab(text: 'AI Prediksi'),
-            Tab(text: 'Alert & Koordinat'),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(50),
+          child: Container(
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+            child: Container(
+              height: 38,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: TabBar(
+                controller: _tabController,
+                indicator: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(9),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x140F172A), blurRadius: 6, offset: Offset(0, 2)),
+                  ],
+                ),
+                indicatorSize: TabBarIndicatorSize.tab,
+                dividerColor: Colors.transparent,
+                labelColor: const Color(0xFF0F766E),
+                unselectedLabelColor: const Color(0xFF64748B),
+                labelPadding: EdgeInsets.zero,
+                labelStyle: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w800),
+                unselectedLabelStyle: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w600),
+                tabs: const [
+                  Tab(text: 'Unit'),
+                  Tab(text: 'Peta'),
+                  Tab(text: 'AI Prediksi'),
+                  Tab(text: 'Alert & UTM'),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
       body: _loading
-          ? const Center(
+          ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircularProgressIndicator(color: Color(0xFFEA580C)),
-                  SizedBox(height: 12),
-                  Text(
-                    'Memuat telemetri Extensometer Display 5...',
-                    style: TextStyle(color: Color(0xFF475569), fontSize: 13),
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: Color(0x140F172A), blurRadius: 16, offset: Offset(0, 4))],
+                    ),
+                    child: const CircularProgressIndicator(color: Color(0xFF0D9488), strokeWidth: 3),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Memuat telemetri Extensometer...',
+                    style: TextStyle(color: Color(0xFF334155), fontSize: 13.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Menyinkronkan data LIVE & koordinat geoteknik',
+                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
                   ),
                 ],
               ),
@@ -214,7 +298,7 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
               ? _buildErrorState()
               : Column(
                   children: [
-                    _buildTopBanner(),
+                    if (_activeTab != 1) _buildTopBanner(),
                     Expanded(
                       child: TabBarView(
                         controller: _tabController,
@@ -356,13 +440,13 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
           const SizedBox(height: 10),
           Row(
             children: [
-              _kpiBox('Unit', '${sum.totalDevices}', '${sum.totalSensors} Sensor', const Color(0xFF0284C7), const Color(0xFFF0F9FF)),
+              _kpiBox('Unit', '${sum.totalDevices}', '${sum.totalSensors} Sensor', const Color(0xFF0284C7), const Color(0xFFF0F9FF), filterKey: 'ALL'),
               const SizedBox(width: 8),
-              _kpiBox('Normal', '${sum.normalCount}', 'Aman', const Color(0xFF059669), const Color(0xFFECFDF5)),
+              _kpiBox('Normal', '${sum.normalCount}', 'Aman', const Color(0xFF059669), const Color(0xFFECFDF5), filterKey: 'NORMAL'),
               const SizedBox(width: 8),
-              _kpiBox('Warning', '${sum.warningCount}', 'Waspada', const Color(0xFFD97706), const Color(0xFFFFFBEB)),
+              _kpiBox('Warning', '${sum.warningCount}', 'Waspada', const Color(0xFFD97706), const Color(0xFFFFFBEB), filterKey: 'WARNING'),
               const SizedBox(width: 8),
-              _kpiBox('Critical', '${sum.criticalCount}', '> ${data.displacementThresholdMm.toInt()}mm', const Color(0xFFDC2626), const Color(0xFFFEF2F2)),
+              _kpiBox('Critical', '${sum.criticalCount}', '> ${data.displacementThresholdMm.toInt()}mm', const Color(0xFFDC2626), const Color(0xFFFEF2F2), filterKey: 'CRITICAL'),
             ],
           ),
         ],
@@ -370,34 +454,50 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
     );
   }
 
-  Widget _kpiBox(String label, String value, String sub, Color accent, Color bgTint) {
+  Widget _kpiBox(String label, String value, String sub, Color accent, Color bgTint, {required String filterKey}) {
+    final isSelected = _activeTab == 0 && _statusFilter == filterKey;
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
-        decoration: BoxDecoration(
-          color: bgTint,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: accent.withValues(alpha: 0.25)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(color: Color(0xFF475569), fontSize: 10, fontWeight: FontWeight.w700),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: () {
+          setState(() => _statusFilter = filterKey);
+          if (_activeTab != 0) _tabController.animateTo(0);
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
+          decoration: BoxDecoration(
+            color: bgTint,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: isSelected ? accent : accent.withValues(alpha: 0.22),
+              width: isSelected ? 1.6 : 1,
             ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: TextStyle(color: accent, fontSize: 18, fontWeight: FontWeight.w900),
-            ),
-            Text(
-              sub,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFF64748B), fontSize: 9.5, fontWeight: FontWeight.w600),
-            ),
-          ],
+            boxShadow: isSelected
+                ? [BoxShadow(color: accent.withValues(alpha: 0.14), blurRadius: 8, offset: const Offset(0, 3))]
+                : null,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(color: Color(0xFF475569), fontSize: 10, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: TextStyle(color: accent, fontSize: 18.5, fontWeight: FontWeight.w900, height: 1.05),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xFF64748B), fontSize: 9.5, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -407,14 +507,21 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
     final data = _data!;
     final comp = data.comparison;
     final devices = data.devices.where((d) {
-      if (_statusFilter == 'ALL') return true;
-      return d.status.toUpperCase() == _statusFilter;
+      final matchesStatus = _statusFilter == 'ALL' || d.status.toUpperCase() == _statusFilter;
+      if (!matchesStatus) return false;
+      if (_deviceQuery.trim().isEmpty) return true;
+      final q = _deviceQuery.trim().toLowerCase();
+      return d.deviceName.toLowerCase().contains(q) ||
+          d.siteLocation.toLowerCase().contains(q) ||
+          d.deviceCode.toLowerCase().contains(q) ||
+          d.sensors.any((s) => s.sensorName.toLowerCase().contains(q) || s.sensorCode.toLowerCase().contains(q));
     }).toList();
 
     return RefreshIndicator(
+      color: const Color(0xFF0D9488),
       onRefresh: () => _loadData(forceRefresh: true),
       child: ListView(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
         children: [
           // Top Executive Charts Row: Donut Status + Scan Summary
           _buildOverviewChartsRow(data, comp),
@@ -423,6 +530,32 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
           // Displacement vs Threshold Horizontal Bar Chart
           _buildDisplacementChartCard(data),
           const SizedBox(height: 12),
+
+          // Search Bar Unit / Sensor
+          TextField(
+            onChanged: (v) => setState(() => _deviceQuery = v),
+            decoration: InputDecoration(
+              hintText: 'Cari unit, lokasi, atau nama sensor...',
+              hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+              prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Color(0xFF64748B)),
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: const BorderSide(color: Color(0xFF0D9488), width: 1.4),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
 
           // Filter Chips
           SingleChildScrollView(
@@ -594,15 +727,17 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                   '${sensor.latestValue.toStringAsFixed(1)} ${sensor.unitSuffix}',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: sColor),
                 ),
+                const SizedBox(width: 4),
+                const Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF94A3B8)),
               ],
             ),
             const SizedBox(height: 6),
             ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(5),
               child: LinearProgressIndicator(
                 value: ratio,
-                minHeight: 5,
-                backgroundColor: const Color(0xFFE2E8F0),
+                minHeight: 6,
+                backgroundColor: const Color(0xFFF1F5F9),
                 valueColor: AlwaysStoppedAnimation<Color>(sColor),
               ),
             ),
@@ -614,9 +749,24 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
                   'Akum: ${sensor.accumulativeDisplacement.toStringAsFixed(1)} mm • Vel: ${sensor.velocityPerHour.toStringAsFixed(2)} mm/j',
                   style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
                 ),
-                Text(
-                  '${sensor.movementTrend} (Δ ${sensor.deltaPreviousScan.toStringAsFixed(1)})',
-                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: sensor.movementTrend == 'UP'
+                        ? const Color(0xFFFFF7ED)
+                        : (sensor.movementTrend == 'DOWN' ? const Color(0xFFF0F9FF) : const Color(0xFFF8FAFC)),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${sensor.movementTrend == 'UP' ? '↑' : (sensor.movementTrend == 'DOWN' ? '↓' : '•')} Δ ${sensor.deltaPreviousScan.toStringAsFixed(1)}',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: sensor.movementTrend == 'UP'
+                          ? const Color(0xFFEA580C)
+                          : (sensor.movementTrend == 'DOWN' ? const Color(0xFF0284C7) : const Color(0xFF64748B)),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -627,62 +777,138 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
   }
 
   void _showSensorDetail(SlopeDevice device, SlopeSensor s) {
+    final sColor = _statusColor(s.alertStatus);
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.sensorName,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                      ),
-                      Text(
-                        '${device.deviceName} • ${s.extensoId}',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                      ),
-                    ],
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _statusBg(s.alertStatus),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    s.alertStatus,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      color: _statusColor(s.alertStatus),
+              ),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _statusBg(s.alertStatus),
+                      borderRadius: BorderRadius.circular(12),
                     ),
+                    child: Icon(Icons.sensors_rounded, color: sColor, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.sensorName,
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${device.deviceName} • ${s.extensoId.isNotEmpty ? s.extensoId : s.sensorCode}',
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: _statusBg(s.alertStatus),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      s.alertStatus,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: sColor),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  _sensorMetricBox('Nilai Terakhir', '${s.latestValue.toStringAsFixed(1)} ${s.unitSuffix}', sColor),
+                  const SizedBox(width: 8),
+                  _sensorMetricBox('Akumulatif', '${s.accumulativeDisplacement.toStringAsFixed(1)} mm', const Color(0xFF0F172A)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _sensorMetricBox('Velocity / Jam', '${s.velocityPerHour.toStringAsFixed(2)} mm/j', const Color(0xFF0284C7)),
+                  const SizedBox(width: 8),
+                  _sensorMetricBox('Batas Threshold', '${s.thresholdAccumulative.toStringAsFixed(0)} mm', const Color(0xFFDC2626)),
+                ],
+              ),
+              const Divider(height: 22),
+              _detailRow('Baseline', '${s.baselineValue} ${s.unitSuffix}'),
+              _detailRow('Velocity Harian', '${s.velocityPerDay.toStringAsFixed(2)} mm/hari'),
+              _detailRow('Area / Lokasi', '${s.area.isNotEmpty ? s.area : '-'} / ${s.locationCoord.isNotEmpty ? s.locationCoord : device.siteLocation}'),
+              if (s.coordinateN != null && s.coordinateE != null)
+                _detailRow('Koordinat UTM (N / E)', '${s.coordinateN!.toStringAsFixed(0)} / ${s.coordinateE!.toStringAsFixed(0)}'),
+              _detailRow('Update Terakhir', '${s.latestTs} (${s.minutesSinceLastReading} mnt lalu)'),
+              if (s.coordinateN != null && s.coordinateE != null) ...[
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0D9488),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _tabController.animateTo(1);
+                    },
+                    icon: const Icon(Icons.map_rounded, size: 18),
+                    label: const Text('Buka Titik di Peta Lereng', style: TextStyle(fontWeight: FontWeight.w800)),
                   ),
                 ),
               ],
-            ),
-            const Divider(height: 22),
-            _detailRow('Nilai Terakhir', '${s.latestValue} ${s.unitSuffix}'),
-            _detailRow('Baseline', '${s.baselineValue} ${s.unitSuffix}'),
-            _detailRow('Akumulatif Displacement', '${s.accumulativeDisplacement} mm'),
-            _detailRow('Kecepatan (Velocity)', '${s.velocityPerHour} mm/jam  |  ${s.velocityPerDay} mm/hari'),
-            _detailRow('Threshold Batas', '${s.thresholdAccumulative} mm'),
-            _detailRow('Area / Lokasi', '${s.area} / ${s.locationCoord}'),
-            if (s.coordinateN != null && s.coordinateE != null)
-              _detailRow('Koordinat (N / E)', '${s.coordinateN!.toStringAsFixed(0)} / ${s.coordinateE!.toStringAsFixed(0)}'),
-            _detailRow('Update Terakhir', '${s.latestTs} (${s.minutesSinceLastReading} mnt lalu)'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sensorMetricBox(String label, String val, Color valueColor) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+            const SizedBox(height: 3),
+            Text(val, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: valueColor)),
           ],
         ),
       ),
@@ -770,23 +996,31 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
               _detailRow('Acceleration Rate', '${ai.accelerationRate.toStringAsFixed(3)} mm/j²'),
               const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(13),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  color: riskColor.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border(
+                    left: BorderSide(color: riskColor, width: 3.5),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Rekomendasi Geoteknik AI',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                    Row(
+                      children: [
+                        Icon(Icons.auto_awesome_rounded, size: 15, color: riskColor),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'Rekomendasi Geoteknik AI',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 5),
                     Text(
                       ai.aiRecommendation,
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF334155), height: 1.4),
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF334155), height: 1.45),
                     ),
                   ],
                 ),
@@ -872,7 +1106,34 @@ class _SlopeStabilityPageState extends State<SlopeStabilityPage>
         ),
         const SizedBox(height: 8),
         if (data.recentAlerts.isEmpty)
-          const Text('Tidak ada alert terbaru.', style: TextStyle(color: Color(0xFF64748B)))
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: const Row(
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: Color(0xFFECFDF5),
+                  child: Icon(Icons.verified_user_rounded, color: Color(0xFF059669), size: 20),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Tidak Ada Alert Aktif', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                      SizedBox(height: 2),
+                      Text('Seluruh sensor extensometer berada dalam batas aman.', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
         else
           ...data.recentAlerts.take(10).map((a) {
             final c = _statusColor(a.alertLevel);
